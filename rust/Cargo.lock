@@ -2850,6 +2850,7 @@ dependencies = [
  "ria-core",
  "ria-state",
  "rune",
+ "unicode-normalization",
 ]
 
 [[package]]
