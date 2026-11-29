@@ -167,7 +167,7 @@ pub fn table() -> Vec<Entry> {
         },
         Entry {
             command: Command::IconPicker,
-            title: "Icon Picker",
+            title: "Change Icon…",
             shortcut: None,
             menu: "View",
         },
