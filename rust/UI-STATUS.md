@@ -169,6 +169,8 @@ Surfaces that no component folder holds: the macOS main menu and its shortcuts (
 
 `Opens` is `yes` when the app stayed alive and showed a Ria window. `Matches` compares the shot with the screenshot in the screen PR; `no PR shot` means that the screen PR has no image.
 
+#445 shot the 21 routes that drew over the strip, the toolbar or the page again, in the Mac bundle of its branch (2026-11-29), with the same method. These routes now draw in the card area under the bookmarks bar, in place of the page (`CARD_OVERLAYS` in `rust/crates/ria-ui/src/shell.rs`). A route of the 21 whose screen PR has no image shows `yes` when its screen is clear of the strip, the toolbar and the page.
+
 | Route | Issue | Opens | Matches its PR proof | Defect |
 |---|---|---|---|---|
 | `app-menu` | #249 | yes | yes |  |
@@ -178,7 +180,7 @@ Surfaces that no component folder holds: the macOS main menu and its shortcuts (
 | `bookmarks-page` | #288 | yes | yes |  |
 | `clear-data-dialog` | #289 | yes | yes |  |
 | `command-bar` | #268 | yes | yes |  |
-| `context-menus` | #251 | yes | no | draws over the strip and the page with no backdrop (#445); placeholder glyphs (#448) |
+| `context-menus` | #251 | yes | yes | placeholder glyphs (#448) |
 | `create-profile` | #283 | yes | yes |  |
 | `dev-tools` | #225 | yes | no PR shot |  |
 | `downloads-page` | #290 | yes | yes |  |
@@ -188,10 +190,10 @@ Surfaces that no component folder holds: the macOS main menu and its shortcuts (
 | `history-page` | #266 | yes | yes |  |
 | `icon-picker` | #217, #231 | yes | yes | placeholder glyphs (#448) |
 | `import` | #241, #258 | yes | yes |  |
-| `kit-gallery` | #217 | yes | no PR shot | draws over the strip and the page with no backdrop (#445); placeholder glyphs (#448) |
+| `kit-gallery` | #217 | yes | yes | placeholder glyphs (#448) |
 | `little-ardia` | #292 | yes | yes |  |
 | `media-players` | #246 | yes | yes | placeholder glyphs (#448) |
-| `meeting-alert` | #245 | yes | no PR shot | draws over the strip and the page with no backdrop (#445) |
+| `meeting-alert` | #245 | yes | yes |  |
 | `new-tab` | #293, #305 | yes | yes |  |
 | `onboarding` | #282 | yes | yes | placeholder glyphs (#448) |
 | `onboarding-home` | #297 | yes | yes |  |
@@ -201,7 +203,7 @@ Surfaces that no component folder holds: the macOS main menu and its shortcuts (
 | `onboarding-outro` | #309 | yes | yes |  |
 | `onboarding-pins` | #300 | yes | yes |  |
 | `onboarding-plugins` | #301 | yes | yes |  |
-| `onboarding-preview-gallery` | #259 | yes | no | draws over the strip and the page with no backdrop (#445); placeholder glyphs (#448) |
+| `onboarding-preview-gallery` | #259 | yes | yes | placeholder glyphs (#448) |
 | `onboarding-privacy` | #310 | yes | yes | placeholder glyphs (#448) |
 | `onboarding-setup-code` | #302 | yes | yes | title clipped, also in the PR proof (#449) |
 | `onboarding-setup-code-outro` | #309 | yes | yes |  |
@@ -210,12 +212,12 @@ Surfaces that no component folder holds: the macOS main menu and its shortcuts (
 | `peek` | #306 | yes | no PR shot |  |
 | `plugin-chrome` | #284 | yes | yes |  |
 | `plugin-consent` | #247 | yes | yes |  |
-| `plugin-page` | #286 | yes | no | draws over the strip and the page with no backdrop (#445) |
+| `plugin-page` | #286 | yes | yes |  |
 | `plugin-quick-pick` | #285 | yes | yes |  |
 | `plugin-side-panel` | #287 | yes | yes | placeholder glyphs (#448) |
-| `plugin-surface-actions` | #248 | yes | no PR shot | draws over the strip and the page with no backdrop (#445) |
+| `plugin-surface-actions` | #248 | yes | yes |  |
 | `plugin-surface-gallery` | #262 | yes | yes |  |
-| `profile-icon-picker` | #283 | yes | no | panel at the top-left corner over the strip and the toolbar (#445); placeholder glyphs (#448) |
+| `profile-icon-picker` | #283 | yes | yes | placeholder glyphs (#448) |
 | `report-sheet` | #252 | yes | yes | placeholder glyphs (#448) |
 | `search-tabs` | #232 | yes | yes |  |
 | `settings` | #257 | yes | no | Install Vault prompt covers the General pane (#446); placeholder glyphs (#448) |
@@ -228,7 +230,7 @@ Surfaces that no component folder holds: the macOS main menu and its shortcuts (
 | `settings-connect-account` | #272 | yes | yes |  |
 | `settings-crash-details` | #273 | yes | yes |  |
 | `settings-filter-lists` | #274 | yes | yes |  |
-| `settings-form-gallery` | #217 | yes | no PR shot | panel at the top-left corner over the strip and the toolbar (#445) |
+| `settings-form-gallery` | #217 | yes | yes |  |
 | `settings-general` | #295 | yes | no PR shot |  |
 | `settings-other-engines` | #275 | yes | yes |  |
 | `settings-passwords` | #276 | yes | yes |  |
@@ -237,23 +239,23 @@ Surfaces that no component folder holds: the macOS main menu and its shortcuts (
 | `settings-shortcuts` | #279 | yes | yes |  |
 | `settings-sites` | #280 | yes | yes |  |
 | `settings-tabs` | #281 | yes | yes |  |
-| `settings-theme-gallery` | #217, #256 | yes | no | panel at the top-left corner over the strip and the toolbar (#445) |
+| `settings-theme-gallery` | #217, #256 | yes | yes |  |
 | `share-picker` | #261 | yes | yes |  |
-| `sidebar` | #291 | yes | no | panel at the top-left corner over the strip and the toolbar (#445); placeholder glyphs (#448) |
-| `sidebar-address-bar` | #227 | yes | no | panel at the top-left corner over the strip and the toolbar (#445) |
-| `sidebar-hover-card` | #233 | yes | no PR shot | draws over the strip and the page with no backdrop (#445) |
+| `sidebar` | #291 | yes | yes | placeholder glyphs (#448) |
+| `sidebar-address-bar` | #227 | yes | yes |  |
+| `sidebar-hover-card` | #233 | yes | yes |  |
 | `sidebar-icon-picker` | #253 | yes | yes | placeholder glyphs (#448) |
-| `sidebar-live-folders` | #254 | yes | no | panel at the top-left corner over the strip and the toolbar (#445) |
-| `sidebar-pinned` | #234 | yes | no PR shot | panel at the top-left corner over the strip and the toolbar (#445) |
-| `sidebar-tab-list` | #267 | yes | no | panel at the top-left corner over the strip and the toolbar (#445) |
-| `sidebar-tab-rows` | #235 | yes | no PR shot | draws over the strip and the page with no backdrop (#445) |
-| `site-controls` | #304 | yes | no | panel at the top-left corner over the strip and the toolbar (#445); placeholder glyphs (#448) |
-| `site-page-overlays` | #311 | yes | no PR shot | draws over the strip and the page with no backdrop (#445) |
-| `site-prompts` | #312 | yes | no | draws over the strip and the page with no backdrop (#445); placeholder glyphs (#448) |
-| `split-view` | #236 | yes | no | draws over the strip and the page with no backdrop (#445) |
+| `sidebar-live-folders` | #254 | yes | yes |  |
+| `sidebar-pinned` | #234 | yes | yes |  |
+| `sidebar-tab-list` | #267 | yes | yes |  |
+| `sidebar-tab-rows` | #235 | yes | yes |  |
+| `site-controls` | #304 | yes | yes | placeholder glyphs (#448) |
+| `site-page-overlays` | #311 | yes | yes |  |
+| `site-prompts` | #312 | yes | yes | placeholder glyphs (#448) |
+| `split-view` | #236 | yes | yes |  |
 | `tab-switcher` | #237 | yes | yes | placeholder glyphs (#448) |
 | `tool-tour` | #303 | yes | yes |  |
-| `toolbar-extensions` | #244 | yes | no | draws over the strip and the page with no backdrop (#445) |
+| `toolbar-extensions` | #244 | yes | yes |  |
 | `page-overlays` | #314 | yes | yes |  |
 | `swipe-overlays` | #317 | yes | yes |  |
 | `tab-pane` | #324 | yes | yes |  |
