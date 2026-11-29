@@ -21,7 +21,7 @@ use ria_state::shared::window_layout::CARD_INSET;
 
 use super::scroll_edge::SCROLL_EDGE;
 use crate::ui::theme::tokens::space;
-use crate::ui::theme::{Radius, ToolbarRow, layout, radius};
+use crate::ui::theme::{RadiusName, ToolbarRow, layout, radius};
 
 /// The pad of a live folder box (`geometry.ts:9`).
 pub const LIVE_FOLDER_PAD: f32 = 2.0;
@@ -52,7 +52,7 @@ pub fn group_members_pad_bottom(shown: usize) -> f32 {
 /// The field on top of the list (`geometry.ts:19-27`). Its height is the row height and its radius the chrome
 /// radius of the active look.
 pub mod sidebar_field {
-    use crate::ui::theme::{Radius, layout};
+    use crate::ui::theme::{RadiusName, layout};
 
     pub const TOP: f32 = 46.0;
 
@@ -63,7 +63,7 @@ pub mod sidebar_field {
 
     /// `radius.chrome`.
     pub fn radius() -> f32 {
-        crate::ui::theme::radius(Radius::Chrome)
+        crate::ui::theme::radius(RadiusName::Chrome)
     }
 }
 
@@ -205,7 +205,7 @@ pub struct SplitPaneShape {
 /// `splitPaneShape` (`splitPaneGeometry.ts:7-11`): a row less the inset on both sides, with concentric corners.
 pub fn split_pane_shape() -> SplitPaneShape {
     let height = layout::row_height() - SPLIT_PANE.inset * 2.0;
-    let corner = (radius(Radius::Chrome) - SPLIT_PANE.inset).max(0.0);
+    let corner = (radius(RadiusName::Chrome) - SPLIT_PANE.inset).max(0.0);
     SplitPaneShape {
         height,
         corner,

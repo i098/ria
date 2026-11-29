@@ -216,7 +216,7 @@ pub const TAB_SWITCHER_SCROLL_ID: &str = "ardia-tab-switcher";
 
 /// The sizes of the tab switcher (tokens.ts:103-125).
 pub mod tab_switcher {
-    use crate::ui::theme::{Radius, TypeSize, font, radius, space};
+    use crate::ui::theme::{RadiusName, TypeSize, font, radius, space};
 
     /// The width of a card.
     pub const CARD: f32 = 168.0;
@@ -238,12 +238,12 @@ pub mod tab_switcher {
 
     /// `radius.panel`.
     pub fn card_radius() -> f32 {
-        radius(Radius::Panel)
+        radius(RadiusName::Panel)
     }
 
     /// `radius.tile`.
     pub fn preview_radius() -> f32 {
-        radius(Radius::Tile)
+        radius(RadiusName::Tile)
     }
 
     /// `font.small.fontSize`.

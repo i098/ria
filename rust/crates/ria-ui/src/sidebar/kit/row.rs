@@ -19,7 +19,7 @@ use super::tokens::{SELECTED_ROW_SHADOW_OFFSET, SLEEPING_TITLE_OPACITY, tab_row}
 use crate::ui::primitives::FADE_WIDTH;
 use crate::ui::theme::look::{TypeSize, WeightName, sidebar_line_height, weight};
 use crate::ui::theme::{
-    Radius, SelectedTabGlow, Theme, layout, radius, sidebar_font, sidebar_points, with_alpha,
+    RadiusName, SelectedTabGlow, Theme, layout, radius, sidebar_font, sidebar_points, with_alpha,
 };
 use ria_state::shared::single_line::single_line;
 
@@ -89,7 +89,7 @@ impl Default for RowSurface {
             selected: false,
             border: 0.0,
             stroke: None,
-            corner_radius: radius(Radius::Chrome),
+            corner_radius: radius(RadiusName::Chrome),
         }
     }
 }
@@ -217,7 +217,7 @@ pub fn sidebar_list_row(
 ) -> El {
     row()
         .h(height)
-        .radius(radius(Radius::Tile))
+        .radius(radius(RadiusName::Tile))
         .items_center()
         .pl(tab_row::CONTENT_LEFT)
         .pr(pad_right)

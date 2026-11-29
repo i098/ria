@@ -37,7 +37,7 @@ pub const SCROLL_EDGE: ScrollEdgeMetrics = ScrollEdgeMetrics {
 
 /// The fade of the line (`ScrollEdge.tsx:8`): 100 ms on `curve.fade`.
 pub fn fade() -> Anim {
-    Anim::from(Curve::tween(duration::FAST / 1000.0, curve::FADE))
+    Anim::from(Curve::tween(duration::FAST / 1000.0, curve::FADE.easing()))
 }
 
 /// An offset from which the list counts as scrolled past its top (`ScrollEdge.tsx:10`).
