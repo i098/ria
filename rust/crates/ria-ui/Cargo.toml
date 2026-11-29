@@ -1,0 +1,16 @@
+[package]
+name = "ria-ui"
+version = "0.0.0"
+description = "Ria UI: the Rune screens of Ardia, the routes between them and the placeholder providers."
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+# No `ria-surface` here (ADR-S1): this crate must check on Linux.
+rune = { git = "https://github.com/anomalyco/rune", rev = "5b27303b0f5e7e100747d83f4eb7bf4925cd05f7" }
+ria-core = { path = "../ria-core" }
+ria-state = { path = "../ria-state" }
+
+[lints.clippy]
+all = { level = "warn", priority = -1 }

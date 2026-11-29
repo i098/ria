@@ -2786,6 +2786,7 @@ dependencies = [
  "ria-core",
  "ria-engine",
  "ria-surface",
+ "ria-ui",
  "rune",
  "serde_json",
  "zeroize",
@@ -2841,6 +2842,15 @@ dependencies = [
  "pollster",
  "serde",
  "serde_json",
+]
+
+[[package]]
+name = "ria-ui"
+version = "0.0.0"
+dependencies = [
+ "ria-core",
+ "ria-state",
+ "rune",
 ]
 
 [[package]]
