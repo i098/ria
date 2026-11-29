@@ -87,9 +87,9 @@ mod tests {
     #[test]
     fn the_panel_flips_above_only_when_it_fits_there() {
         // Room below: under the anchor, centred on it.
-        let below = near_anchor(at(100.0, 100.0), 300.0, ROOM);
+        let below = near_anchor(at(400.0, 100.0), 300.0, ROOM);
         assert_eq!((below.top, below.upward), (126.0, false));
-        assert_eq!(below.left, 110.0 - WIDTH / 2.0);
+        assert_eq!(below.left, 410.0 - WIDTH / 2.0);
         // No room below, room above: it opens upward.
         let above = near_anchor(at(100.0, 500.0), 300.0, ROOM);
         assert_eq!((above.top, above.upward), (194.0, true));

@@ -109,6 +109,11 @@ pub fn shown_section(rows: &[KeyedRow], first_visible: usize) -> usize {
         .saturating_sub(1)
 }
 
+/// A press on a cell: the icon it chooses.
+pub type OnChoose<S> = Rc<dyn Fn(&mut S, String)>;
+/// The section at the top changed; true when the state the view reads changed.
+pub type OnShown<S> = Rc<dyn Fn(&mut S, usize) -> bool>;
+
 /// What the grid does with a press, and the state it reads and writes.
 pub struct GridProps<S> {
     pub sections: Rc<Vec<GridSection>>,
@@ -119,8 +124,8 @@ pub struct GridProps<S> {
     pub shown: usize,
     /// Whether the grid has made its first scroll to the current icon.
     pub scrolled: bool,
-    pub on_choose: Rc<dyn Fn(&mut S, String)>,
-    pub on_shown: Rc<dyn Fn(&mut S, usize) -> bool>,
+    pub on_choose: OnChoose<S>,
+    pub on_shown: OnShown<S>,
     pub on_scrolled: Rc<dyn Fn(&mut S)>,
     /// The hover handles of the jump buttons, one per section.
     pub lits: Vec<Lit>,
@@ -245,7 +250,7 @@ pub fn icon_grid<S: 'static>(props: GridProps<S>) -> El {
 fn grid_row<S: 'static>(
     row_: &GridRow,
     current: Option<&str>,
-    on_choose: &Rc<dyn Fn(&mut S, String)>,
+    on_choose: &OnChoose<S>,
     inks: Inks,
 ) -> El {
     match row_ {
@@ -272,12 +277,7 @@ fn grid_row<S: 'static>(
 
 /// `Cell` (`IconGrid.tsx:121-159`): a tile-radius cell with the hover fill under the pointer and when selected, a
 /// symbol at 15 points in the icon colour or an emoji at 20 points, and the press dip.
-fn cell<S: 'static>(
-    icon: &GridIcon,
-    selected: bool,
-    on_choose: Rc<dyn Fn(&mut S, String)>,
-    inks: Inks,
-) -> El {
+fn cell<S: 'static>(icon: &GridIcon, selected: bool, on_choose: OnChoose<S>, inks: Inks) -> El {
     let face = match icon_symbol(Some(&icon.icon)) {
         Some(name) => el().size(SYMBOL_BOX, SYMBOL_BOX).center().child(symbol(
             name,

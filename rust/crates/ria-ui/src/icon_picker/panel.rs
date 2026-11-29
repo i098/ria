@@ -86,13 +86,16 @@ pub struct PickerUi {
     pub jump_lits: [Lit; 9],
 }
 
+/// A choice of the picker; `None` resets the icon.
+pub type ChooseIcon<S> = Rc<dyn Fn(&mut S, Option<String>)>;
+
 /// What a caller gives the picker for one open (`PanelProps` and `placeIn`, `IconPickerPanel.tsx:50-58`, `:116`).
 pub struct PickerProps<S> {
     pub current: Option<String>,
     pub symbols: Vec<PickerSymbol>,
     pub actions: Vec<PickerAction>,
     /// A cell, Enter or an action chip; `None` is an action that resets the icon.
-    pub on_choose: Rc<dyn Fn(&mut S, Option<String>)>,
+    pub on_choose: ChooseIcon<S>,
     pub on_close: Rc<dyn Fn(&mut S)>,
     /// `placeIn`: where the panel goes, from its height and the room of the window.
     pub place_in: Rc<dyn Fn(f32, Room) -> Place>,
