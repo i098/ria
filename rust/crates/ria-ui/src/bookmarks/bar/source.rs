@@ -942,7 +942,7 @@ mod tests {
         ui.set_spot(None, 3.0);
         ui.set_spot(work(), 3.0);
         assert_eq!(
-            ui.spring_due(3.0 + spring_open()),
+            ui.spring_due(4.0),
             Some("work".into()),
             "a new visit starts the timer again"
         );

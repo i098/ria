@@ -398,7 +398,7 @@ fn frame_of(bar: &PlaceholderBar, id: &str, start: f32, items: Option<[f32; 4]>)
 }
 
 /// The drop zone of the bar (`resolve`, `BookmarksBar.tsx:130-149`; `hitAt`, `barDrag.ts:54-67`): `None` outside
-/// the bar, and when a folder is over itself or its own subtree.
+/// the bar, and when a folder is over itself or its own subtree. `dragged` is `None` for a drop of links.
 pub fn spot_at(bar: &PlaceholderBar, at: [f32; 2], dragged: Option<&str>) -> Option<DropSpot> {
     let [ox, oy, width, height] = bar.ui.rect(BAR)?;
     let laid = Layout::of(bar)?;
@@ -409,11 +409,10 @@ pub fn spot_at(bar: &PlaceholderBar, at: [f32; 2], dragged: Option<&str>) -> Opt
     }
     let gap = bar_size().item_gap;
     let spot = other_hit(bar, local).unwrap_or_else(|| zone_hit(bar, &laid, local, dragged, gap));
-    let dragged = dragged?;
     let parent = match &spot {
         DropSpot::Into(into) | DropSpot::Slot { parent: into, .. } => into.as_str(),
     };
-    (!is_within(&bar.bookmarks, parent, dragged)).then_some(spot)
+    (dragged.is_none_or(|dragged| !is_within(&bar.bookmarks, parent, dragged))).then_some(spot)
 }
 
 /// From the left edge of Other Bookmarks on, a drop goes into that folder (`BookmarksBar.tsx:135-138`).
