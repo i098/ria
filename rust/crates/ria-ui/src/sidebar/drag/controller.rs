@@ -547,6 +547,29 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             return;
         }
         let session = self.drag().clone();
+        let end = self.end_of(&session, commit, interrupted);
+        let left_panel = session
+            .sources
+            .first()
+            .is_some_and(|s| s.section() == Section::Folder)
+            && self.marks.folder_away;
+        let folded = self.marks.folded.clone();
+        let spot = self.ending_spot(&session, &end, commit);
+        let dragged: Vec<String> = session.sources.iter().flat_map(|i| i.tab_ids()).collect();
+        let settled = self.apply_end(&session, &end, &dragged);
+        self.reset();
+        if let Some((tab, shift)) = settled {
+            self.settle_split(&tab, shift);
+        }
+        self.store.end_held_tab_press(&dragged);
+        if left_panel {
+            self.store.close_folder_panel();
+        }
+        self.land_ghost(spot, session.ghost, folded);
+    }
+
+    /// How the drag in `session` ends: it ends or cancels the tab drag of the store, which says if it split.
+    fn end_of(&mut self, session: &DragSession, commit: bool, interrupted: bool) -> End {
         let crossed = session
             .home
             .as_ref()
@@ -563,40 +586,25 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             self.store.cancel_tab_drag();
             false
         };
-        let left_panel = session
-            .sources
-            .first()
-            .is_some_and(|s| s.section() == Section::Folder)
-            && self.marks.folder_away;
-        let folded = self.marks.folded.clone();
-        let lands = !split_drop && !crossed && to_icon.is_none() && self.lands(&session);
-        let spot = if lands {
-            self.landing_spot(if commit {
-                session.drop.drop.clone()
-            } else {
-                Drop::None
-            })
-        } else {
-            None
-        };
-        let dragged: Vec<String> = session.sources.iter().flat_map(|i| i.tab_ids()).collect();
-        let end = End {
+        End {
             dropped: commit && !split_drop && session.measured && !session.sources.is_empty(),
             crossed,
             to_icon,
             split_drop,
             interrupted,
-        };
-        let settled = self.apply_end(&session, &end, &dragged);
-        self.reset();
-        if let Some((tab, shift)) = settled {
-            self.settle_split(&tab, shift);
         }
-        self.store.end_held_tab_press(&dragged);
-        if left_panel {
-            self.store.close_folder_panel();
+    }
+
+    /// Where the ghost of an ending drag slides to, when it lands.
+    fn ending_spot(&self, session: &DragSession, end: &End, commit: bool) -> Option<(f32, f32)> {
+        if end.split_drop || end.crossed || end.to_icon.is_some() || !self.lands(session) {
+            return None;
         }
-        self.land_ghost(spot, session.ghost, folded);
+        self.landing_spot(if commit {
+            session.drop.drop.clone()
+        } else {
+            Drop::None
+        })
     }
 
     /// Whether the ghost of an ending drag slides to its place: one measured row that drops into a list.
