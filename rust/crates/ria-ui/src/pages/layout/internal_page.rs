@@ -22,29 +22,29 @@ use super::source::{InternalPageSource, LivePatch, TabPatch};
 use crate::route::Route;
 
 /// One internal page: its `ardia://` host, its tab title and the Ria route that draws it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct InternalPageSpec {
     pub host: AppPageHost,
     pub title: &'static str,
-    pub route: fn() -> Route,
+    pub route: Route,
 }
 
 /// `INTERNAL_PAGES` (`state/pages/urls.ts:12-16`), with the route of each page.
-pub const INTERNAL_PAGES: [InternalPageSpec; 3] = [
+pub static INTERNAL_PAGES: [InternalPageSpec; 3] = [
     InternalPageSpec {
         host: AppPageHost::History,
         title: "History",
-        route: || Route::HistoryPage,
+        route: Route::HistoryPage,
     },
     InternalPageSpec {
         host: AppPageHost::Bookmarks,
         title: "Bookmarks",
-        route: || Route::BookmarksPage,
+        route: Route::BookmarksPage,
     },
     InternalPageSpec {
         host: AppPageHost::Downloads,
         title: "Downloads",
-        route: || Route::DownloadsPage,
+        route: Route::DownloadsPage,
     },
 ];
 
@@ -66,7 +66,7 @@ pub fn internal_page_of(url: &str) -> Option<AppPageHost> {
 
 /// The Ria route that draws the internal page of `url`, or `None` when `url` is no internal page.
 pub fn route_of(url: &str) -> Option<Route> {
-    internal_page_of(url).map(|page| (spec_of(page).route)())
+    internal_page_of(url).map(|page| spec_of(page).route.clone())
 }
 
 /// `internalQuery` (`state/pages/urls.ts:25-32`): the decoded `q` parameter, the raw text when it does not decode,
@@ -111,7 +111,7 @@ impl InternalPage {
         let spec = spec_of(page);
         Some(InternalPage {
             page,
-            route: (spec.route)(),
+            route: spec.route.clone(),
             title: spec.title,
             initial_query: internal_query(&url),
             url,
