@@ -25,8 +25,8 @@ pub mod state;
 use rune::{Cx, El, Spring, el};
 
 use crate::host::Host;
-use crate::sidebar::kit::placeholder::FixtureImages;
 use crate::sidebar::pinned::tile_face::slide;
+use crate::sidebar::tab_switcher::placeholder::SwitcherImages;
 use crate::ui::motion::motion_allowed;
 use crate::ui::theme::{RadiusName, concentric, radius, use_theme};
 
@@ -91,19 +91,17 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
 pub fn screen<S: 'static>() -> El {
     let theme = use_theme();
     let fixture = placeholder_dock::fixture();
+    let images = SwitcherImages(theme.dark);
     // The dock and the strip tabs place themselves at their slots in the strip box.
     let strip = el()
         .key("tab-strip-pinned")
         .w_full()
         .h(TOP_STRIP_HEIGHT)
-        .children(dock::pinned_dock::<S>(&theme, &FixtureImages, &fixture))
-        .children(placeholder_dock::strip_tabs::<S>(
-            &theme,
-            &FixtureImages,
-            &fixture,
-        ));
+        .children(dock::pinned_dock::<S>(&theme, &images, &fixture))
+        .children(placeholder_dock::strip_tabs::<S>(&theme, &images, &fixture));
     el().w_full()
         .h_full()
+        .fill(theme.window_tint[0])
         .child(strip)
         .children(dock_cell::folder_menu::<S>(&fixture, fixture.menu.as_ref()))
 }

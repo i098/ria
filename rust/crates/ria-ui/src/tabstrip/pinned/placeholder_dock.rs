@@ -101,30 +101,25 @@ fn tab(title: &str, url: &str, unread: usize) -> TileData {
 impl Default for DockFixture {
     fn default() -> DockFixture {
         let tabs = [
-            ("mail", "Inbox", "https://mail.example.com/inbox", 3),
-            ("cal", "Calendar", "https://calendar.example.com/week", 0),
+            ("mail", "Inbox", "https://mail.google.com/mail", 3),
+            ("cal", "Calendar", "https://calendar.google.com/calendar", 0),
             (
                 "docs",
                 "Quarterly plan",
-                "https://docs.example.com/d/plan",
+                "https://docs.google.com/document/d/plan",
                 0,
             ),
-            (
-                "figma",
-                "Design review",
-                "https://figma.example.com/file",
-                0,
-            ),
-            ("issues", "Issues", "https://issues.example.com/team", 0),
-            ("notes", "Notes", "https://notes.example.com/today", 0),
-            ("news", "Morning news", "https://news.example.com", 0),
+            ("figma", "Design review", "https://figma.com/file/review", 0),
+            ("issues", "Issues", "https://github.com/i098/ria/issues", 0),
+            ("notes", "Notes", "https://notion.so/today", 0),
+            ("news", "Daily Mix", "https://open.spotify.com", 0),
             (
                 "wiki",
-                "Rust (programming language)",
-                "https://wiki.example.org/Rust",
+                "Rust in 100 seconds",
+                "https://youtube.com/watch?v=rust",
                 0,
             ),
-            ("shop", "Cart", "https://shop.example.com/cart", 0),
+            ("shop", "Team chat", "https://app.slack.com", 0),
         ]
         .into_iter()
         .map(|(id, title, url, unread)| (id.to_owned(), tab(title, url, unread)))
