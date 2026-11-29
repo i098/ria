@@ -191,23 +191,7 @@ pub fn device_chooser<S: 'static>(p: &SitePrompts, left: f32, top: f32) -> Optio
     let selected = p.device_selected();
     let scanning = c.both_buttons_enabled;
     let available = connect_available(c, selected);
-    let body = if c.unauthorized {
-        Some(notice::<S>(
-            "lock",
-            "Ria needs access to Bluetooth to find devices.",
-            Some(("Open Bluetooth Settings", id)),
-        ))
-    } else if c.adapter_off {
-        Some(notice::<S>(
-            "antenna.radiowaves.left.and.right.slash",
-            "Bluetooth is turned off. Turn it on to find devices.",
-            None,
-        ))
-    } else if scanning {
-        None
-    } else {
-        Some(list::<S>(c, selected))
-    };
+    let body = chooser_body::<S>(c, selected);
     let icon = if c.show_signal || scanning {
         "dot.radiowaves.left.and.right"
     } else {
@@ -215,16 +199,8 @@ pub fn device_chooser<S: 'static>(p: &SitePrompts, left: f32, top: f32) -> Optio
     };
     let theme = use_theme();
     let cancel = move |_: &mut S| fixture::with(|p| p.cancel_chooser(id));
-    let cancel_label = if c.cancel_label.is_empty() {
-        "Cancel"
-    } else {
-        c.cancel_label.as_str()
-    };
-    let ok_label = if c.ok_label.is_empty() {
-        "Connect"
-    } else {
-        c.ok_label.as_str()
-    };
+    let cancel_label = label_or(&c.cancel_label, "Cancel");
+    let ok_label = label_or(&c.ok_label, "Connect");
     let content = prompt_body(
         &[icon],
         None,
@@ -245,22 +221,48 @@ pub fn device_chooser<S: 'static>(p: &SitePrompts, left: f32, top: f32) -> Optio
             .build(&format!("device-chooser-{id}"), || {
                 el().w_full()
                     .focusable(true)
-                    .on_key(move |_: &mut S, key: &KeyEvent, _| match key.key {
-                        Key::Escape => {
-                            fixture::with(|p| p.cancel_chooser(id));
-                            true
-                        }
-                        Key::Enter => {
-                            if available {
-                                choose(id, None);
-                            }
-                            true
-                        }
-                        _ => false,
-                    })
+                    .on_key(move |_: &mut S, key: &KeyEvent, _| on_key(id, available, &key.key))
                     .child(content)
             }),
     )
+}
+
+/// The chooser's own label, else the default.
+fn label_or<'a>(label: &'a str, default: &'a str) -> &'a str {
+    if label.is_empty() { default } else { label }
+}
+
+/// Escape cancels and Return connects (`DeviceChooser.tsx:64-73`); both stop there.
+fn on_key(id: u32, available: bool, key: &Key) -> bool {
+    match key {
+        Key::Escape => fixture::with(|p| p.cancel_chooser(id)),
+        Key::Enter if available => choose(id, None),
+        Key::Enter => {}
+        _ => return false,
+    }
+    true
+}
+
+/// The body under the title (`DeviceChooser.tsx:80-117`): a notice when Bluetooth is denied or off, nothing for a
+/// scan-only chooser, else the list.
+fn chooser_body<S: 'static>(c: &Chooser, selected: Option<usize>) -> Option<El> {
+    if c.unauthorized {
+        Some(notice::<S>(
+            "lock",
+            "Ria needs access to Bluetooth to find devices.",
+            Some(("Open Bluetooth Settings", c.id)),
+        ))
+    } else if c.adapter_off {
+        Some(notice::<S>(
+            "antenna.radiowaves.left.and.right.slash",
+            "Bluetooth is turned off. Turn it on to find devices.",
+            None,
+        ))
+    } else if c.both_buttons_enabled {
+        None
+    } else {
+        Some(list::<S>(c, selected))
+    }
 }
 
 #[cfg(test)]

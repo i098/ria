@@ -17,8 +17,8 @@
 use rune::{El, col, el, row, text};
 
 use super::fixture::{
-    self, AutofillAnswer, AutofillKind, AutofillPrompt, PasswordAnswer, PasswordState, SitePrompts,
-    describe_permission, verification_code_copy,
+    self, AutofillAnswer, AutofillKind, AutofillPrompt, PasswordAnswer, PasswordPrompt,
+    PasswordState, SitePrompts, describe_permission, verification_code_copy,
 };
 use super::parts::{admit, check_row, guarded, present, prompt_icon, well};
 use crate::ui::controls::Pill;
@@ -201,40 +201,7 @@ pub fn password<S: 'static>(p: &SitePrompts, right: f32, top: f32) -> Option<El>
             fixture::with(|p| p.answer_password(a, &username))
         })
     };
-    let detail = if update && prompt.usernames.len() > 1 {
-        well(
-            true,
-            0.0,
-            prompt
-                .usernames
-                .iter()
-                .map(|name| username_choice::<S>(name, *name == username))
-                .collect(),
-        )
-    } else {
-        let shown = if !username.is_empty() {
-            username.clone()
-        } else if let Some(federation) = &prompt.federation {
-            format!("Signed in with {}", host_or_origin(federation))
-        } else {
-            "No username".to_owned()
-        };
-        let mut lines = vec![
-            Text::new(shown)
-                .size(TypeSize::Small)
-                .weight(WeightName::Medium)
-                .lines(1)
-                .build(),
-        ];
-        if prompt.password_length > 0 {
-            lines.push(
-                text("•".repeat(prompt.password_length.min(16)))
-                    .font(font(TypeSize::Small).tracking(tracking::WIDE))
-                    .color(use_theme().text_secondary),
-            );
-        }
-        well(false, space::XS, lines)
-    };
+    let detail = password_detail::<S>(prompt, &username, update);
     let mut actions = Vec::new();
     if !update {
         actions.push(pill(
@@ -295,6 +262,44 @@ pub fn password<S: 'static>(p: &SitePrompts, right: f32, top: f32) -> Option<El>
                 )
             }),
     )
+}
+
+/// The well of a password prompt (`Prompts.tsx:174-189`): the account choice of an update with several accounts,
+/// else the username, or the federation, and the masked password.
+fn password_detail<S: 'static>(prompt: &PasswordPrompt, username: &str, update: bool) -> El {
+    if update && prompt.usernames.len() > 1 {
+        return well(
+            true,
+            0.0,
+            prompt
+                .usernames
+                .iter()
+                .map(|name| username_choice::<S>(name, name == username))
+                .collect(),
+        );
+    }
+    let shown = if !username.is_empty() {
+        username.to_owned()
+    } else if let Some(federation) = &prompt.federation {
+        format!("Signed in with {}", host_or_origin(federation))
+    } else {
+        "No username".to_owned()
+    };
+    let mut lines = vec![
+        Text::new(shown)
+            .size(TypeSize::Small)
+            .weight(WeightName::Medium)
+            .lines(1)
+            .build(),
+    ];
+    if prompt.password_length > 0 {
+        lines.push(
+            text("•".repeat(prompt.password_length.min(16)))
+                .font(font(TypeSize::Small).tracking(tracking::WIDE))
+                .color(use_theme().text_secondary),
+        );
+    }
+    well(false, space::XS, lines)
 }
 
 /// `UsernameChoice` (`Prompts.tsx:313-316`): a row with a check when it is the chosen account.

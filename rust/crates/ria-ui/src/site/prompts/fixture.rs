@@ -615,30 +615,32 @@ impl Scene {
     }
 
     pub fn title(self) -> &'static str {
-        match self {
-            Scene::Permission => "Camera and Microphone",
-            Scene::Notifications => "Notifications",
-            Scene::Popups => "Blocked Pop-ups",
-            Scene::SavePassword => "Save Password",
-            Scene::SaveFederated => "Save Federated Sign-in",
-            Scene::UpdatePassword => "Update Password",
-            Scene::UpdateAccounts => "Update, Several Accounts",
-            Scene::SaveCard => "Save Card",
-            Scene::SaveAddress => "Save Address",
-            Scene::UpdateAddressLabeled => "Update Address",
-            Scene::UpdateAddressPlain => "Update Address, No Labels",
-            Scene::Verification => "Verification Code",
-            Scene::ExternalApp => "External App",
-            Scene::ExternalAppPlain => "External App, No Icon",
-            Scene::Engine => "Play in WebKit",
-            Scene::DevicesScanning => "Scanning",
-            Scene::DevicesEmpty => "No Devices",
-            Scene::DevicesReady => "Bluetooth Devices",
-            Scene::DevicesUsb => "USB Devices",
-            Scene::DevicesScanOnly => "Scan Only",
-            Scene::DevicesOff => "Bluetooth Off",
-            Scene::DevicesDenied => "Bluetooth Denied",
-        }
+        // In the order of the variants.
+        const TITLES: [&str; 22] = [
+            "Camera and Microphone",
+            "Notifications",
+            "Blocked Pop-ups",
+            "Save Password",
+            "Save Federated Sign-in",
+            "Update Password",
+            "Update, Several Accounts",
+            "Save Card",
+            "Save Address",
+            "Update Address",
+            "Update Address, No Labels",
+            "Verification Code",
+            "External App",
+            "External App, No Icon",
+            "Play in WebKit",
+            "Scanning",
+            "No Devices",
+            "Bluetooth Devices",
+            "USB Devices",
+            "Scan Only",
+            "Bluetooth Off",
+            "Bluetooth Denied",
+        ];
+        TITLES[self as usize]
     }
 }
 
@@ -776,6 +778,19 @@ impl SitePrompts {
 /// Raise the prompt of `scene` with request id `id`, as the matching page request does. The other prompts and the
 /// results stay, so prompts stack as they do on one Ardia tab.
 pub fn raise(p: &mut SitePrompts, scene: Scene, id: u32) {
+    if let Some(c) = device_scene(scene, id) {
+        p.device = Some(c);
+    } else if let Some(prompt) = password_scene(scene) {
+        p.password = Some(prompt);
+    } else if let Some(prompt) = autofill_scene(scene, id) {
+        p.autofill = Some(prompt);
+    } else {
+        raise_site(p, scene, id);
+    }
+}
+
+/// The site prompts: permission, pop-ups, verification code, external app and engine offer.
+fn raise_site(p: &mut SitePrompts, scene: Scene, id: u32) {
     match scene {
         Scene::Permission | Scene::Notifications => {
             p.permission = Some(PermissionRequest {
@@ -798,48 +813,6 @@ pub fn raise(p: &mut SitePrompts, scene: Scene, id: u32) {
                 .collect();
             p.popups_open = true;
         }
-        Scene::SavePassword => {
-            p.password = Some(password(PasswordState::Save, "sample.person", &[]));
-        }
-        Scene::SaveFederated => {
-            p.password = Some(PasswordPrompt {
-                federation: Some("https://accounts.example.org".to_owned()),
-                password_length: 0,
-                ..password(PasswordState::Save, "", &[])
-            });
-        }
-        Scene::UpdatePassword => {
-            p.password = Some(password(PasswordState::Update, "sample.person", &[]));
-        }
-        Scene::UpdateAccounts => {
-            p.password = Some(password(
-                PasswordState::Update,
-                "sample.person",
-                &["sample.person", "sample.team", ""],
-            ));
-        }
-        Scene::SaveCard => {
-            p.autofill = Some(AutofillPrompt {
-                id,
-                kind: AutofillKind::SaveCard,
-                title: "Save card?".to_owned(),
-                message: "Pay faster next time.".to_owned(),
-                lines: owned(&["Visa •••• 0000", "Expires 01/30", "Sample Person"]),
-                changes: Vec::new(),
-                new_label: None,
-                old_label: None,
-                footer: Some("The card number stays on this Mac.".to_owned()),
-                decline: "No Thanks".to_owned(),
-                accept: "Save".to_owned(),
-            });
-        }
-        Scene::SaveAddress => p.autofill = Some(address(id, AutofillKind::SaveAddress, false)),
-        Scene::UpdateAddressLabeled => {
-            p.autofill = Some(address(id, AutofillKind::UpdateAddress, true));
-        }
-        Scene::UpdateAddressPlain => {
-            p.autofill = Some(address(id, AutofillKind::UpdateAddress, false));
-        }
         Scene::Verification => {
             p.verification = Some(VerificationOffer {
                 token: format!("offer-{id}"),
@@ -848,26 +821,7 @@ pub fn raise(p: &mut SitePrompts, scene: Scene, id: u32) {
             });
         }
         Scene::ExternalApp | Scene::ExternalAppPlain => {
-            let plain = scene == Scene::ExternalAppPlain;
-            p.external_app = Some(ExternalAppRequest {
-                id,
-                icon: (!plain).then_some(Color {
-                    r: 0.26,
-                    g: 0.52,
-                    b: 0.96,
-                    a: 1.0,
-                }),
-                title: if plain {
-                    "Open “Sample Tool”?".to_owned()
-                } else {
-                    "Open “Sample Meetings”?".to_owned()
-                },
-                message: "meet.example.com wants to open this application.".to_owned(),
-                remember: (!plain).then(|| {
-                    "Always allow meet.example.com to open links of this type in the associated app"
-                        .to_owned()
-                }),
-            });
+            p.external_app = Some(external_app(id, scene == Scene::ExternalAppPlain));
             p.external_always = false;
         }
         Scene::Engine => {
@@ -878,54 +832,114 @@ pub fn raise(p: &mut SitePrompts, scene: Scene, id: u32) {
             });
             p.engine_remember = false;
         }
-        Scene::DevicesScanning => {
-            let mut c = bluetooth(id);
-            c.options.truncate(2);
-            c.refreshing = true;
-            p.device = Some(c);
-        }
-        Scene::DevicesEmpty => {
-            let mut c = bluetooth(id);
-            c.options.clear();
-            p.device = Some(c);
-        }
-        Scene::DevicesReady => p.device = Some(bluetooth(id)),
-        Scene::DevicesUsb => {
-            p.device = Some(DeviceChooser {
-                title: "meet.example.com wants to connect to a USB device".to_owned(),
-                options: vec![
-                    device("Sample Camera", true, false, -1),
-                    device("Sample Security Key", false, false, -1),
-                ],
-                show_signal: false,
-                can_refresh: false,
-                ok_label: "Connect".to_owned(),
-                ..bluetooth(id)
-            });
-        }
-        Scene::DevicesScanOnly => {
-            p.device = Some(DeviceChooser {
-                title: "meet.example.com wants to scan for nearby Bluetooth devices".to_owned(),
-                options: Vec::new(),
-                both_buttons_enabled: true,
-                ok_label: "Allow".to_owned(),
-                cancel_label: "Block".to_owned(),
-                ..bluetooth(id)
-            });
-        }
-        Scene::DevicesOff => {
-            p.device = Some(DeviceChooser {
-                adapter_off: true,
-                ..bluetooth(id)
-            });
-        }
-        Scene::DevicesDenied => {
-            p.device = Some(DeviceChooser {
-                unauthorized: true,
-                ..bluetooth(id)
-            });
-        }
+        _ => {}
     }
+}
+
+fn external_app(id: u32, plain: bool) -> ExternalAppRequest {
+    ExternalAppRequest {
+        id,
+        icon: (!plain).then_some(Color {
+            r: 0.26,
+            g: 0.52,
+            b: 0.96,
+            a: 1.0,
+        }),
+        title: if plain {
+            "Open “Sample Tool”?".to_owned()
+        } else {
+            "Open “Sample Meetings”?".to_owned()
+        },
+        message: "meet.example.com wants to open this application.".to_owned(),
+        remember: (!plain).then(|| {
+            "Always allow meet.example.com to open links of this type in the associated app"
+                .to_owned()
+        }),
+    }
+}
+
+fn password_scene(scene: Scene) -> Option<PasswordPrompt> {
+    Some(match scene {
+        Scene::SavePassword => password(PasswordState::Save, "sample.person", &[]),
+        Scene::SaveFederated => PasswordPrompt {
+            federation: Some("https://accounts.example.org".to_owned()),
+            password_length: 0,
+            ..password(PasswordState::Save, "", &[])
+        },
+        Scene::UpdatePassword => password(PasswordState::Update, "sample.person", &[]),
+        Scene::UpdateAccounts => password(
+            PasswordState::Update,
+            "sample.person",
+            &["sample.person", "sample.team", ""],
+        ),
+        _ => return None,
+    })
+}
+
+fn autofill_scene(scene: Scene, id: u32) -> Option<AutofillPrompt> {
+    Some(match scene {
+        Scene::SaveCard => AutofillPrompt {
+            id,
+            kind: AutofillKind::SaveCard,
+            title: "Save card?".to_owned(),
+            message: "Pay faster next time.".to_owned(),
+            lines: owned(&["Visa •••• 0000", "Expires 01/30", "Sample Person"]),
+            changes: Vec::new(),
+            new_label: None,
+            old_label: None,
+            footer: Some("The card number stays on this Mac.".to_owned()),
+            decline: "No Thanks".to_owned(),
+            accept: "Save".to_owned(),
+        },
+        Scene::SaveAddress => address(id, AutofillKind::SaveAddress, false),
+        Scene::UpdateAddressLabeled => address(id, AutofillKind::UpdateAddress, true),
+        Scene::UpdateAddressPlain => address(id, AutofillKind::UpdateAddress, false),
+        _ => return None,
+    })
+}
+
+fn device_scene(scene: Scene, id: u32) -> Option<DeviceChooser> {
+    let base = bluetooth(id);
+    Some(match scene {
+        Scene::DevicesScanning => DeviceChooser {
+            options: base.options[..2].to_vec(),
+            refreshing: true,
+            ..base
+        },
+        Scene::DevicesEmpty => DeviceChooser {
+            options: Vec::new(),
+            ..base
+        },
+        Scene::DevicesReady => base,
+        Scene::DevicesUsb => DeviceChooser {
+            title: "meet.example.com wants to connect to a USB device".to_owned(),
+            options: vec![
+                device("Sample Camera", true, false, -1),
+                device("Sample Security Key", false, false, -1),
+            ],
+            show_signal: false,
+            can_refresh: false,
+            ok_label: "Connect".to_owned(),
+            ..base
+        },
+        Scene::DevicesScanOnly => DeviceChooser {
+            title: "meet.example.com wants to scan for nearby Bluetooth devices".to_owned(),
+            options: Vec::new(),
+            both_buttons_enabled: true,
+            ok_label: "Allow".to_owned(),
+            cancel_label: "Block".to_owned(),
+            ..base
+        },
+        Scene::DevicesOff => DeviceChooser {
+            adapter_off: true,
+            ..base
+        },
+        Scene::DevicesDenied => DeviceChooser {
+            unauthorized: true,
+            ..base
+        },
+        _ => return None,
+    })
 }
 
 #[cfg(test)]
@@ -1011,5 +1025,16 @@ mod tests {
             p.site_settings,
             vec![("https://deals.example.com".to_owned(), "popups", "block")]
         );
+    }
+
+    #[test]
+    fn launch_raises_each_named_scene() {
+        for scene in Scene::PROMPTS.into_iter().chain(Scene::DEVICES) {
+            assert_eq!(Scene::parse(&scene.name()), Some(scene));
+        }
+        let p = launch_fixture(Some("save-card, bluetooth-off, nope"));
+        assert!(p.autofill.is_some());
+        assert!(p.device.as_ref().is_some_and(|c| c.adapter_off));
+        assert_eq!(p.next_id, 3);
     }
 }
