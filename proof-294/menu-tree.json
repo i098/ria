@@ -1,0 +1,8325 @@
+{
+  "accessibility": {
+    "bounds": [
+      0.0,
+      0.0,
+      760.0,
+      1800.0
+    ],
+    "children": [
+      {
+        "actions": [
+          "scroll-up",
+          "scroll-down",
+          "set-scroll-offset"
+        ],
+        "bounds": [
+          0.0,
+          0.0,
+          760.0,
+          1800.0
+        ],
+        "children": [
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              40.0,
+              588.0,
+              16.3
+            ],
+            "name": "Calendar",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              60.3,
+              564.2,
+              16.0
+            ],
+            "name": "Pin a calendar to see your day, a countdown and meeting alerts. Uses the Calendar app's accounts.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              90.3,
+              576.0,
+              16.3
+            ],
+            "name": "Calendar access",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              108.5,
+              127.2,
+              14.0
+            ],
+            "name": "Connected · 3 calendars",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              143.4,
+              394.0,
+              16.3
+            ],
+            "name": "Meeting alert",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              438.0,
+              140.5,
+              170.0,
+              22.0
+            ],
+            "children": [
+              {
+                "actions": [
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  446.0,
+                  143.4,
+                  136.0,
+                  16.3
+                ],
+                "name": "One Minute Before",
+                "role": "label"
+              }
+            ],
+            "key": "automations-meeting-alert",
+            "name": "One Minute Before",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              180.5,
+              394.0,
+              16.3
+            ],
+            "name": "Show alerts",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              198.8,
+              301.6,
+              14.0
+            ],
+            "name": "With Always, alerts also show while you're in another app.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              438.0,
+              185.6,
+              170.0,
+              22.0
+            ],
+            "children": [
+              {
+                "actions": [
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  446.0,
+                  188.5,
+                  136.0,
+                  16.3
+                ],
+                "name": "Always",
+                "role": "label"
+              }
+            ],
+            "key": "automations-alert-condition",
+            "name": "Always",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              236.6,
+              520.0,
+              16.3
+            ],
+            "name": "Show calendar preview",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              564.0,
+              229.8,
+              44.0,
+              30.0
+            ],
+            "name": "Show calendar preview",
+            "role": "switch",
+            "states": [
+              "checked"
+            ]
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              280.6,
+              394.0,
+              16.3
+            ],
+            "name": "Countdown to next meeting",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              438.0,
+              277.8,
+              170.0,
+              22.0
+            ],
+            "children": [
+              {
+                "actions": [
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  446.0,
+                  280.6,
+                  136.0,
+                  16.3
+                ],
+                "name": "1 Hour Before",
+                "role": "label"
+              }
+            ],
+            "key": "automations-countdown",
+            "name": "Countdown to next meeting",
+            "role": "button",
+            "value": "1 Hour Before"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              324.6,
+              520.0,
+              16.3
+            ],
+            "name": "Group tabs for meetings",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              564.0,
+              317.8,
+              44.0,
+              30.0
+            ],
+            "name": "Group tabs for meetings",
+            "role": "switch",
+            "states": [
+              "checked"
+            ]
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              375.8,
+              588.0,
+              16.3
+            ],
+            "name": "Active calendars",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              396.0,
+              320.7,
+              16.0
+            ],
+            "name": "Meetings from unchecked calendars don't show or alert.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              424.0,
+              73.6,
+              13.8
+            ],
+            "name": "My Calendars",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              54.0,
+              447.8,
+              554.0,
+              16.3
+            ],
+            "children": [
+              {
+                "actions": [
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  76.0,
+                  447.8,
+                  32.2,
+                  16.3
+                ],
+                "name": "Work",
+                "role": "label"
+              }
+            ],
+            "name": "Work",
+            "role": "check-box",
+            "states": [
+              "checked"
+            ]
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              54.0,
+              466.0,
+              33.2,
+              14.0
+            ],
+            "name": "iCloud",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              54.0,
+              496.0,
+              554.0,
+              16.3
+            ],
+            "children": [
+              {
+                "actions": [
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  76.0,
+                  496.0,
+                  36.4,
+                  16.3
+                ],
+                "name": "Home",
+                "role": "label"
+              }
+            ],
+            "name": "Home",
+            "role": "check-box",
+            "states": [
+              "checked"
+            ]
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              54.0,
+              514.3,
+              33.2,
+              14.0
+            ],
+            "name": "iCloud",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              549.3,
+              86.9,
+              13.8
+            ],
+            "name": "Other Calendars",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              54.0,
+              573.0,
+              554.0,
+              16.3
+            ],
+            "children": [
+              {
+                "actions": [
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  76.0,
+                  573.0,
+                  53.0,
+                  16.3
+                ],
+                "name": "Holidays",
+                "role": "label"
+              }
+            ],
+            "name": "Holidays",
+            "role": "check-box",
+            "states": [
+              "checked"
+            ]
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              54.0,
+              591.3,
+              59.2,
+              14.0
+            ],
+            "name": "Subscribed",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              639.3,
+              588.0,
+              16.3
+            ],
+            "name": "Live folders",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              659.5,
+              294.3,
+              16.0
+            ],
+            "name": "Right-click the sidebar and choose New Live Folder.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              689.5,
+              431.2,
+              16.3
+            ],
+            "name": "Review requests",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              707.8,
+              180.7,
+              14.0
+            ],
+            "name": "Work · GitHub · Updated 3 min ago",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              475.2,
+              694.6,
+              67.4,
+              22.0
+            ],
+            "name": "Refresh",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              548.6,
+              694.6,
+              59.4,
+              22.0
+            ],
+            "name": "Delete",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              738.8,
+              520.0,
+              16.3
+            ],
+            "name": "Group stacked pull requests",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              757.0,
+              381.0,
+              14.0
+            ],
+            "name": "Pull requests based on each other's branches sit together under one row.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              564.0,
+              739.9,
+              44.0,
+              30.0
+            ],
+            "name": "Group stacked pull requests",
+            "role": "switch",
+            "states": [
+              "checked"
+            ]
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              788.0,
+              520.0,
+              16.3
+            ],
+            "name": "Show completed pull requests",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              806.3,
+              424.5,
+              14.0
+            ],
+            "name": "Merged, closed and reviewed pull requests stay listed for a day under Completed.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              564.0,
+              789.1,
+              44.0,
+              30.0
+            ],
+            "name": "Show completed pull requests",
+            "role": "switch",
+            "states": [
+              "unchecked"
+            ]
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              848.3,
+              588.0,
+              16.3
+            ],
+            "name": "Connected accounts",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              868.5,
+              218.3,
+              16.0
+            ],
+            "name": "Live folders read from these accounts.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              62.0,
+              898.5,
+              444.8,
+              16.3
+            ],
+            "name": "GitHub",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              62.0,
+              916.8,
+              187.9,
+              14.0
+            ],
+            "name": "Connected as Mantra Patel (mantra)",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              518.8,
+              903.6,
+              89.3,
+              22.0
+            ],
+            "name": "Disconnect",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              33.0,
+              953.3,
+              16.0,
+              12.5
+            ],
+            "name": "B",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              62.0,
+              951.6,
+              450.8,
+              16.3
+            ],
+            "name": "Bitbucket",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              524.8,
+              948.8,
+              83.2,
+              22.0
+            ],
+            "name": "Connect…",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              62.0,
+              992.6,
+              450.8,
+              16.3
+            ],
+            "name": "Notion",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              524.8,
+              989.8,
+              83.2,
+              22.0
+            ],
+            "name": "Connect…",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              33.0,
+              1035.3,
+              16.0,
+              12.5
+            ],
+            "name": "A",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              62.0,
+              1033.6,
+              450.8,
+              16.3
+            ],
+            "name": "Confluence",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              524.8,
+              1030.8,
+              83.2,
+              22.0
+            ],
+            "name": "Connect…",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              62.0,
+              1074.6,
+              450.8,
+              16.3
+            ],
+            "name": "Google Drive",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              524.8,
+              1071.8,
+              83.2,
+              22.0
+            ],
+            "name": "Connect…",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              1122.8,
+              588.0,
+              16.3
+            ],
+            "name": "Link routing",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              1143.0,
+              240.9,
+              16.0
+            ],
+            "name": "Choose where links from other apps open.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              1173.0,
+              353.1,
+              16.3
+            ],
+            "name": "Rules",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              1191.3,
+              294.0,
+              14.0
+            ],
+            "name": "The first rule that matches a link decides where it opens.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              397.1,
+              1178.1,
+              101.4,
+              22.0
+            ],
+            "name": "Automation…",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              504.4,
+              1178.1,
+              103.6,
+              22.0
+            ],
+            "name": "Add Rule…",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              64.0,
+              1222.3,
+              475.7,
+              16.3
+            ],
+            "name": "Meetings",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              64.0,
+              1240.5,
+              247.8,
+              14.0
+            ],
+            "name": "From Calendar · *zoom.us/j/* → Little Ardia · On",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              551.7,
+              1231.5,
+              56.3,
+              13.8
+            ],
+            "name": "hooks.json",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              1278.4,
+              412.0,
+              16.3
+            ],
+            "name": "From Slack · github.com → Work › Standup",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              456.0,
+              1271.5,
+              44.0,
+              30.0
+            ],
+            "name": "Use this rule",
+            "role": "switch",
+            "states": [
+              "checked"
+            ]
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              512.0,
+              1274.5,
+              24.0,
+              24.0
+            ],
+            "name": "Edit",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              548.0,
+              1274.5,
+              24.0,
+              24.0
+            ],
+            "children": [
+              {
+                "actions": [
+                  "click",
+                  "focus",
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  548.0,
+                  1274.5,
+                  24.0,
+                  24.0
+                ],
+                "name": "Move or Delete",
+                "role": "button",
+                "states": [
+                  "focused"
+                ]
+              }
+            ],
+            "key": "rule-more:rule-0",
+            "role": "group"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              584.0,
+              1274.5,
+              24.0,
+              24.0
+            ],
+            "name": "Delete",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              1318.5,
+              412.0,
+              16.3
+            ],
+            "name": "Any app · containing “figma.com/file” → a deleted profile",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              1336.8,
+              327.2,
+              14.0
+            ],
+            "name": "Its profile is gone, so this rule is skipped. Edit it to pick another.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              456.0,
+              1319.6,
+              44.0,
+              30.0
+            ],
+            "name": "Use this rule",
+            "role": "switch",
+            "states": [
+              "unchecked"
+            ]
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              512.0,
+              1322.6,
+              24.0,
+              24.0
+            ],
+            "name": "Edit",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              548.0,
+              1322.6,
+              24.0,
+              24.0
+            ],
+            "children": [
+              {
+                "actions": [
+                  "click",
+                  "focus",
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  548.0,
+                  1322.6,
+                  24.0,
+                  24.0
+                ],
+                "name": "Move or Delete",
+                "role": "button"
+              }
+            ],
+            "key": "rule-more:rule-gone",
+            "role": "group"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              584.0,
+              1322.6,
+              24.0,
+              24.0
+            ],
+            "name": "Delete",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              1382.8,
+              384.0,
+              16.3
+            ],
+            "name": "Test a link",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              1401.0,
+              251.8,
+              14.0
+            ],
+            "name": "See where a link would open, without opening it.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              428.0,
+              1387.9,
+              180.0,
+              22.0
+            ],
+            "children": [
+              {
+                "actions": [
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  436.0,
+                  1390.8,
+                  146.0,
+                  16.3
+                ],
+                "name": "An unknown app",
+                "role": "label"
+              }
+            ],
+            "key": "automations-test-app",
+            "name": "An unknown app",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "set-value",
+              "replace-selected-text",
+              "set-text-selection",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              40.0,
+              1435.9,
+              560.0,
+              16.3
+            ],
+            "placeholder": "Paste a link, like github.com/ardia",
+            "role": "text-input",
+            "value": ""
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              64.0,
+              1476.9,
+              544.0,
+              16.3
+            ],
+            "name": "Type a link to see where it lands.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              1529.0,
+              384.0,
+              16.3
+            ],
+            "name": "Links no rule catches",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              32.0,
+              1547.3,
+              324.7,
+              14.0
+            ],
+            "name": "They open as Settings › Tabs says, in the profile you used last.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              428.0,
+              1534.1,
+              180.0,
+              22.0
+            ],
+            "children": [
+              {
+                "actions": [
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  436.0,
+                  1537.0,
+                  146.0,
+                  16.3
+                ],
+                "name": "Ardia's usual routing",
+                "role": "label"
+              }
+            ],
+            "key": "automations-fallback",
+            "name": "Ardia's usual routing",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              1589.3,
+              468.0,
+              16.3
+            ],
+            "name": "Apps that open links",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              26.0,
+              1609.5,
+              271.3,
+              16.0
+            ],
+            "name": "Sites that open another app without asking first.",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              494.0,
+              1603.5,
+              120.0,
+              22.0
+            ],
+            "children": [
+              {
+                "actions": [
+                  "scroll-into-view"
+                ],
+                "bounds": [
+                  502.0,
+                  1606.4,
+                  86.0,
+                  16.3
+                ],
+                "name": "Work",
+                "role": "label"
+              }
+            ],
+            "key": "automations-app-links-profile",
+            "name": "Work",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              33.0,
+              1649.6,
+              14.0,
+              11.3
+            ],
+            "name": "A",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              60.0,
+              1639.5,
+              466.7,
+              16.3
+            ],
+            "name": "app.zoom.us",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              60.0,
+              1657.8,
+              175.1,
+              14.0
+            ],
+            "name": "Opens zoommtg: links in zoom.us",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              538.7,
+              1644.6,
+              69.3,
+              22.0
+            ],
+            "name": "Remove",
+            "role": "button"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              60.0,
+              1688.8,
+              466.7,
+              16.3
+            ],
+            "name": "www.figma.com",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "scroll-into-view"
+            ],
+            "bounds": [
+              60.0,
+              1707.0,
+              277.8,
+              14.0
+            ],
+            "name": "Opens figma: links in an app that's no longer installed",
+            "role": "label"
+          },
+          {
+            "actions": [
+              "click",
+              "focus",
+              "scroll-into-view"
+            ],
+            "bounds": [
+              538.7,
+              1693.9,
+              69.3,
+              22.0
+            ],
+            "name": "Remove",
+            "role": "button"
+          }
+        ],
+        "key": "settings-automations",
+        "role": "scroll-view",
+        "scroll": [
+          0.0,
+          0.0,
+          0.0
+        ],
+        "states": [
+          "clips"
+        ]
+      },
+      {
+        "bounds": [
+          0.0,
+          0.0,
+          1.0,
+          1.0
+        ],
+        "role": "status",
+        "states": [
+          "live-polite"
+        ]
+      }
+    ],
+    "name": "Automations",
+    "role": "window"
+  },
+  "anim_t": 1.0000000000000013,
+  "animating": false,
+  "dark_system": false,
+  "elements": [
+    {
+      "blur": 0.0,
+      "fill": "#f2f2f2ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "settings-automations",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations",
+      "rect": [
+        0.0,
+        0.0,
+        760.0,
+        1800.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0",
+      "rect": [
+        0.0,
+        0.0,
+        640.0,
+        1769.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0",
+      "rect": [
+        20.0,
+        20.0,
+        600.0,
+        1709.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0",
+      "rect": [
+        20.0,
+        20.0,
+        600.0,
+        599.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#0",
+      "rect": [
+        20.0,
+        40.0,
+        600.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#0/#0",
+      "rect": [
+        26.0,
+        40.0,
+        588.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#0/#0/#0",
+      "rect": [
+        26.0,
+        40.0,
+        588.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Calendar"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#0/#0/#1",
+      "rect": [
+        26.0,
+        60.25,
+        588.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#0/#0/#1/#0",
+      "rect": [
+        26.0,
+        60.25,
+        564.2,
+        16.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Pin a calendar to see your day, a countdown and meeting alerts. Uses the Calendar app's accounts."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000007",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1",
+      "rect": [
+        20.0,
+        82.25,
+        600.0,
+        273.5
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#0",
+      "rect": [
+        20.0,
+        82.25,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#0/#0",
+      "rect": [
+        20.0,
+        82.25,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#0/#0/#0",
+      "rect": [
+        32.0,
+        90.25,
+        576.0,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#0/#0/#0/#0",
+      "rect": [
+        32.0,
+        90.25,
+        576.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Calendar access"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#0/#0/#0/#1",
+      "rect": [
+        32.0,
+        106.5,
+        576.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#0/#0/#0/#1/#0",
+      "rect": [
+        32.0,
+        108.5,
+        127.22,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Connected · 3 calendars"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#1",
+      "rect": [
+        32.0,
+        130.5,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#2",
+      "rect": [
+        20.0,
+        131.5,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#2/#0",
+      "rect": [
+        20.0,
+        131.5,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#2/#0/#0",
+      "rect": [
+        32.0,
+        143.38,
+        394.0,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#2/#0/#0/#0",
+      "rect": [
+        32.0,
+        143.38,
+        394.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Meeting alert"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "automations-meeting-alert",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#2/#0/automations-meeting-alert",
+      "rect": [
+        438.0,
+        140.5,
+        170.0,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#2/#0/automations-meeting-alert/#0",
+      "rect": [
+        438.0,
+        140.5,
+        170.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#2/#0/automations-meeting-alert/#0/#0",
+      "rect": [
+        446.0,
+        143.38,
+        136.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "One Minute Before"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#2/#0/automations-meeting-alert/#0/#1",
+      "rect": [
+        588.0,
+        143.5,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#ffffffff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#2/#0/automations-meeting-alert/#0/#1/#0",
+      "rect": [
+        592.0,
+        147.5,
+        8.0,
+        8.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#3",
+      "rect": [
+        32.0,
+        171.5,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#4",
+      "rect": [
+        20.0,
+        172.5,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#4/#0",
+      "rect": [
+        20.0,
+        172.5,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#4/#0/#0",
+      "rect": [
+        32.0,
+        180.5,
+        394.0,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#4/#0/#0/#0",
+      "rect": [
+        32.0,
+        180.5,
+        394.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Show alerts"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#4/#0/#0/#1",
+      "rect": [
+        32.0,
+        196.75,
+        394.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#4/#0/#0/#1/#0",
+      "rect": [
+        32.0,
+        198.75,
+        301.59,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "With Always, alerts also show while you're in another app."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "automations-alert-condition",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#4/#0/automations-alert-condition",
+      "rect": [
+        438.0,
+        185.63,
+        170.0,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#4/#0/automations-alert-condition/#0",
+      "rect": [
+        438.0,
+        185.63,
+        170.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#4/#0/automations-alert-condition/#0/#0",
+      "rect": [
+        446.0,
+        188.5,
+        136.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Always"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#4/#0/automations-alert-condition/#0/#1",
+      "rect": [
+        588.0,
+        188.63,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#ffffffff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#4/#0/automations-alert-condition/#0/#1/#0",
+      "rect": [
+        592.0,
+        192.63,
+        8.0,
+        8.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#5",
+      "rect": [
+        32.0,
+        220.75,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#6",
+      "rect": [
+        20.0,
+        221.75,
+        600.0,
+        46.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#6/#0",
+      "rect": [
+        20.0,
+        221.75,
+        600.0,
+        46.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#6/#0/#0",
+      "rect": [
+        32.0,
+        236.63,
+        520.0,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#6/#0/#0/#0",
+      "rect": [
+        32.0,
+        236.63,
+        520.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Show calendar preview"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Show calendar preview",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#6/#0/#1",
+      "rect": [
+        564.0,
+        229.75,
+        44.0,
+        30.0
+      ],
+      "role": "switch",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#0000001a",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#6/#0/#1/#0",
+      "rect": [
+        570.0,
+        235.75,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#6/#0/#1/#0/#0",
+      "rect": [
+        570.0,
+        235.75,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#6/#0/#1/#0/#1",
+      "rect": [
+        585.5,
+        237.25,
+        15.0,
+        15.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        571.5,
+        237.25,
+        15.0,
+        15.0
+      ]
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#7",
+      "rect": [
+        32.0,
+        267.75,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#8",
+      "rect": [
+        20.0,
+        268.75,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#8/#0",
+      "rect": [
+        20.0,
+        268.75,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#8/#0/#0",
+      "rect": [
+        32.0,
+        280.63,
+        394.0,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#8/#0/#0/#0",
+      "rect": [
+        32.0,
+        280.63,
+        394.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Countdown to next meeting"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "automations-countdown",
+      "label": "Countdown to next meeting",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#8/#0/automations-countdown",
+      "rect": [
+        438.0,
+        277.75,
+        170.0,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#8/#0/automations-countdown/#0",
+      "rect": [
+        438.0,
+        277.75,
+        170.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#8/#0/automations-countdown/#0/#0",
+      "rect": [
+        446.0,
+        280.63,
+        136.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "1 Hour Before"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#8/#0/automations-countdown/#0/#1",
+      "rect": [
+        588.0,
+        280.75,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#ffffffff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#8/#0/automations-countdown/#0/#1/#0",
+      "rect": [
+        592.0,
+        284.75,
+        8.0,
+        8.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#9",
+      "rect": [
+        32.0,
+        308.75,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#10",
+      "rect": [
+        20.0,
+        309.75,
+        600.0,
+        46.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#10/#0",
+      "rect": [
+        20.0,
+        309.75,
+        600.0,
+        46.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#10/#0/#0",
+      "rect": [
+        32.0,
+        324.63,
+        520.0,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#10/#0/#0/#0",
+      "rect": [
+        32.0,
+        324.63,
+        520.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Group tabs for meetings"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Group tabs for meetings",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#10/#0/#1",
+      "rect": [
+        564.0,
+        317.75,
+        44.0,
+        30.0
+      ],
+      "role": "switch",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#0000001a",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#10/#0/#1/#0",
+      "rect": [
+        570.0,
+        323.75,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#10/#0/#1/#0/#0",
+      "rect": [
+        570.0,
+        323.75,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#1/#10/#0/#1/#0/#1",
+      "rect": [
+        585.5,
+        325.25,
+        15.0,
+        15.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        571.5,
+        325.25,
+        15.0,
+        15.0
+      ]
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#2",
+      "rect": [
+        20.0,
+        375.75,
+        600.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#2/#0",
+      "rect": [
+        26.0,
+        375.75,
+        588.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#2/#0/#0",
+      "rect": [
+        26.0,
+        375.75,
+        588.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Active calendars"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#2/#0/#1",
+      "rect": [
+        26.0,
+        396.0,
+        588.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#2/#0/#1/#0",
+      "rect": [
+        26.0,
+        396.0,
+        320.66,
+        16.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Meetings from unchecked calendars don't show or alert."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000007",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3",
+      "rect": [
+        20.0,
+        418.0,
+        600.0,
+        201.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0",
+      "rect": [
+        20.0,
+        418.0,
+        600.0,
+        124.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#0",
+      "rect": [
+        32.0,
+        424.0,
+        588.0,
+        13.75
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#0/#0",
+      "rect": [
+        32.0,
+        424.0,
+        73.61,
+        13.75
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "My Calendars"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#1",
+      "rect": [
+        20.0,
+        439.75,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#1badf8ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#1/#0",
+      "rect": [
+        32.0,
+        458.88,
+        10.0,
+        10.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#1/#1",
+      "rect": [
+        54.0,
+        447.75,
+        554.0,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#1/#1/#0",
+      "rect": [
+        54.0,
+        447.75,
+        554.0,
+        16.25
+      ],
+      "role": "checkbox",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#1/#1/#0/#0",
+      "rect": [
+        54.0,
+        448.88,
+        14.0,
+        14.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#ffffffff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#1/#1/#0/#0/#0",
+      "rect": [
+        54.0,
+        448.88,
+        9.0,
+        9.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#1/#1/#0/#1",
+      "rect": [
+        76.0,
+        447.75,
+        32.19,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Work"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#1/#1/#1",
+      "rect": [
+        54.0,
+        464.0,
+        554.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#1/#1/#1/#0",
+      "rect": [
+        54.0,
+        466.0,
+        33.2,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "iCloud"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#2",
+      "rect": [
+        20.0,
+        488.0,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#63da38ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#2/#0",
+      "rect": [
+        32.0,
+        507.13,
+        10.0,
+        10.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#2/#1",
+      "rect": [
+        54.0,
+        496.0,
+        554.0,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#2/#1/#0",
+      "rect": [
+        54.0,
+        496.0,
+        554.0,
+        16.25
+      ],
+      "role": "checkbox",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#2/#1/#0/#0",
+      "rect": [
+        54.0,
+        497.13,
+        14.0,
+        14.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#ffffffff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#2/#1/#0/#0/#0",
+      "rect": [
+        54.0,
+        497.13,
+        9.0,
+        9.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#2/#1/#0/#1",
+      "rect": [
+        76.0,
+        496.0,
+        36.42,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Home"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#2/#1/#1",
+      "rect": [
+        54.0,
+        512.25,
+        554.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#0/#2/#1/#1/#0",
+      "rect": [
+        54.0,
+        514.25,
+        33.2,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "iCloud"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#1",
+      "rect": [
+        32.0,
+        542.25,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2",
+      "rect": [
+        20.0,
+        543.25,
+        600.0,
+        76.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2/#0",
+      "rect": [
+        32.0,
+        549.25,
+        588.0,
+        13.75
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2/#0/#0",
+      "rect": [
+        32.0,
+        549.25,
+        86.88,
+        13.75
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Other Calendars"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2/#1",
+      "rect": [
+        20.0,
+        565.0,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#cc73e1ff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2/#1/#0",
+      "rect": [
+        32.0,
+        584.13,
+        10.0,
+        10.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2/#1/#1",
+      "rect": [
+        54.0,
+        573.0,
+        554.0,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2/#1/#1/#0",
+      "rect": [
+        54.0,
+        573.0,
+        554.0,
+        16.25
+      ],
+      "role": "checkbox",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2/#1/#1/#0/#0",
+      "rect": [
+        54.0,
+        574.13,
+        14.0,
+        14.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#ffffffff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2/#1/#1/#0/#0/#0",
+      "rect": [
+        54.0,
+        574.13,
+        9.0,
+        9.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2/#1/#1/#0/#1",
+      "rect": [
+        76.0,
+        573.0,
+        53.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Holidays"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2/#1/#1/#1",
+      "rect": [
+        54.0,
+        589.25,
+        554.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#0/#3/#2/#1/#1/#1/#0",
+      "rect": [
+        54.0,
+        591.25,
+        59.19,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Subscribed"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1",
+      "rect": [
+        20.0,
+        619.25,
+        600.0,
+        483.5
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#0",
+      "rect": [
+        20.0,
+        619.25,
+        600.0,
+        62.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#0/#0",
+      "rect": [
+        20.0,
+        639.25,
+        600.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#0/#0/#0",
+      "rect": [
+        26.0,
+        639.25,
+        588.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#0/#0/#0/#0",
+      "rect": [
+        26.0,
+        639.25,
+        588.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Live folders"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#0/#0/#0/#1",
+      "rect": [
+        26.0,
+        659.5,
+        588.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#0/#0/#0/#1/#0",
+      "rect": [
+        26.0,
+        659.5,
+        294.33,
+        16.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Right-click the sidebar and choose New Live Folder."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1",
+      "rect": [
+        20.0,
+        681.5,
+        600.0,
+        146.75
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000007",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0",
+      "rect": [
+        20.0,
+        681.5,
+        600.0,
+        146.75
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#0",
+      "rect": [
+        20.0,
+        681.5,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#0/#0",
+      "rect": [
+        32.0,
+        689.5,
+        431.22,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#0/#0/#0",
+      "rect": [
+        32.0,
+        689.5,
+        431.22,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Review requests"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#0/#0/#1",
+      "rect": [
+        32.0,
+        705.75,
+        431.22,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#0/#0/#1/#0",
+      "rect": [
+        32.0,
+        707.75,
+        180.7,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Work · GitHub · Updated 3 min ago"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#0/#1",
+      "rect": [
+        475.22,
+        694.63,
+        132.78,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Refresh",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#0/#1/#0",
+      "rect": [
+        475.22,
+        694.63,
+        67.38,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#0/#1/#0/#0",
+      "rect": [
+        485.22,
+        697.5,
+        47.38,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Refresh"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Delete",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#0/#1/#1",
+      "rect": [
+        548.59,
+        694.63,
+        59.41,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#ff3b30ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#0/#1/#1/#0",
+      "rect": [
+        558.59,
+        697.5,
+        39.41,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Delete"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#1",
+      "rect": [
+        32.0,
+        729.75,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#2",
+      "rect": [
+        20.0,
+        730.75,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#2/#0",
+      "rect": [
+        32.0,
+        738.75,
+        520.0,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#2/#0/#0",
+      "rect": [
+        32.0,
+        738.75,
+        520.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Group stacked pull requests"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#2/#0/#1",
+      "rect": [
+        32.0,
+        755.0,
+        520.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#2/#0/#1/#0",
+      "rect": [
+        32.0,
+        757.0,
+        380.98,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Pull requests based on each other's branches sit together under one row."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Group stacked pull requests",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#2/#1",
+      "rect": [
+        564.0,
+        739.88,
+        44.0,
+        30.0
+      ],
+      "role": "switch",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#0000001a",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#2/#1/#0",
+      "rect": [
+        570.0,
+        745.88,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#2/#1/#0/#0",
+      "rect": [
+        570.0,
+        745.88,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#2/#1/#0/#1",
+      "rect": [
+        585.5,
+        747.38,
+        15.0,
+        15.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        571.5,
+        747.38,
+        15.0,
+        15.0
+      ]
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#3",
+      "rect": [
+        32.0,
+        779.0,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#4",
+      "rect": [
+        20.0,
+        780.0,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#4/#0",
+      "rect": [
+        32.0,
+        788.0,
+        520.0,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#4/#0/#0",
+      "rect": [
+        32.0,
+        788.0,
+        520.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Show completed pull requests"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#4/#0/#1",
+      "rect": [
+        32.0,
+        804.25,
+        520.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#4/#0/#1/#0",
+      "rect": [
+        32.0,
+        806.25,
+        424.48,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Merged, closed and reviewed pull requests stay listed for a day under Completed."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Show completed pull requests",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#4/#1",
+      "rect": [
+        564.0,
+        789.13,
+        44.0,
+        30.0
+      ],
+      "role": "switch",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#0000001a",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#4/#1/#0",
+      "rect": [
+        570.0,
+        795.13,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 0.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#4/#1/#0/#0",
+      "rect": [
+        570.0,
+        795.13,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#1/#0/#4/#1/#0/#1",
+      "rect": [
+        571.5,
+        796.63,
+        15.0,
+        15.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#2",
+      "rect": [
+        20.0,
+        848.25,
+        600.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#2/#0",
+      "rect": [
+        26.0,
+        848.25,
+        588.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#2/#0/#0",
+      "rect": [
+        26.0,
+        848.25,
+        588.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Connected accounts"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#2/#0/#1",
+      "rect": [
+        26.0,
+        868.5,
+        588.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#2/#0/#1/#0",
+      "rect": [
+        26.0,
+        868.5,
+        218.23,
+        16.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Live folders read from these accounts."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000007",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3",
+      "rect": [
+        20.0,
+        890.5,
+        600.0,
+        212.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#0",
+      "rect": [
+        20.0,
+        890.5,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#0/#0",
+      "rect": [
+        20.0,
+        890.5,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#0/#0/#0",
+      "rect": [
+        32.0,
+        905.63,
+        18.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#0/#0/#1",
+      "rect": [
+        62.0,
+        898.5,
+        444.77,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#0/#0/#1/#0",
+      "rect": [
+        62.0,
+        898.5,
+        444.77,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "GitHub"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#0/#0/#1/#1",
+      "rect": [
+        62.0,
+        914.75,
+        444.77,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#0/#0/#1/#1/#0",
+      "rect": [
+        62.0,
+        916.75,
+        187.88,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Connected as Mantra Patel (mantra)"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Disconnect",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#0/#0/#2",
+      "rect": [
+        518.77,
+        903.63,
+        89.23,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#0/#0/#2/#0",
+      "rect": [
+        528.77,
+        906.5,
+        69.23,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Disconnect"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#1",
+      "rect": [
+        32.0,
+        938.75,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#2",
+      "rect": [
+        20.0,
+        939.75,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#2/#0",
+      "rect": [
+        20.0,
+        939.75,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#2/#0/#0",
+      "rect": [
+        32.0,
+        950.75,
+        18.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000021",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#2/#0/#0/#0",
+      "rect": [
+        33.0,
+        951.75,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#2/#0/#0/#0/#0",
+      "rect": [
+        33.0,
+        951.75,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#2/#0/#0/#0/#0/#0",
+      "rect": [
+        33.0,
+        953.25,
+        16.0,
+        12.5
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        33.0,
+        952.75,
+        16.0,
+        12.5
+      ]
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#2/#0/#0/#0/#0/#0/#0",
+      "rect": [
+        33.0,
+        953.25,
+        16.0,
+        12.5
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "target": [
+        33.0,
+        952.75,
+        16.0,
+        12.5
+      ],
+      "text": "B"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#2/#0/#1",
+      "rect": [
+        62.0,
+        951.63,
+        450.84,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#2/#0/#1/#0",
+      "rect": [
+        62.0,
+        951.63,
+        450.84,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Bitbucket"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Connect…",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#2/#0/#2",
+      "rect": [
+        524.84,
+        948.75,
+        83.16,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#2/#0/#2/#0",
+      "rect": [
+        534.84,
+        951.63,
+        63.16,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Connect…"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#3",
+      "rect": [
+        32.0,
+        979.75,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#4",
+      "rect": [
+        20.0,
+        980.75,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#4/#0",
+      "rect": [
+        20.0,
+        980.75,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#4/#0/#0",
+      "rect": [
+        32.0,
+        991.75,
+        18.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#4/#0/#1",
+      "rect": [
+        62.0,
+        992.63,
+        450.84,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#4/#0/#1/#0",
+      "rect": [
+        62.0,
+        992.63,
+        450.84,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Notion"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Connect…",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#4/#0/#2",
+      "rect": [
+        524.84,
+        989.75,
+        83.16,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#4/#0/#2/#0",
+      "rect": [
+        534.84,
+        992.63,
+        63.16,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Connect…"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#5",
+      "rect": [
+        32.0,
+        1020.75,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#6",
+      "rect": [
+        20.0,
+        1021.75,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#6/#0",
+      "rect": [
+        20.0,
+        1021.75,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#6/#0/#0",
+      "rect": [
+        32.0,
+        1032.75,
+        18.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000021",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#6/#0/#0/#0",
+      "rect": [
+        33.0,
+        1033.75,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#6/#0/#0/#0/#0",
+      "rect": [
+        33.0,
+        1033.75,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#6/#0/#0/#0/#0/#0",
+      "rect": [
+        33.0,
+        1035.25,
+        16.0,
+        12.5
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        33.0,
+        1034.75,
+        16.0,
+        12.5
+      ]
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#6/#0/#0/#0/#0/#0/#0",
+      "rect": [
+        33.0,
+        1035.25,
+        16.0,
+        12.5
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "target": [
+        33.0,
+        1034.75,
+        16.0,
+        12.5
+      ],
+      "text": "A"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#6/#0/#1",
+      "rect": [
+        62.0,
+        1033.63,
+        450.84,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#6/#0/#1/#0",
+      "rect": [
+        62.0,
+        1033.63,
+        450.84,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Confluence"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Connect…",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#6/#0/#2",
+      "rect": [
+        524.84,
+        1030.75,
+        83.16,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#6/#0/#2/#0",
+      "rect": [
+        534.84,
+        1033.63,
+        63.16,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Connect…"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#7",
+      "rect": [
+        32.0,
+        1061.75,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#8",
+      "rect": [
+        20.0,
+        1062.75,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#8/#0",
+      "rect": [
+        20.0,
+        1062.75,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#8/#0/#0",
+      "rect": [
+        32.0,
+        1073.75,
+        18.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#8/#0/#1",
+      "rect": [
+        62.0,
+        1074.63,
+        450.84,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#8/#0/#1/#0",
+      "rect": [
+        62.0,
+        1074.63,
+        450.84,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Google Drive"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Connect…",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#8/#0/#2",
+      "rect": [
+        524.84,
+        1071.75,
+        83.16,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#1/#3/#8/#0/#2/#0",
+      "rect": [
+        534.84,
+        1074.63,
+        63.16,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Connect…"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2",
+      "rect": [
+        20.0,
+        1102.75,
+        600.0,
+        626.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#0",
+      "rect": [
+        20.0,
+        1122.75,
+        600.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#0/#0",
+      "rect": [
+        26.0,
+        1122.75,
+        588.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#0/#0/#0",
+      "rect": [
+        26.0,
+        1122.75,
+        588.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Link routing"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#0/#0/#1",
+      "rect": [
+        26.0,
+        1143.0,
+        588.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#0/#0/#1/#0",
+      "rect": [
+        26.0,
+        1143.0,
+        240.94,
+        16.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Choose where links from other apps open."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1",
+      "rect": [
+        20.0,
+        1165.0,
+        600.0,
+        404.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000007",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0",
+      "rect": [
+        20.0,
+        1165.0,
+        600.0,
+        193.75
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0",
+      "rect": [
+        20.0,
+        1165.0,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0",
+      "rect": [
+        20.0,
+        1165.0,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0/#0",
+      "rect": [
+        32.0,
+        1173.0,
+        353.05,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0/#0/#0",
+      "rect": [
+        32.0,
+        1173.0,
+        353.05,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Rules"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0/#0/#1",
+      "rect": [
+        32.0,
+        1189.25,
+        353.05,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0/#0/#1/#0",
+      "rect": [
+        32.0,
+        1191.25,
+        294.02,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "The first rule that matches a link decides where it opens."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0/#1",
+      "rect": [
+        397.05,
+        1178.13,
+        210.95,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Automation…",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0/#1/#0",
+      "rect": [
+        397.05,
+        1178.13,
+        101.39,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0/#1/#0/#0",
+      "rect": [
+        407.05,
+        1181.0,
+        81.39,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Automation…"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Add Rule…",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0/#1/#1",
+      "rect": [
+        504.44,
+        1178.13,
+        103.56,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0/#1/#1/#0",
+      "rect": [
+        514.44,
+        1182.63,
+        13.0,
+        13.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0/#1/#1/#0/#0",
+      "rect": [
+        515.44,
+        1183.63,
+        11.0,
+        11.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#0/#0/#1/#1/#1",
+      "rect": [
+        531.44,
+        1181.0,
+        66.56,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Add Rule…"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#1",
+      "rect": [
+        32.0,
+        1213.25,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#2",
+      "rect": [
+        20.0,
+        1214.25,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#2/#0",
+      "rect": [
+        32.0,
+        1228.38,
+        20.0,
+        20.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000c6",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#2/#0/#0",
+      "rect": [
+        35.5,
+        1231.88,
+        13.0,
+        13.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#2/#1",
+      "rect": [
+        64.0,
+        1222.25,
+        475.72,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#2/#1/#0",
+      "rect": [
+        64.0,
+        1222.25,
+        475.72,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Meetings"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#2/#1/#1",
+      "rect": [
+        64.0,
+        1238.5,
+        475.72,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#2/#1/#1/#0",
+      "rect": [
+        64.0,
+        1240.5,
+        247.81,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "From Calendar · *zoom.us/j/* → Little Ardia · On"
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#2/#2",
+      "rect": [
+        551.72,
+        1231.5,
+        56.28,
+        13.75
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "hooks.json"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#3",
+      "rect": [
+        32.0,
+        1262.5,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4",
+      "rect": [
+        20.0,
+        1263.5,
+        600.0,
+        46.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#0",
+      "rect": [
+        32.0,
+        1278.38,
+        412.0,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#0/#0",
+      "rect": [
+        32.0,
+        1278.38,
+        412.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "From Slack · github.com → Work › Standup"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Use this rule",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#1",
+      "rect": [
+        456.0,
+        1271.5,
+        44.0,
+        30.0
+      ],
+      "role": "switch",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#0000001a",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#1/#0",
+      "rect": [
+        462.0,
+        1277.5,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#1/#0/#0",
+      "rect": [
+        462.0,
+        1277.5,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#1/#0/#1",
+      "rect": [
+        477.5,
+        1279.0,
+        15.0,
+        15.0
+      ],
+      "role": "group",
+      "scale": 1.0,
+      "target": [
+        463.5,
+        1279.0,
+        15.0,
+        15.0
+      ]
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Edit",
+      "inert": false,
+      "label": "Edit",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#2",
+      "rect": [
+        512.0,
+        1274.5,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#2/#0",
+      "rect": [
+        512.0,
+        1274.5,
+        24.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000c6",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#2/#0/#0",
+      "rect": [
+        518.5,
+        1281.0,
+        11.0,
+        11.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#2/#1",
+      "rect": [
+        536.0,
+        1286.5,
+        0.0,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "rule-more:rule-0",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/rule-more:rule-0",
+      "rect": [
+        548.0,
+        1274.5,
+        24.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": true,
+      "help": "Move or Delete",
+      "inert": false,
+      "label": "Move or Delete",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/rule-more:rule-0/#0",
+      "rect": [
+        548.0,
+        1274.5,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/rule-more:rule-0/#0/#0",
+      "rect": [
+        548.0,
+        1274.5,
+        24.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000c6",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/rule-more:rule-0/#0/#0/#0",
+      "rect": [
+        554.5,
+        1281.0,
+        11.0,
+        11.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/rule-more:rule-0/#0/#1",
+      "rect": [
+        572.0,
+        1286.5,
+        0.0,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Delete",
+      "inert": false,
+      "label": "Delete",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#4",
+      "rect": [
+        584.0,
+        1274.5,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#4/#0",
+      "rect": [
+        584.0,
+        1274.5,
+        24.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000c6",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#4/#0/#0",
+      "rect": [
+        590.5,
+        1281.0,
+        11.0,
+        11.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#4/#4/#1",
+      "rect": [
+        608.0,
+        1286.5,
+        0.0,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#5",
+      "rect": [
+        32.0,
+        1309.5,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6",
+      "rect": [
+        20.0,
+        1310.5,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#0",
+      "rect": [
+        32.0,
+        1318.5,
+        412.0,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#0/#0",
+      "rect": [
+        32.0,
+        1318.5,
+        412.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Any app · containing “figma.com/file” → a deleted profile"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#0/#1",
+      "rect": [
+        32.0,
+        1334.75,
+        412.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#0/#1/#0",
+      "rect": [
+        32.0,
+        1336.75,
+        327.19,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Its profile is gone, so this rule is skipped. Edit it to pick another."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Use this rule",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#1",
+      "rect": [
+        456.0,
+        1319.63,
+        44.0,
+        30.0
+      ],
+      "role": "switch",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#0000001a",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#1/#0",
+      "rect": [
+        462.0,
+        1325.63,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 0.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#1/#0/#0",
+      "rect": [
+        462.0,
+        1325.63,
+        32.0,
+        18.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#1/#0/#1",
+      "rect": [
+        463.5,
+        1327.13,
+        15.0,
+        15.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Edit",
+      "inert": false,
+      "label": "Edit",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#2",
+      "rect": [
+        512.0,
+        1322.63,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#2/#0",
+      "rect": [
+        512.0,
+        1322.63,
+        24.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000c6",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#2/#0/#0",
+      "rect": [
+        518.5,
+        1329.13,
+        11.0,
+        11.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#2/#1",
+      "rect": [
+        536.0,
+        1334.63,
+        0.0,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "key": "rule-more:rule-gone",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/rule-more:rule-gone",
+      "rect": [
+        548.0,
+        1322.63,
+        24.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Move or Delete",
+      "inert": false,
+      "label": "Move or Delete",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/rule-more:rule-gone/#0",
+      "rect": [
+        548.0,
+        1322.63,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/rule-more:rule-gone/#0/#0",
+      "rect": [
+        548.0,
+        1322.63,
+        24.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000c6",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/rule-more:rule-gone/#0/#0/#0",
+      "rect": [
+        554.5,
+        1329.13,
+        11.0,
+        11.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/rule-more:rule-gone/#0/#1",
+      "rect": [
+        572.0,
+        1334.63,
+        0.0,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "help": "Delete",
+      "inert": false,
+      "label": "Delete",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#4",
+      "rect": [
+        584.0,
+        1322.63,
+        24.0,
+        24.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#4/#0",
+      "rect": [
+        584.0,
+        1322.63,
+        24.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000c6",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#4/#0/#0",
+      "rect": [
+        590.5,
+        1329.13,
+        11.0,
+        11.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#0/#6/#4/#1",
+      "rect": [
+        608.0,
+        1334.63,
+        0.0,
+        0.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000007",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1",
+      "rect": [
+        20.0,
+        1374.75,
+        600.0,
+        130.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#0",
+      "rect": [
+        20.0,
+        1374.75,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#0/#0",
+      "rect": [
+        20.0,
+        1374.75,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#0/#0/#0",
+      "rect": [
+        32.0,
+        1382.75,
+        384.0,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#0/#0/#0/#0",
+      "rect": [
+        32.0,
+        1382.75,
+        384.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Test a link"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#0/#0/#0/#1",
+      "rect": [
+        32.0,
+        1399.0,
+        384.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#0/#0/#0/#1/#0",
+      "rect": [
+        32.0,
+        1401.0,
+        251.73,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "See where a link would open, without opening it."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "automations-test-app",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#0/#0/automations-test-app",
+      "rect": [
+        428.0,
+        1387.88,
+        180.0,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#0/#0/automations-test-app/#0",
+      "rect": [
+        428.0,
+        1387.88,
+        180.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#0/#0/automations-test-app/#0/#0",
+      "rect": [
+        436.0,
+        1390.75,
+        146.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "An unknown app"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#0/#0/automations-test-app/#0/#1",
+      "rect": [
+        588.0,
+        1390.88,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#ffffffff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#0/#0/automations-test-app/#0/#1/#0",
+      "rect": [
+        592.0,
+        1394.88,
+        8.0,
+        8.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#1",
+      "rect": [
+        32.0,
+        1423.0,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#2",
+      "rect": [
+        20.0,
+        1424.0,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#2/#0",
+      "rect": [
+        32.0,
+        1432.0,
+        576.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#2/#0/#0",
+      "rect": [
+        32.0,
+        1432.0,
+        576.0,
+        24.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#2/#0/#0/#0",
+      "rect": [
+        40.0,
+        1435.88,
+        560.0,
+        16.25
+      ],
+      "role": "textbox",
+      "scale": 1.0,
+      "text": ""
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#3",
+      "rect": [
+        32.0,
+        1464.0,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#4",
+      "rect": [
+        20.0,
+        1465.0,
+        600.0,
+        40.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#4/#0",
+      "rect": [
+        32.0,
+        1475.0,
+        20.0,
+        20.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000c6",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#4/#0/#0",
+      "rect": [
+        35.5,
+        1478.5,
+        13.0,
+        13.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#4/#1",
+      "rect": [
+        64.0,
+        1476.88,
+        544.0,
+        16.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#1/#4/#1/#0",
+      "rect": [
+        64.0,
+        1476.88,
+        544.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Type a link to see where it lands."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000007",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2",
+      "rect": [
+        20.0,
+        1521.0,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2/#0",
+      "rect": [
+        20.0,
+        1521.0,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2/#0/#0",
+      "rect": [
+        20.0,
+        1521.0,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2/#0/#0/#0",
+      "rect": [
+        32.0,
+        1529.0,
+        384.0,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2/#0/#0/#0/#0",
+      "rect": [
+        32.0,
+        1529.0,
+        384.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Links no rule catches"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2/#0/#0/#0/#1",
+      "rect": [
+        32.0,
+        1545.25,
+        384.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2/#0/#0/#0/#1/#0",
+      "rect": [
+        32.0,
+        1547.25,
+        324.67,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "They open as Settings › Tabs says, in the profile you used last."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "automations-fallback",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2/#0/#0/automations-fallback",
+      "rect": [
+        428.0,
+        1534.13,
+        180.0,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2/#0/#0/automations-fallback/#0",
+      "rect": [
+        428.0,
+        1534.13,
+        180.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2/#0/#0/automations-fallback/#0/#0",
+      "rect": [
+        436.0,
+        1537.0,
+        146.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Ardia's usual routing"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2/#0/#0/automations-fallback/#0/#1",
+      "rect": [
+        588.0,
+        1537.13,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#ffffffff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#1/#2/#0/#0/automations-fallback/#0/#1/#0",
+      "rect": [
+        592.0,
+        1541.13,
+        8.0,
+        8.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2",
+      "rect": [
+        20.0,
+        1569.25,
+        600.0,
+        159.75
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#0",
+      "rect": [
+        20.0,
+        1569.25,
+        600.0,
+        62.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#0/#0",
+      "rect": [
+        20.0,
+        1589.25,
+        600.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#0/#0/#0",
+      "rect": [
+        26.0,
+        1589.25,
+        468.0,
+        36.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#0/#0/#0/#0",
+      "rect": [
+        26.0,
+        1589.25,
+        468.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Apps that open links"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#0/#0/#0/#1",
+      "rect": [
+        26.0,
+        1609.5,
+        468.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#0/#0/#0/#1/#0",
+      "rect": [
+        26.0,
+        1609.5,
+        271.25,
+        16.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Sites that open another app without asking first."
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "key": "automations-app-links-profile",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#0/#0/automations-app-links-profile",
+      "rect": [
+        494.0,
+        1603.5,
+        120.0,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#0/#0/automations-app-links-profile/#0",
+      "rect": [
+        494.0,
+        1603.5,
+        120.0,
+        22.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#0/#0/automations-app-links-profile/#0/#0",
+      "rect": [
+        502.0,
+        1606.38,
+        86.0,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Work"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#007affff",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#0/#0/automations-app-links-profile/#0/#1",
+      "rect": [
+        594.0,
+        1606.5,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#ffffffff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#0/#0/automations-app-links-profile/#0/#1/#0",
+      "rect": [
+        598.0,
+        1610.5,
+        8.0,
+        8.0
+      ],
+      "role": "icon",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000007",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1",
+      "rect": [
+        20.0,
+        1631.5,
+        600.0,
+        97.5
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0",
+      "rect": [
+        20.0,
+        1631.5,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0/#0",
+      "rect": [
+        32.0,
+        1647.63,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000021",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0/#0/#0",
+      "rect": [
+        33.0,
+        1648.63,
+        14.0,
+        14.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0/#0/#0/#0",
+      "rect": [
+        33.0,
+        1648.63,
+        14.0,
+        14.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0/#0/#0/#0/#0",
+      "rect": [
+        33.0,
+        1649.63,
+        14.0,
+        11.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0/#0/#0/#0/#0/#0",
+      "rect": [
+        33.0,
+        1649.63,
+        14.0,
+        11.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "A"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0/#1",
+      "rect": [
+        60.0,
+        1639.5,
+        466.67,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0/#1/#0",
+      "rect": [
+        60.0,
+        1639.5,
+        466.67,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "app.zoom.us"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0/#1/#1",
+      "rect": [
+        60.0,
+        1655.75,
+        466.67,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0/#1/#1/#0",
+      "rect": [
+        60.0,
+        1657.75,
+        175.08,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Opens zoommtg: links in zoom.us"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Remove",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0/#2",
+      "rect": [
+        538.67,
+        1644.63,
+        69.33,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#0/#2/#0",
+      "rect": [
+        548.67,
+        1647.5,
+        49.33,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Remove"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000017",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": true,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#1",
+      "rect": [
+        32.0,
+        1679.75,
+        576.0,
+        1.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#2",
+      "rect": [
+        20.0,
+        1680.75,
+        600.0,
+        48.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#2/#0",
+      "rect": [
+        32.0,
+        1696.88,
+        16.0,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#2/#1",
+      "rect": [
+        60.0,
+        1688.75,
+        466.67,
+        32.25
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#2/#1/#0",
+      "rect": [
+        60.0,
+        1688.75,
+        466.67,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "www.figma.com"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#2/#1/#1",
+      "rect": [
+        60.0,
+        1705.0,
+        466.67,
+        16.0
+      ],
+      "role": "group",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#00000080",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#2/#1/#1/#0",
+      "rect": [
+        60.0,
+        1707.0,
+        277.75,
+        14.0
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Opens figma: links in an app that's no longer installed"
+    },
+    {
+      "blur": 0.0,
+      "fill": "#ffffffff",
+      "focusVisible": false,
+      "focusable": true,
+      "focused": false,
+      "inert": false,
+      "label": "Remove",
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#2/#2",
+      "rect": [
+        538.67,
+        1693.88,
+        69.33,
+        22.0
+      ],
+      "role": "button",
+      "scale": 1.0
+    },
+    {
+      "blur": 0.0,
+      "color": "#000000ff",
+      "fill": "#00000000",
+      "focusVisible": false,
+      "focusable": false,
+      "focused": false,
+      "inert": false,
+      "loopPhase": null,
+      "opacity": 1.0,
+      "path": "settings-automations/#0/#0/#2/#2/#1/#2/#2/#0",
+      "rect": [
+        548.67,
+        1696.75,
+        49.33,
+        16.25
+      ],
+      "role": "text",
+      "scale": 1.0,
+      "text": "Remove"
+    }
+  ],
+  "popupMenu": {
+    "anchor": {
+      "key": "rule-more:rule-0"
+    },
+    "items": [
+      {
+        "checked": false,
+        "enabled": true,
+        "id": "edit",
+        "title": "Edit…"
+      },
+      {
+        "separator": true
+      },
+      {
+        "checked": false,
+        "enabled": false,
+        "id": "up",
+        "title": "Move Up"
+      },
+      {
+        "checked": false,
+        "enabled": true,
+        "id": "down",
+        "title": "Move Down"
+      },
+      {
+        "separator": true
+      },
+      {
+        "checked": false,
+        "enabled": true,
+        "id": "delete",
+        "title": "Delete"
+      }
+    ],
+    "open": true,
+    "queued": 0
+  },
+  "reduced_motion": false,
+  "scale": 1.0,
+  "t": 1.0,
+  "time_scale": 1.0,
+  "title": "Automations",
+  "viewport": [
+    760.0,
+    1800.0
+  ],
+  "warnings": []
+}
