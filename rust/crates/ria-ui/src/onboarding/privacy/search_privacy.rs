@@ -250,7 +250,7 @@ fn close_step<S: Host>(s: &mut S) {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::onboarding::privacy::Seed;
+    use crate::onboarding::privacy::{PrivacyChoices, Seed};
 
     #[test]
     fn the_question_lists_the_seven_engines_and_the_stored_one_outside_them() {

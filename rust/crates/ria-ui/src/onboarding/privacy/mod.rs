@@ -114,6 +114,9 @@ impl PrivacyChoices for Seed {
     fn search_engine(&self) -> String {
         self.search_engine.clone()
     }
+    fn set_search_engine(&mut self, id: &str) {
+        self.search_engine = id.to_owned();
+    }
     fn sharing(&self) -> bool {
         self.sharing
     }
@@ -173,9 +176,12 @@ mod tests {
 
     #[test]
     fn the_seed_stores_google_with_sharing_off_and_lists_the_built_in_engines() {
-        let seed = Seed::new("google", false);
+        let mut seed = Seed::new("google", false);
         assert_eq!(seed.search_engine(), "google");
         assert!(!seed.sharing());
+        seed.set_search_engine("kagi");
+        seed.set_sharing(true);
+        assert_eq!((seed.search_engine(), seed.sharing()), ("kagi", true));
         let ids: Vec<String> = seed.search_engines().into_iter().map(|e| e.id).collect();
         assert_eq!(
             ids,

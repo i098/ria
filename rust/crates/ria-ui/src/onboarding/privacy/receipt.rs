@@ -126,14 +126,24 @@ pub fn view(lines: Receipt, on: bool) -> El {
                 .mt(space::XS),
         )
         .child(rule())
-        .child(group(
-            lines.sent.iter().chain(lines.always),
-            caption,
-            c.title,
-            c.steps,
-        ))
+        .child(
+            col().gap(space::S).children(
+                lines
+                    .sent
+                    .iter()
+                    .chain(lines.always)
+                    .map(|l| line(l, caption, c.title, c.steps)),
+            ),
+        )
         .child(rule())
-        .child(group(lines.never.iter(), caption, c.title, c.steps))
+        .child(
+            col().gap(space::S).children(
+                lines
+                    .never
+                    .iter()
+                    .map(|l| line(l, caption, c.title, c.steps)),
+            ),
+        )
         .child(rule())
         .child(
             row()
@@ -155,18 +165,6 @@ pub fn view(lines: Receipt, on: bool) -> El {
                         .color(stamp),
                 ),
         )
-}
-
-/// The lines of one group, with a gap of `space.s` between them (PrivacyStep.tsx:121, :126).
-fn group(
-    lines: impl Iterator<Item = &ReceiptLine>,
-    caption: TextStyle,
-    title: Color,
-    leader: Color,
-) -> El {
-    col()
-        .gap(space::S)
-        .children(lines.map(|l| line(l, caption, title, leader)))
 }
 
 /// `line` (PrivacyStep.tsx:87-99): the label, a dotted leader that is cut at its space and never wraps, and the mark.
