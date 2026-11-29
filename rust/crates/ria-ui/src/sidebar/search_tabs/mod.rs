@@ -1,11 +1,17 @@
-// Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
+// Ported from ardia apps/browser/src/components/sidebar/SearchTabs.tsx at 551d3c13c.
+// Copyright 2026 Mantra Patel, Apache-2.0.
+// This file is a Rust port of that file, with changes.
 
-use rune::{Cx, El, el};
+//! Search Tabs (issue #232): the floating panel that searches the open and the recently closed tabs.
+//!
+//! - [`panel`]: the press layer, the panel and its field.
+//! - [`result_row`]: a result row and the section list.
+//! - [`ranking`]: the section and ranking rules.
+//! - [`placeholder`]: the rows and the actions, until the tabs store lands.
 
-use crate::host::Host;
+pub mod panel;
+pub mod placeholder;
+pub mod ranking;
+pub mod result_row;
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+pub use panel::view;
