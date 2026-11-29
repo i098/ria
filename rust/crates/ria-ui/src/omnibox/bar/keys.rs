@@ -188,107 +188,116 @@ pub enum KeyAction {
 
 /// `barKeyDown` (`omniboxKeys.ts:54-90`).
 pub fn bar_key_down(key: &str, m: Modifiers, k: &KeyContext<'_>) -> Option<KeyAction> {
-    let bar = k.bar;
-    let select = |index: usize| KeyAction::Event(BarEvent::Selected { index });
-    let navigate = |index: usize| {
-        if k.rows_held {
-            KeyAction::ReleaseRows
-        } else {
-            select(index)
-        }
-    };
+    match key {
+        "Escape" => Some(escape_action(k)),
+        "ArrowDown" => Some(move_by(k, 1)),
+        "ArrowUp" => Some(move_by(k, -1)),
+        "n" if m.ctrl => Some(move_by(k, 1)),
+        "p" if m.ctrl => Some(move_by(k, -1)),
+        "PageUp" => Some(navigate(k, 0)),
+        "PageDown" => Some(navigate(k, k.item_count.saturating_sub(1))),
+        "Delete" if m.shift => remove_action(k),
+        "Tab" if !m.ctrl => scope_key_action(key, m, k),
+        "Backspace" => scope_key_action(key, m, k),
+        "Enter" => enter_action(m, k),
+        _ => None,
+    }
+}
+
+/// Selects row `index`, or releases held rows first (`Omnibox.tsx:211`).
+fn navigate(k: &KeyContext<'_>, index: usize) -> KeyAction {
+    if k.rows_held {
+        KeyAction::ReleaseRows
+    } else {
+        KeyAction::Event(BarEvent::Selected { index })
+    }
+}
+
+/// Moves the selection by `delta`, wrapping around the row count.
+fn move_by(k: &KeyContext<'_>, delta: isize) -> KeyAction {
     let n = k.item_count;
-    let mv = |delta: isize| {
-        navigate(if n == 0 {
-            0
-        } else {
-            (k.selected_index as isize + delta).rem_euclid(n as isize) as usize
-        })
+    let index = if n == 0 {
+        0
+    } else {
+        (k.selected_index as isize + delta).rem_euclid(n as isize) as usize
     };
-    if key == "Escape" {
-        return Some(if k.previewing {
-            select(0)
-        } else if bar.scope.is_some() {
-            KeyAction::Event(BarEvent::LeftScope { restore: None })
-        } else if !k.hero {
-            KeyAction::Done(ClosePanelToHeroBarReason::Escape)
-        } else if !k.shown_completion.is_empty() {
-            KeyAction::Event(BarEvent::CompletionDropped)
+    navigate(k, index)
+}
+
+/// Escape (`omniboxKeys.ts:65-71`): leave a preview, leave a scope, close the panel, drop the completion, reset.
+fn escape_action(k: &KeyContext<'_>) -> KeyAction {
+    if k.previewing {
+        KeyAction::Event(BarEvent::Selected { index: 0 })
+    } else if k.bar.scope.is_some() {
+        KeyAction::Event(BarEvent::LeftScope { restore: None })
+    } else if !k.hero {
+        KeyAction::Done(ClosePanelToHeroBarReason::Escape)
+    } else if !k.shown_completion.is_empty() {
+        KeyAction::Event(BarEvent::CompletionDropped)
+    } else {
+        KeyAction::Reset
+    }
+}
+
+/// Shift+Delete removes the selected removable row.
+fn remove_action(k: &KeyContext<'_>) -> Option<KeyAction> {
+    match k.current {
+        Some(Suggestion::Page { url, .. }) if is_removable(k.current) => {
+            Some(KeyAction::RemoveRow(url.clone()))
+        }
+        _ => None,
+    }
+}
+
+/// Tab and Backspace: enter, leave or accept a scope; a Tab that does none moves the selection.
+fn scope_key_action(key: &str, m: Modifiers, k: &KeyContext<'_>) -> Option<KeyAction> {
+    let bar = k.bar;
+    let state = SiteSearchKeyState {
+        typed: &bar.typed,
+        completion: k.shown_completion,
+        scope: bar.scope.as_ref(),
+        offered: k.tab_scope,
+        scope_from: &bar.scope_from,
+    };
+    let event = match site_search_key(key, &m, &state) {
+        Some(SiteSearchKey::Enter { scope, from }) => BarEvent::EnteredScope {
+            scope: scope.clone(),
+            from,
+        },
+        Some(SiteSearchKey::Leave { text }) => BarEvent::LeftScope {
+            restore: Some(text.to_owned()),
+        },
+        Some(SiteSearchKey::Accept { text }) => BarEvent::TabAccepted { text },
+        None if key == "Tab" => return Some(move_by(k, if m.shift { -1 } else { 1 })),
+        None => return None,
+    };
+    Some(KeyAction::Event(event))
+}
+
+/// Enter with modifiers: force a search, complete a word to a `.com` address, or choose with a disposition.
+fn enter_action(m: Modifiers, k: &KeyContext<'_>) -> Option<KeyAction> {
+    let input = k.input.trim();
+    if m.meta && m.shift {
+        return Some(KeyAction::ForceSearch);
+    }
+    if m.ctrl && is_bare_word(input) {
+        let disposition = if m.shift {
+            Disposition::NewWindow
         } else {
-            KeyAction::Reset
-        });
-    }
-    if key == "ArrowDown" || (m.ctrl && key == "n") {
-        return Some(mv(1));
-    }
-    if key == "ArrowUp" || (m.ctrl && key == "p") {
-        return Some(mv(-1));
-    }
-    if key == "PageUp" {
-        return Some(navigate(0));
-    }
-    if key == "PageDown" {
-        return Some(navigate(n.saturating_sub(1)));
-    }
-    if key == "Delete" && m.shift {
-        return match k.current {
-            Some(Suggestion::Page { url, .. }) if is_removable(k.current) => {
-                Some(KeyAction::RemoveRow(url.clone()))
-            }
-            _ => None,
+            Disposition::Current
         };
+        return Some(KeyAction::Go(
+            format!("https://www.{input}.com"),
+            disposition,
+        ));
     }
-    if (key == "Tab" && !m.ctrl) || key == "Backspace" {
-        let state = SiteSearchKeyState {
-            typed: &bar.typed,
-            completion: k.shown_completion,
-            scope: bar.scope.as_ref(),
-            offered: k.tab_scope,
-            scope_from: &bar.scope_from,
-        };
-        match site_search_key(key, &m, &state) {
-            Some(SiteSearchKey::Enter { scope, from }) => {
-                return Some(KeyAction::Event(BarEvent::EnteredScope {
-                    scope: scope.clone(),
-                    from,
-                }));
-            }
-            Some(SiteSearchKey::Leave { text }) => {
-                return Some(KeyAction::Event(BarEvent::LeftScope {
-                    restore: Some(text.to_owned()),
-                }));
-            }
-            Some(SiteSearchKey::Accept { text }) => {
-                return Some(KeyAction::Event(BarEvent::TabAccepted { text }));
-            }
-            None if key == "Tab" => return Some(mv(if m.shift { -1 } else { 1 })),
-            None => {}
-        }
-    }
-    if key == "Enter" {
-        let input = k.input.trim();
-        if m.meta && m.shift {
-            return Some(KeyAction::ForceSearch);
-        }
-        if m.ctrl
-            && !input.is_empty()
-            && !input.contains(|c: char| c.is_whitespace() || matches!(c, '.' | '/' | ':'))
-        {
-            let disposition = if m.shift {
-                Disposition::NewWindow
-            } else {
-                Disposition::Current
-            };
-            return Some(KeyAction::Go(
-                format!("https://www.{input}.com"),
-                disposition,
-            ));
-        }
-        if m.meta || m.alt || m.shift {
-            return Some(KeyAction::Choose(disposition_for(m)));
-        }
-    }
-    None
+    (m.meta || m.alt || m.shift).then(|| KeyAction::Choose(disposition_for(m)))
+}
+
+/// `!/[\s./:]/.test(input)` on a non-empty input.
+fn is_bare_word(input: &str) -> bool {
+    !input.is_empty()
+        && !input.contains(|c: char| c.is_whitespace() || matches!(c, '.' | '/' | ':'))
 }
 
 #[cfg(test)]

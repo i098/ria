@@ -539,12 +539,7 @@ impl BarUi {
             }) => by_enter && self.rows.selected_index == 0 && !bang && !suggested,
             Some(_) => false,
         };
-        let value = self.rows.value.clone();
-        let text = if self.text.edited || self.initial_text.is_empty() {
-            value
-        } else {
-            self.initial_text.clone()
-        };
+        let text = self.chosen_text();
         if scope.is_none() && typed_search && text.contains('!') {
             let fallback = match &s {
                 Some(Suggestion::Search { url, .. }) => url.clone(),
@@ -555,46 +550,36 @@ impl BarUi {
             self.go(&url, disposition, host);
             return;
         }
-        let Some(s) = s else {
-            if scope.is_some() {
+        match s {
+            Some(s) => self.choose_row(s, disposition, host),
+            None if scope.is_some() => {
                 self.provider
                     .enter(&self.text.typed, scope.as_ref(), disposition);
-                return;
             }
-            self.go(&resolve(&text), disposition, host);
-            return;
-        };
+            None => self.go(&resolve(&text), disposition, host),
+        }
+    }
+
+    /// The text a typed choice acts on: the field value once edited, else the text the bar opened with.
+    fn chosen_text(&self) -> String {
+        if self.text.edited || self.initial_text.is_empty() {
+            self.rows.value.clone()
+        } else {
+            self.initial_text.clone()
+        }
+    }
+
+    /// The row part of `choose` (`Omnibox.tsx:176-200`): what each kind of row does.
+    fn choose_row(&mut self, s: Suggestion, disposition: Disposition, host: &mut dyn BarHost) {
         match s {
             Suggestion::Page { url, tab_id, .. } => {
-                if let Some(tab) = tab_id
-                    .filter(|_| !(self.opens_tab.is_some() && disposition == Disposition::NewTab))
-                {
-                    host.call(BarCall::SwitchTab(tab));
-                    if self.hero && disposition == Disposition::Current {
-                        self.reset();
-                    }
-                    return;
-                }
-                if is_javascript_url(&url) {
-                    self.dismiss(host);
-                    host.call(BarCall::RunBookmarklet(url));
-                    return;
-                }
-                self.go(&url, disposition, host);
+                self.choose_page(url, tab_id, disposition, host)
             }
             Suggestion::Search { url, .. } | Suggestion::Create { url, .. } => {
                 self.go(&url, disposition, host)
             }
             Suggestion::Provider(p) => self.go(&p.url, disposition, host),
-            Suggestion::Calc { value, url, .. } => {
-                if disposition != Disposition::Current {
-                    self.go(&url, disposition, host);
-                    return;
-                }
-                host.call(BarCall::Copy(value.clone()));
-                self.text.reduce(BarEvent::Calculated { text: value });
-                self.build(None);
-            }
+            Suggestion::Calc { value, url, .. } => self.choose_calc(value, url, disposition, host),
             Suggestion::Action { id, .. } => {
                 self.dismiss(host);
                 host.call(BarCall::RunAction(id));
@@ -604,6 +589,47 @@ impl BarUi {
                 host.call(BarCall::RunExtension(id));
             }
         }
+    }
+
+    /// A page row: switch to its open tab, run a bookmarklet, or go to its address.
+    fn choose_page(
+        &mut self,
+        url: String,
+        tab_id: Option<String>,
+        disposition: Disposition,
+        host: &mut dyn BarHost,
+    ) {
+        let new_tab_bar_new_tab = self.opens_tab.is_some() && disposition == Disposition::NewTab;
+        if let Some(tab) = tab_id.filter(|_| !new_tab_bar_new_tab) {
+            host.call(BarCall::SwitchTab(tab));
+            if self.hero && disposition == Disposition::Current {
+                self.reset();
+            }
+            return;
+        }
+        if is_javascript_url(&url) {
+            self.dismiss(host);
+            host.call(BarCall::RunBookmarklet(url));
+            return;
+        }
+        self.go(&url, disposition, host);
+    }
+
+    /// A calculator row: copy the value and show it in the field, or open the address with a disposition.
+    fn choose_calc(
+        &mut self,
+        value: String,
+        url: String,
+        disposition: Disposition,
+        host: &mut dyn BarHost,
+    ) {
+        if disposition != Disposition::Current {
+            self.go(&url, disposition, host);
+            return;
+        }
+        host.call(BarCall::Copy(value.clone()));
+        self.text.reduce(BarEvent::Calculated { text: value });
+        self.build(None);
     }
 
     /// `forceSearch` (`Omnibox.tsx:203-207`).
@@ -745,6 +771,28 @@ impl<S: Host> LiveHost<'_, S> {
             .retain(|r| *r != Route::CommandBar);
         self.closed = true;
     }
+
+    /// `onDone(reason)`: an Escape on a blank Little Ardia window closes the window too.
+    fn close(&mut self, reason: Option<ClosePanelToHeroBarReason>) {
+        let little_blank = self.state.ui().kind == crate::windows::WindowKind::Small
+            && self.state.address().text.trim().is_empty();
+        if reason == Some(ClosePanelToHeroBarReason::Escape) && little_blank {
+            self.state
+                .ui_mut()
+                .windows
+                .close(crate::windows::Kind::LittleArdia);
+        }
+        self.close_panel();
+    }
+
+    /// Runs a command row through the entry table.
+    fn run_action(&mut self, id: &str) {
+        let command = crate::commands::catalog::Cmd::parse(id)
+            .and_then(crate::commands::dispatch::entry_command);
+        if let Some(command) = command {
+            run_entry(self.state, command);
+        }
+    }
 }
 
 impl<S: Host> BarHost for LiveHost<'_, S> {
@@ -764,28 +812,12 @@ impl<S: Host> BarHost for LiveHost<'_, S> {
                 self.state.tab(TabAction::Go(url));
                 self.close_panel();
             }
-            BarCall::Close(reason) => {
-                let little_blank = self.state.ui().kind == crate::windows::WindowKind::Small
-                    && self.state.address().text.trim().is_empty();
-                if reason == Some(ClosePanelToHeroBarReason::Escape) && little_blank {
-                    self.state
-                        .ui_mut()
-                        .windows
-                        .close(crate::windows::Kind::LittleArdia);
-                }
-                self.close_panel();
-            }
+            BarCall::Close(reason) => self.close(reason),
             BarCall::SwitchTab(id) => {
                 self.state.strip(StripAction::Select(id));
                 self.close_panel();
             }
-            BarCall::RunAction(id) => {
-                let command = crate::commands::catalog::Cmd::parse(&id)
-                    .and_then(crate::commands::dispatch::entry_command);
-                if let Some(command) = command {
-                    run_entry(self.state, command);
-                }
-            }
+            BarCall::RunAction(id) => self.run_action(&id),
             BarCall::Copy(text) => {
                 if let Some(tx) = self.tx.as_deref_mut() {
                     tx.copy(text);

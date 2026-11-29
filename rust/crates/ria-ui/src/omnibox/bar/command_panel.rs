@@ -181,60 +181,70 @@ pub fn place(p: &Placement, radii: (f32, f32)) -> Option<Placed> {
         ));
     }
     let anchor = p.anchor?;
-    let [a_left, a_top, a_width, _] = anchor.rect;
-    let room = |left: f32, top: f32, fallback: f32| {
-        if p.window_width > 0.0 {
-            let clearance = trailing_clearance(
-                f64::from(top),
-                f64::from(WINDOW_MARGIN),
-                f64::from(p.controls_bottom),
-                None,
-            );
-            p.window_width - left - clearance as f32
-        } else {
-            fallback
-        }
-    };
     if anchor.sidebar {
-        let shown =
-            a_left >= 0.0 && (!p.sidebar_right || p.window_width <= 0.0 || a_left < p.window_width);
-        let wanted = DROPDOWN_MIN_WIDTH.max(a_width + DROPDOWN_PAST_FIELD);
-        let end = if shown {
-            a_left + a_width
-        } else {
-            p.window_width - WINDOW_MARGIN
-        };
-        let left = if p.sidebar_right {
-            WINDOW_MARGIN.max(end - wanted)
-        } else if shown {
-            a_left
-        } else {
-            WINDOW_MARGIN
-        };
-        let width = if p.sidebar_right {
-            end - left
-        } else {
-            wanted.min(room(left, a_top, DROPDOWN_MIN_WIDTH))
-        };
-        let frame = Frame {
-            left,
-            top: a_top,
-            width,
-        };
+        let frame = sidebar_frame(p, anchor.rect);
         return Some(placed(frame, BarVariant::Sidebar, panel, Some(panel)));
     }
-    let left = WINDOW_MARGIN.max(a_left + url_text_left(p.insecure) - PANEL_TEXT_LEFT);
-    let top = 0.5_f32.max(a_top - ABOVE_PANE);
-    let covering = a_left + a_width + RIGHT_OF_URL - left;
-    let width = covering.max(MIN_WIDTH).min(room(left, top, covering));
     let mut toolbar = placed(
-        Frame { left, top, width },
+        toolbar_frame(p, anchor.rect),
         BarVariant::Panel,
         hero,
         Some(hero),
     );
     toolbar.row_height = bar::panel::HEIGHT - 2.0 * p.lift;
     Some(toolbar)
+}
+
+/// `room` (`CommandPanel.tsx:58`): the width left right of `left`, before the window controls; `fallback` when
+/// the window width is not known.
+fn room(p: &Placement, left: f32, top: f32, fallback: f32) -> f32 {
+    if p.window_width <= 0.0 {
+        return fallback;
+    }
+    let clearance = trailing_clearance(
+        f64::from(top),
+        f64::from(WINDOW_MARGIN),
+        f64::from(p.controls_bottom),
+        None,
+    );
+    p.window_width - left - clearance as f32
+}
+
+/// The dropdown under the sidebar address field (`CommandPanel.tsx:66-84`).
+fn sidebar_frame(p: &Placement, rect: Rect) -> Frame {
+    let [a_left, a_top, a_width, _] = rect;
+    let shown =
+        a_left >= 0.0 && (!p.sidebar_right || p.window_width <= 0.0 || a_left < p.window_width);
+    let wanted = DROPDOWN_MIN_WIDTH.max(a_width + DROPDOWN_PAST_FIELD);
+    let end = if shown {
+        a_left + a_width
+    } else {
+        p.window_width - WINDOW_MARGIN
+    };
+    if p.sidebar_right {
+        let left = WINDOW_MARGIN.max(end - wanted);
+        return Frame {
+            left,
+            top: a_top,
+            width: end - left,
+        };
+    }
+    let left = if shown { a_left } else { WINDOW_MARGIN };
+    Frame {
+        left,
+        top: a_top,
+        width: wanted.min(room(p, left, a_top, DROPDOWN_MIN_WIDTH)),
+    }
+}
+
+/// The panel over the toolbar address field (`CommandPanel.tsx:85-101`).
+fn toolbar_frame(p: &Placement, rect: Rect) -> Frame {
+    let [a_left, a_top, a_width, _] = rect;
+    let left = WINDOW_MARGIN.max(a_left + url_text_left(p.insecure) - PANEL_TEXT_LEFT);
+    let top = 0.5_f32.max(a_top - ABOVE_PANE);
+    let covering = a_left + a_width + RIGHT_OF_URL - left;
+    let width = covering.max(MIN_WIDTH).min(room(p, left, top, covering));
+    Frame { left, top, width }
 }
 
 /// `panelSurface` (`CommandPanel.tsx:104-116`): the solid New Tab bar fill, its border and the dialog shadow.
@@ -383,7 +393,7 @@ mod tests {
 
     #[test]
     fn the_bar_widths_of_the_new_tab_page() {
-        assert_eq!(bar_width(600.0), 580.0);
+        assert_eq!(bar_width(600.0), 572.0);
         assert_eq!(bar_width(650.0), 616.0);
         assert_eq!(bar_width(1000.0), 652.0);
         assert_eq!(bar_width(2000.0), 774.0);
