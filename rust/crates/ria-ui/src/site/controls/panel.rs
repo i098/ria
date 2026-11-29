@@ -6,22 +6,25 @@
 //! the Settings section of an origin, and the footer with the connection chip and More.
 //!
 //! Changes from Ardia:
-//! - The settings, blocker, engine and media state are the fixture's ([`super::fixture`]). Share, Find, Cast and
-//!   the Settings window write a line to the fixture log in place of opening their surface.
+//! - The settings, blocker, engine and media state are the fixture's ([`super::fixture`]). Share, Find, Cast,
+//!   the Settings window and the toast of Copy Clean Link write a line to the fixture log in place of their surface.
 //! - The Share tile keeps its window rect in the fixture on each layout, so the press reads it before the panel
 //!   closes (`measureInWindow`, SiteControls.tsx:135-139).
 //! - A choice menu drops from the row that opened it, not from the pointer.
-//! - The Developer Mode row is not built: `DEVELOPER_BAR_IN_CORE` is false, so Ardia never shows it.
+//! - The Developer Mode row is not built: Ardia's `DEVELOPER_BAR_IN_CORE` (`developerMode.ts:53`) is false, so Ardia
+//!   never shows it.
+
+use std::collections::BTreeMap;
 
 use ria_core::url::clean_url::clean_url;
-use ria_core::url::idn::display_host;
+use ria_state::browser::tab_label;
 use ria_state::shared::url::is_web_page_url;
 use rune::{El, PopupItem, PopupMenu, Tx, col, el, row};
 
 use super::connection::{certificate_details, connection_chip, connection_row};
 use super::fixture::{
-    ALL_UNREAD_TITLE, Engine, Expanded, Fixture, PERMISSIONS, Permission, SettingValue, Tab,
-    WINDOW, blocker_label, choice_title, fixture, update,
+    ALL_UNREAD_TITLE, Engine, Expanded, Fixture, PERMISSIONS, Permission, Setting, SettingType,
+    SettingValue, Tab, WINDOW, blocker_label, choice_title, fixture, update,
 };
 use super::parts::{
     Press, action_tile, grid_columns, more_button, setting_row, site_panel, tile_row,
@@ -62,13 +65,17 @@ fn can_choose_unread(tab: &Tab) -> bool {
 }
 
 /// The value of a permission row: its choice title, or an ellipsis while the settings load.
-fn permission_title(f: &Fixture, tab: &Tab, p: &Permission) -> String {
-    let settings = f.settings_of(tab);
+fn permission_title(
+    f: &Fixture,
+    tab: &Tab,
+    settings: Option<&BTreeMap<SettingType, Setting>>,
+    p: &Permission,
+) -> String {
     match settings {
         None => "\u{2026}".into(),
         Some(s) => {
             let value = f
-                .permission_value(tab, p.kind, Some(&s))
+                .permission_value(tab, p.kind, Some(s))
                 .unwrap_or(SettingValue::Ask);
             choice_title(p.kind, value).into()
         }
@@ -222,7 +229,14 @@ fn tiles<S: 'static>(theme: &Theme, tab: &Tab) -> Vec<El> {
             close(s);
             let clean = clean_url(&url);
             tx.copy(clean.clone());
-            update(|f| f.note(format!("Copied {clean}")));
+            // The title of the toast of `copyPageUrl` (`selection.ts:124`).
+            update(|f| {
+                f.note(if clean != url {
+                    "Copied a clean link without trackers"
+                } else {
+                    "Copied Current URL"
+                })
+            });
         },
     ));
     if is_web_page_url(&tab.url) {
@@ -327,15 +341,17 @@ fn settings_section<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab) -> El {
         ));
     }
     let id = tab.id.clone();
-    section = section.child(setting_row(
-        theme,
-        "engine",
-        tab.engine.symbol(),
-        "Opens in",
-        &opens_in(f, tab),
-        f.engine_rules.contains_key(&tab.host()),
-        Some(Box::new(move |_: &mut S, tx| pick_engine::<S>(tx, &id))),
-    ));
+    section = section.children(tab.can_switch_engine().then(|| {
+        setting_row(
+            theme,
+            "engine",
+            tab.engine.symbol(),
+            "Opens in",
+            &opens_in(f, tab),
+            f.engine_rules.contains_key(&tab.host()),
+            Some(Box::new(move |_: &mut S, tx| pick_engine::<S>(tx, &id))),
+        )
+    }));
     let featured = f.featured.clone().unwrap_or_default();
     let settings = f.settings_of(tab);
     for p in PERMISSIONS.iter().filter(|p| featured.contains(&p.kind)) {
@@ -348,7 +364,7 @@ fn settings_section<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab) -> El {
             &key,
             p.badge,
             p.title,
-            &permission_title(f, tab, &p),
+            &permission_title(f, tab, settings.as_ref(), &p),
             on,
             Some(Box::new(move |_: &mut S, tx| {
                 pick_permission::<S>(tx, &id, p, anchor.clone())
@@ -363,12 +379,7 @@ fn connection_section(theme: &Theme, tab: &Tab) -> El {
     let mut props = FaviconProps::new(tab.url.clone());
     props.size = metrics::ICON_SLOT;
     let icon = favicon(&*PlaceholderFavicons::themed(theme.dark), &props);
-    let host = tab.host();
-    let title = if host.is_empty() {
-        tab.title.clone()
-    } else {
-        display_host(&host)
-    };
+    let title = tab_label(&tab.url, &tab.title, None);
     let mut section = col()
         .w_full()
         .child(menu_separator())
@@ -447,15 +458,15 @@ fn panel_switch<S: 'static>(
 fn origin_rows<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab) -> El {
     let other = tab.engine.other();
     let id = tab.id.clone();
-    let mut rows = col().w_full().child(
+    let mut rows = col().w_full().children(tab.can_switch_engine().then(|| {
         MenuRow::new(format!("Open Page in {}", other.name()))
             .icon(other.symbol())
             .on_press(move |s: &mut S| {
                 close(s);
-                update(|f| f.open_page_in(&id, other, None));
+                update(|f| f.toggle_page_engine(&id));
             })
-            .build(),
-    );
+            .build()
+    }));
     rows = rows
         .child(menu_separator())
         .children(reader_row::<S>(tab, close::<S>))
@@ -467,6 +478,7 @@ fn origin_rows<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab) -> El {
         ))
         .children(translate_rows::<S>(theme, f, tab, close::<S>));
     let featured = f.featured.clone().unwrap_or_default();
+    let settings = f.settings_of(tab);
     rows = rows.children(
         PERMISSIONS
             .iter()
@@ -474,12 +486,14 @@ fn origin_rows<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab) -> El {
             .map(|p| {
                 let (id, p) = (tab.id.clone(), *p);
                 let key = format!("site-permission-{:?}", p.kind).to_lowercase();
-                let value =
-                    popover_value::<S>(&permission_title(f, tab, &p), None, None, move |_| {})
-                        .key(key.clone())
-                        .on_press_tx(move |_: &mut S, tx| {
-                            pick_permission::<S>(tx, &id, p, key.clone())
-                        });
+                let value = popover_value::<S>(
+                    &permission_title(f, tab, settings.as_ref(), &p),
+                    None,
+                    None,
+                    move |_| {},
+                )
+                .key(key.clone())
+                .on_press_tx(move |_: &mut S, tx| pick_permission::<S>(tx, &id, p, key.clone()));
                 MenuRow::new(p.title)
                     .icon(p.icon)
                     .accessory(value)

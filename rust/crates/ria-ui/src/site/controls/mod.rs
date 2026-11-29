@@ -2,8 +2,8 @@
 // Copyright 2026 Mantra Patel, Apache-2.0.
 // This file is a Rust port of that file, with changes.
 
-//! `Route::SiteControls` (issue #304): the address field of the toolbar with its Site Controls, zoom, Reader and
-//! translate buttons (`FieldButtons`, Toolbar.tsx:190-260), the Site Controls panel that the leading button opens,
+//! `Route::SiteControls` (issue #304): the address field of the toolbar with its Site Controls, Reader, translate
+//! and zoom buttons (`FieldButtons`, Toolbar.tsx:190-260), the Site Controls panel that the leading button opens,
 //! and the zoom popover. Open it with `RIA_OPEN=site-controls`.
 //!
 //! Changes from Ardia:
@@ -11,6 +11,7 @@
 //!   stands in for the zoom shortcut that opens the zoom bubble, and the last lines of the fixture log show what
 //!   each action would do.
 //! - The address field is a plain field with the host. The omnibox (issue of the toolbar) owns the real one.
+//! - The zoom bubble closes when the app's poll hook calls [`poll`]. No code calls the poll of a screen yet.
 
 pub mod connection;
 pub mod fixture;
@@ -87,9 +88,9 @@ fn page_chips<S: 'static>(theme: &Theme, f: &Fixture) -> El {
         )
 }
 
-/// The toolbar row: the address field with the Site Controls button, the host, and the zoom, Reader and translate
+/// The toolbar row: the address field with the Site Controls button, the host, and the Reader, translate and zoom
 /// buttons (`FieldButtons`, Toolbar.tsx:255-260).
-fn toolbar<S: 'static>(f: &Fixture, now: Instant) -> El {
+fn toolbar<S: 'static>(f: &Fixture) -> El {
     let theme = use_theme();
     let palette = toolbar_palette(&theme, None);
     let metrics = use_toolbar_row();
@@ -110,15 +111,7 @@ fn toolbar<S: 'static>(f: &Fixture, now: Instant) -> El {
         f.panel_open,
         (warning == Some(Level::CertificateError)).then_some(theme.roles.destructive),
         tooltip.into(),
-        |_: &mut S| {
-            update(|f| {
-                if f.panel_open {
-                    f.panel_open = false
-                } else {
-                    f.open_panel()
-                }
-            })
-        },
+        |_: &mut S| update(|f| f.open_panel()),
         None,
     );
     let shown = if f.show_full_url {
@@ -128,7 +121,7 @@ fn toolbar<S: 'static>(f: &Fixture, now: Instant) -> El {
     } else {
         ria_core::url::idn::display_host(&tab.host())
     };
-    let open = zoom::popover_open(f, now);
+    let open = f.zoom.open;
     let field = row()
         .w(FIELD_W)
         .h(metrics.field)
@@ -147,12 +140,12 @@ fn toolbar<S: 'static>(f: &Fixture, now: Instant) -> El {
                 .grow(1.0)
                 .min_w(0.0),
         )
-        .children(zoom::zoom_indicator::<S>(
-            &theme, &palette, tab, open, false,
-        ))
         .children(reader::reader_button::<S>(&theme, &palette, tab, false))
         .children(translate::translate_button::<S>(
             &theme, &palette, f, tab, false,
+        ))
+        .children(zoom::zoom_indicator::<S>(
+            &theme, &palette, tab, open, false,
         ));
     row()
         .h(metrics.height)
@@ -205,10 +198,22 @@ fn confirm_clear<S: 'static>(f: &Fixture) -> El {
         })
 }
 
+/// The poll of the screen, for the app's poll hook: close the zoom bubble when its clock ran out, else ask for a
+/// wake at that time. True when the view must run again.
+pub fn poll(tx: &mut Tx) -> bool {
+    let now = Instant::now();
+    match update(|f| f.zoom.closes_at) {
+        Some(at) if at > now => {
+            tx.wake_after(at - now);
+            false
+        }
+        _ => update(|f| f.expire_bubble(now)),
+    }
+}
+
 /// The screen of `Route::SiteControls`.
 pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
     let theme = use_theme();
-    let now = Instant::now();
     let f = fixture();
     let metrics = use_toolbar_row();
     let toolbar_top = PAD + CHIPS_H + CHIPS_GAP;
@@ -227,7 +232,7 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
         .padding(PAD)
         .gap(CHIPS_GAP)
         .child(page_chips::<S>(&theme, &f))
-        .child(toolbar::<S>(&f, now))
+        .child(toolbar::<S>(&f))
         .child(el().h(space::XXXL))
         .child(col().gap(space::XS).pl(FIELD_PAD).children(log));
     let mut screen = el()
@@ -238,7 +243,7 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
     if f.panel_open {
         screen = screen.child(site_controls_panel::<S>(&theme, &f, panel_top, field_left));
     }
-    if zoom::popover_open(&f, now) {
+    if f.zoom.open {
         let left = field_left + FIELD_W - zoom::ZOOM_POPOVER_WIDTH;
         screen = screen.child(zoom::zoom_panel::<S>(
             &theme,

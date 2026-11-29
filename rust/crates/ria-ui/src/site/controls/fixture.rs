@@ -10,27 +10,26 @@
 //! - Every value and every action result stays in this thread's fixture. Nothing reads or clears real site data,
 //!   and an action that would open another surface (Share, Find, Cast, Settings) writes a line to [`Fixture::log`].
 //! - The settings of the `loading` tab never arrive, so the panel shows the loading looks.
-//! - The zoom bubble closes on a clock the view reads, not on a timer (`zoomBubble.ts:31-43`).
+//! - The zoom bubble closes when [`super::poll`] finds its wall-clock deadline past (`zoomBubble.ts:31-43`).
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
 use std::time::{Duration, Instant};
 
+use ria_state::shared::platform_features::PLATFORM_FEATURES;
+use ria_state::shared::url::is_web_page_url;
+
 /// The window of the extensions toolbar fixture whose extensions the panel shows.
 pub const WINDOW: &str = "wide";
 /// `CLOSE_AFTER_MS` (`zoomBubble.ts:4`).
 pub const BUBBLE_CLOSE: Duration = Duration::from_millis(1500);
-/// A press that lands this soon after a dismissal is the press that dismissed it (`closedByThisPress`).
-// shortcut: Ardia compares the press event itself; the handler gets no event id, so a short window stands in.
-const SAME_PRESS: Duration = Duration::from_millis(250);
 /// `READER_SIZE_NAMES` (`state/reader/tokens.ts:2`).
 pub const READER_SIZES: [&str; 5] = ["small", "medium", "large", "larger", "largest"];
 /// The zoom levels of a page, as Chromium steps them.
 const ZOOM_LEVELS: [f32; 17] = [
     0.25, 0.33, 0.5, 0.67, 0.75, 0.8, 0.9, 1.0, 1.1, 1.25, 1.5, 1.75, 2.0, 2.5, 3.0, 4.0, 5.0,
 ];
-/// `DEVELOPER_BAR_IN_CORE` (`developerMode.ts:53`): the developer bar is a plugin, so the row never shows.
-pub const DEVELOPER_BAR_IN_CORE: bool = false;
+
 /// `ALL_UNREAD_TITLE` (`unreadSites.ts:33`).
 pub const ALL_UNREAD_TITLE: &str = "Show Unread Counts";
 
@@ -311,6 +310,21 @@ impl Tab {
             .unwrap_or_default()
             .to_string()
     }
+
+    /// `canSwitchEngine` (`engines.ts:44`): a web page that is not the Web Store (`webStorePage`), on a platform
+    /// that offers WebKit.
+    pub fn can_switch_engine(&self) -> bool {
+        const STORES: [&str; 2] = [
+            "https://chromewebstore.google.com",
+            "https://chrome.google.com/webstore",
+        ];
+        let url = self.url.to_ascii_lowercase();
+        let store = STORES.iter().any(|base| {
+            url.strip_prefix(base)
+                .is_some_and(|rest| rest.is_empty() || rest.starts_with(['/', '?', '#']))
+        });
+        PLATFORM_FEATURES.web_kit && is_web_page_url(&self.url) && !store
+    }
 }
 
 /// Which footer section is open (`Expanded`, `SiteControls.tsx:47`).
@@ -328,7 +342,6 @@ pub struct ZoomUi {
     pub bubble: bool,
     pub hovered: bool,
     pub closes_at: Option<Instant>,
-    pub dismissed_at: Option<Instant>,
 }
 
 /// The whole placeholder state of Site Controls.
@@ -568,7 +581,7 @@ pub fn site_controls_fixture() -> Fixture {
         SettingType::Popups,
         SettingValue::Allow,
     );
-    Fixture {
+    let mut f = Fixture {
         tabs,
         shown: "secure".into(),
         settings,
@@ -601,7 +614,9 @@ pub fn site_controls_fixture() -> Fixture {
         zoom: ZoomUi::default(),
         share_anchor: [0.0; 4],
         log: Vec::new(),
-    }
+    };
+    f.open_panel();
+    f
 }
 
 thread_local! {
@@ -794,6 +809,14 @@ impl Fixture {
         self.note(format!("Opened {host} in {}", engine.name()));
     }
 
+    /// `togglePageEngine` (`engines/actions.ts:185`): opens the page in its other engine. The rule of its site
+    /// stays.
+    pub fn toggle_page_engine(&mut self, tab: &str) {
+        let Some(t) = self.tab(tab) else { return };
+        let (engine, rule) = (t.engine.other(), self.engine_rules.get(&t.host()).copied());
+        self.open_page_in(tab, engine, rule);
+    }
+
     /// `clearSiteDataEverywhere`: the cookies it removed.
     pub fn clear_site_data(&mut self, origin: &str) -> u32 {
         let n = self.cookies.remove(origin).unwrap_or(0);
@@ -838,20 +861,13 @@ impl Fixture {
         }
     }
 
-    /// `dismissPopoverByPress` for the zoom popover; the press time stops the same press reopening it.
-    pub fn dismiss_zoom(&mut self, now: Instant) {
+    /// `dismissPopoverByPress` for the zoom popover. A press outside it or Escape dismisses it; Rune gives that
+    /// press to no other control, so the indicator cannot reopen it with the same press.
+    pub fn dismiss_zoom(&mut self) {
         self.zoom = ZoomUi {
-            dismissed_at: Some(now),
             hovered: self.zoom.hovered,
             ..ZoomUi::default()
         };
-    }
-
-    /// `closedByThisPress` (`popoverDismiss.ts`).
-    pub fn closed_by_this_press(&self, now: Instant) -> bool {
-        self.zoom
-            .dismissed_at
-            .is_some_and(|at| now.duration_since(at) < SAME_PRESS)
     }
 
     /// `hoverZoomPopover` (`zoomBubble.ts:71-79`): a hovered bubble stays; leaving it restarts the clock.
@@ -862,11 +878,13 @@ impl Fixture {
         }
     }
 
-    /// Close the bubble once its clock ran out (`closeZoomBubble`, `zoomBubble.ts:44-48`).
-    pub fn expire_bubble(&mut self, now: Instant) {
-        if self.zoom.bubble && self.zoom.closes_at.is_some_and(|at| now >= at) {
+    /// Close the bubble once its clock ran out (`closeZoomBubble`, `zoomBubble.ts:44-48`). True when it closed.
+    pub fn expire_bubble(&mut self, now: Instant) -> bool {
+        let due = self.zoom.bubble && self.zoom.closes_at.is_some_and(|at| now >= at);
+        if due {
             self.zoom = ZoomUi::default();
         }
+        due
     }
 
     /// `toggleReader`.
@@ -1027,6 +1045,13 @@ mod tests {
         assert_eq!(ws[&SettingType::Camera].value, SettingValue::Ask);
         assert_eq!(ws[&SettingType::Location].value, SettingValue::Allow);
         assert_eq!(f.engine_rules.get("github.com"), Some(&Engine::Webkit));
+        f.toggle_page_engine("secure");
+        assert_eq!(f.tab("secure").unwrap().engine, Engine::Chromium);
+        assert_eq!(
+            f.engine_rules.get("github.com"),
+            Some(&Engine::Webkit),
+            "Open Page in keeps the rule of the site"
+        );
         assert!(f.settings_of(f.tab("loading").unwrap()).is_none());
     }
 
@@ -1074,15 +1099,23 @@ mod tests {
         let now = Instant::now();
         f.zoom_changed_by_user(now);
         assert!(f.zoom.open && f.zoom.bubble);
-        f.hover_zoom(true, now);
-        f.expire_bubble(now + BUBBLE_CLOSE * 2);
-        assert!(f.zoom.open, "a hovered bubble stays");
+        assert!(
+            !f.expire_bubble(now + BUBBLE_CLOSE * 2),
+            "a hovered bubble stays"
+        );
         f.hover_zoom(false, now);
-        f.expire_bubble(now + BUBBLE_CLOSE);
+        assert!(f.expire_bubble(now + BUBBLE_CLOSE));
+        assert!(!f.zoom.open);
+        f.zoom_changed_by_user(now);
+        f.toggle_zoom();
+        assert!(
+            f.zoom.open && !f.zoom.bubble,
+            "a bubble becomes the popover"
+        );
+        f.dismiss_zoom();
         assert!(!f.zoom.open);
         f.toggle_zoom();
-        f.dismiss_zoom(now);
-        assert!(f.closed_by_this_press(now));
+        assert!(f.zoom.open, "a press after a dismissal opens the popover");
     }
 
     #[test]
@@ -1091,5 +1124,29 @@ mod tests {
         let f = site_controls_fixture();
         assert_eq!(f.tab("translate").unwrap().host(), "www.lemonde.fr");
         assert_eq!(f.tab("internal").unwrap().origin, None);
+    }
+
+    #[test]
+    fn a_page_switches_engine_when_it_is_a_web_page_outside_the_store() {
+        let mut f = site_controls_fixture();
+        assert!(f.tab("secure").unwrap().can_switch_engine());
+        assert!(
+            !f.tab("internal").unwrap().can_switch_engine(),
+            "not a web page"
+        );
+        let page = f.tab_mut("secure").unwrap();
+        for url in [
+            "https://chromewebstore.google.com/detail/abcdefghabcdefgh",
+            "https://chrome.google.com/webstore",
+            "https://CHROMEWEBSTORE.google.com/",
+        ] {
+            page.url = url.into();
+            assert!(!page.can_switch_engine(), "{url}");
+        }
+        page.url = "https://chromewebstore.google.com.example.org/".into();
+        assert!(
+            page.can_switch_engine(),
+            "another host that starts with the store name"
+        );
     }
 }

@@ -32,7 +32,6 @@ pub mod site_panel {
     pub const WIDTH: f32 = 288.0;
     pub const GAP: f32 = space::M;
     pub const ACTION_HEIGHT: f32 = 40.0;
-    pub const CAPTION_HEIGHT: f32 = 44.0;
     pub const EXTENSION_HEIGHT: f32 = 36.0;
     pub const SECTION_TOP: f32 = space::XL;
     pub const SECTION_GAP: f32 = space::M;
@@ -53,7 +52,6 @@ pub enum Shape {
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct TileLook {
     pub open: bool,
-    pub quiet: bool,
     pub stroke: bool,
     /// Draws no hover or press: a row with no action.
     pub inert: bool,
@@ -87,8 +85,8 @@ pub fn tile(theme: &Theme, shape: Shape, height: f32, look: TileLook, content: E
 /// The fill of a tile at rest, on hover and when pressed.
 fn tile_fills(theme: &Theme, shape: Shape, look: TileLook, glass: bool) -> [rune::Color; 3] {
     let site = site_tokens(theme.roles.dark);
-    if shape == Shape::Row || look.quiet {
-        // A row and a quiet tile draw only when lit (`menuRowFill`).
+    if shape == Shape::Row {
+        // A row draws only when lit (`menuRowFill`).
         let lit = menu_row_fill(theme, true);
         [
             if look.open {
@@ -160,10 +158,6 @@ pub fn tile_row(tiles: Vec<El>) -> El {
         .children(tiles.into_iter().map(|t| t.w(w)))
 }
 
-fn cell(el: El) -> El {
-    el.min_w(0.0)
-}
-
 /// `ActionTile` (SiteControlsParts.tsx:87-128): a stroked tile with a 15-point glyph, the label as its tooltip and
 /// its accessibility label, in the accent when `active`. `active` is its selected state when it has one.
 pub fn action_tile<S: 'static>(
@@ -205,7 +199,7 @@ pub fn action_tile<S: 'static>(
     if let Some(on) = active {
         button = button.checked(on);
     }
-    cell(button)
+    button.min_w(0.0)
 }
 
 /// `ExtensionTile` (SiteControlsParts.tsx:133-169): an unstroked tile with the extension's icon, or `fallback` as
@@ -245,7 +239,7 @@ pub fn extension_tile<S: 'static>(
     if let Some(menu) = on_context_menu {
         button = button.on_secondary_press(move |s: &mut S, p, tx| menu(s, p, tx));
     }
-    cell(button)
+    button.min_w(0.0)
 }
 
 /// `SettingRow` (SiteControlsParts.tsx:173-218): a row with a 26-point badge, accent when `on`, the title and the

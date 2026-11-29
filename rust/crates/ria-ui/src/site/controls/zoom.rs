@@ -7,14 +7,14 @@
 //!
 //! Changes from Ardia:
 //! - The zoom steps the fixture tab ([`Fixture::zoom_step`]), not a web view.
-//! - The bubble closes on the fixture's clock: a hover change asks for a frame at the close time, and the view
-//!   hides a bubble whose time ran out.
+//! - The bubble closes on a wall-clock deadline: the handlers ask for a wake at the close time, and the poll of
+//!   the screen ([`super::poll`]) closes it when the wake arrives.
 
 use std::time::Instant;
 
 use rune::{El, Tx, row, text};
 
-use super::fixture::{BUBBLE_CLOSE, Fixture, Tab, update};
+use super::fixture::{BUBBLE_CLOSE, Tab, update};
 use super::parts::field_button;
 use crate::commands::catalog::Cmd;
 use crate::commands::shortcuts::with_shortcut;
@@ -57,11 +57,6 @@ pub fn indicator_icon(zoom: f32) -> &'static str {
     }
 }
 
-/// Whether the popover of `f` is open and not a bubble that ran out at `now`.
-pub fn popover_open(f: &Fixture, now: Instant) -> bool {
-    f.zoom.open && !(f.zoom.bubble && f.zoom.closes_at.is_some_and(|at| now >= at))
-}
-
 /// `ZoomIndicator` (ZoomControls.tsx:13-30). `None` when it does not show.
 pub fn zoom_indicator<S: 'static>(
     theme: &Theme,
@@ -81,14 +76,7 @@ pub fn zoom_indicator<S: 'static>(
         open,
         None,
         format!("Zoom: {}", percent(tab.zoom)),
-        |_: &mut S| {
-            update(|f| {
-                f.expire_bubble(Instant::now());
-                if !f.closed_by_this_press(Instant::now()) {
-                    f.toggle_zoom();
-                }
-            })
-        },
+        |_: &mut S| update(|f| f.toggle_zoom()),
         None,
     ))
 }
@@ -98,7 +86,7 @@ pub fn zoom_indicator<S: 'static>(
 pub fn zoom_panel<S: 'static>(theme: &Theme, tab: &Tab, bubble: bool, top: f32, left: f32) -> El {
     let mut popover = Popover::<S>::new(PopoverWidth::Points(ZOOM_POPOVER_WIDTH), top).left(left);
     if !bubble {
-        popover = popover.on_dismiss(|_: &mut S, _| update(|f| f.dismiss_zoom(Instant::now())));
+        popover = popover.on_dismiss(|_: &mut S, _| update(|f| f.dismiss_zoom()));
     }
     let (id, zoom) = (tab.id.clone(), tab.zoom);
     popover.build("site-zoom", move || {
@@ -185,17 +173,5 @@ mod tests {
         assert_eq!(indicator_icon(1.25), "plus.magnifyingglass");
         assert_eq!(indicator_icon(0.5), "minus.magnifyingglass");
         assert_eq!(percent(0.67), "67%");
-    }
-
-    #[test]
-    fn a_bubble_past_its_time_is_closed() {
-        let now = Instant::now();
-        let mut f = super::super::fixture::site_controls_fixture();
-        f.panel_open = false;
-        f.zoom_changed_by_user(now);
-        assert!(popover_open(&f, now));
-        assert!(!popover_open(&f, now + BUBBLE_CLOSE));
-        f.hover_zoom(true, now);
-        assert!(popover_open(&f, now + BUBBLE_CLOSE));
     }
 }
