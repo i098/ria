@@ -45,10 +45,7 @@ fn field_key(cx: Surface, node: &PluginNode, key: &str) -> String {
 /// `FormNode` (SurfaceForm.tsx:15-46).
 pub fn form_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El {
     let loading = bool_(prop(node, "isLoading"));
-    let inner = Surface {
-        form: Some((key, node)),
-        ..cx.deeper()
-    };
+    let inner = cx.deeper().in_form(key, node);
     let actions = node_prop(node, "actions");
     let submit = handler_ref(prop(node, "onSubmit")).map(|_| {
         let title = str_(prop(node, "submitTitle")).unwrap_or_else(|| "Submit".into());

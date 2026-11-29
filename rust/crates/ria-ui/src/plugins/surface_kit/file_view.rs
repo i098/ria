@@ -62,10 +62,8 @@ fn parsed_message(body: &str) -> Option<Json> {
 pub fn web_view_node<S: Host>(cx: Surface, node: &PluginNode) -> El {
     let src = str_(prop(node, "src"));
     let files = plugin_files(cx.plugin);
-    let url = plugin_file_url(cx.plugin, src.as_deref()).filter(|_| {
-        src.as_deref()
-            .is_some_and(|f| files.files.iter().any(|known| *known == f))
-    });
+    let url = plugin_file_url(cx.plugin, src.as_deref())
+        .filter(|_| src.as_deref().is_some_and(|f| files.files.contains(&f)));
     let Some(url) = url else {
         return Text::new("This view points at a file the plugin doesn't have.")
             .size(TypeSize::Small)

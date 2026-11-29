@@ -35,6 +35,9 @@ use crate::ui::theme::{Theme, TypeSize, space};
 /// The registrations of one render: a node key, its scope depth and its actions.
 type Registrations = RefCell<Vec<(String, i64, Vec<PluginNode>)>>;
 
+/// What an extra key of a field runs; `true` keeps the key from the elements around.
+pub type KeyRun<S> = Box<dyn Fn(&mut S, &mut Tx) -> bool>;
+
 /// What every node of one mounted surface reads (`SurfaceDispatch`, surfaceNodes.ts).
 #[derive(Clone, Copy)]
 pub struct Surface<'a> {
@@ -54,6 +57,14 @@ impl<'a> Surface<'a> {
     pub fn deeper(self) -> Surface<'a> {
         Surface {
             depth: self.depth + 1,
+            ..self
+        }
+    }
+
+    /// The same surface inside the form `node`, keyed `key` (`FormContext`).
+    pub fn in_form(self, key: &'a str, node: &'a PluginNode) -> Surface<'a> {
+        Surface {
+            form: Some((key, node)),
             ..self
         }
     }
@@ -96,7 +107,7 @@ impl<'a> Surface<'a> {
 
     /// `useSurfaceKeys`: the shortcuts of the surface as extra keys of a text field, so that a focused field
     /// passes them on. The scope is the one of the last render.
-    pub fn field_keys<S: Host>(&self) -> Vec<(ExtraKey, Box<dyn Fn(&mut S, &mut Tx) -> bool>)> {
+    pub fn field_keys<S: Host>(&self) -> Vec<(ExtraKey, KeyRun<S>)> {
         let fx = self.ui.effects.borrow();
         let Some(scope) = fx.scopes.get(self.instance) else {
             return Vec::new();
@@ -122,7 +133,7 @@ impl<'a> Surface<'a> {
                 }
                 let action = binding.action.clone();
                 let instance = self.instance.to_owned();
-                let run: Box<dyn Fn(&mut S, &mut Tx) -> bool> =
+                let run: KeyRun<S> =
                     Box::new(move |s: &mut S, _: &mut Tx| kit(s).run(&instance, &action));
                 Some((extra, run))
             })

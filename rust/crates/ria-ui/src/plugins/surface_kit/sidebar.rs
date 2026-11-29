@@ -108,9 +108,11 @@ pub fn sidebar_section_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) 
             .child(press)
             .children(menu_button::<S>(cx, panel.as_ref(), &format!("{key}/menu")))
     });
-    let body = (!collapsed)
-        .then(|| children::<S>(cx, node, key))
-        .unwrap_or_default();
+    let body = if collapsed {
+        Vec::new()
+    } else {
+        children::<S>(cx, node, key)
+    };
     col()
         .w_full()
         .gap(space::XXS)
@@ -118,11 +120,14 @@ pub fn sidebar_section_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) 
         .children(body)
 }
 
+/// Children with their index among the node's children.
+type Indexed<'a> = Vec<(usize, &'a PluginChild)>;
+
 /// `SidebarItemNode` (SurfaceSidebar.tsx:49-79): an indented row with selection, chevron, icon, title, subtitle
 /// and badge; nested items show while it is open, other children under it.
 pub fn sidebar_item_node<S: Host>(cx: Surface, node: &PluginNode, key: &str, depth: usize) -> El {
     let p = |k| prop(node, k);
-    let (nested, others): (Vec<(usize, &PluginChild)>, Vec<(usize, &PluginChild)>) = node
+    let (nested, others): (Indexed, Indexed) = node
         .children
         .iter()
         .enumerate()
