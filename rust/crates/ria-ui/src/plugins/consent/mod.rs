@@ -9,6 +9,8 @@
 //!   so each answers only its own request.
 //! - `RIA_CONSENT_LISTING=changed` launches the fixture with a changed listing, the state Ardia reaches when the
 //!   plugin changes while the sheet is open.
+//! - The fixture starts with its request open only for `RIA_OPEN=plugin-consent`; any other launch, Settings too,
+//!   starts with no request, so the sheet shows only when a plugin asks (issue #446).
 
 pub mod fixture;
 pub mod settings_sheet;
@@ -43,11 +45,21 @@ thread_local! {
     // shortcut: the consent state lives here because `Ui` has no field for it; move it into the host state when the
     // plugin store gives the screens their state.
     static CONSENT: RefCell<Consent> = RefCell::new(Consent {
-        fixture: plugin_consent_fixture(
+        fixture: launch_fixture(
+            std::env::var("RIA_OPEN").as_deref().unwrap_or(""),
             std::env::var("RIA_CONSENT_LISTING").as_deref() == Ok("changed"),
         ),
         keys: (String::new(), ConsentKeyState::default()),
     });
+}
+
+/// The fixture of a launch with `RIA_OPEN=open`: the request stays open only when the launch opens the sheet.
+fn launch_fixture(open: &str, changed: bool) -> PluginConsentFixture {
+    let mut fixture = plugin_consent_fixture(changed);
+    if Route::parse(open) != Route::PluginConsent {
+        fixture.consent = None;
+    }
+    fixture
 }
 
 /// Runs `f` on the consent state of this thread.
@@ -72,5 +84,17 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
             sheet::view::<S>(&request, ConsentOwner::Onboarding)
         }
         None => el(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::launch_fixture;
+
+    #[test]
+    fn only_the_consent_launch_opens_a_request() {
+        assert!(launch_fixture("plugin-consent", false).consent.is_some());
+        assert!(launch_fixture("settings", false).consent.is_none());
+        assert!(launch_fixture("", true).consent.is_none());
     }
 }
