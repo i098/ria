@@ -55,15 +55,17 @@ pub struct SetupCode {
     pub lines: Vec<String>,
 }
 
-/// Placeholder for `onboardingSetupCode` (actions.ts:25-28).
+/// Placeholder for `onboardingSetupCode` (actions.ts:25-28): the code of the six lines below, as
+/// `encodeSetupCode` writes it (`setupCode.ts:114-126`): preset `dia`, tabs and address in the sidebar, ⌘T opens the
+/// command bar, always dark, plum, and the first three pin sites.
 pub fn outro_code() -> SetupCode {
     SetupCode {
-        code: "ria1-p0t1a1n0y1c0k7-4q".into(),
+        code: "ardia1-p1t0a1n1e2x0f7-np".into(),
         lines: [
             "Tabs in the sidebar",
             "Address in the sidebar",
             "⌘T opens the command bar",
-            "Dark appearance",
+            "Always dark",
             "Plum theme",
             "3 apps pinned",
         ]
