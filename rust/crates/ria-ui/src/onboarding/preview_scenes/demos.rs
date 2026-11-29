@@ -5,7 +5,7 @@
 //! The scene and clock length of each preview id.
 //!
 //! Changes from Ardia:
-//! - `DEMOS` is a `match` in [`demo_for`] instead of a record, so a new id cannot miss its scene.
+//! - `DEMOS` is an array in the order of [`PREVIEW_IDS`], so [`demo_for`] indexes it by the id.
 //! - [`sample_scene_options`] is the placeholder input of issue #242: the address in the toolbar, plum and the
 //!   built-in palette. Later it reads `state/settings`, `state/profiles` and `state/config`.
 
@@ -23,7 +23,7 @@ use super::look_scenes::{
 };
 use super::style_scenes::{style_classic, style_glass};
 use super::tab_scenes::{address_sidebar, address_toolbar, tabs_sidebar, tabs_top};
-use crate::onboarding::preview_kit::scene::{PreviewId, Scene, SceneOpts};
+use crate::onboarding::preview_kit::scene::{PREVIEW_IDS, PreviewId, Scene, SceneOpts};
 use crate::onboarding::preview_kit::tokens::scene_ms;
 use crate::ui::theme::ProfileColor;
 use crate::ui::theme::tokens::profile_color_spec;
@@ -40,39 +40,44 @@ const fn demo(duration: f32, scene: Scene) -> SceneDemo {
     SceneDemo { duration, scene }
 }
 
+/// `DEMOS` (demos.ts:12-41), in the order of [`PREVIEW_IDS`].
+const DEMOS: [SceneDemo; 28] = [
+    demo(scene_ms::TABS, tabs_sidebar),
+    demo(scene_ms::TABS, tabs_top),
+    demo(scene_ms::ADDRESS, address_toolbar),
+    demo(scene_ms::ADDRESS, address_sidebar),
+    demo(scene_ms::COMMAND_BAR, cmdl_field),
+    demo(scene_ms::COMMAND_BAR, cmdl_centred),
+    demo(scene_ms::NEW_TAB, new_tab_opens_page),
+    demo(scene_ms::NEW_TAB, new_tab_opens_bar),
+    demo(scene_ms::NEW_TAB_POSITION, new_tab_at_bottom),
+    demo(scene_ms::NEW_TAB_POSITION, new_tab_at_top),
+    demo(scene_ms::NEW_TAB_POSITION, new_tab_at_next),
+    demo(scene_ms::TIDY, tidy_keep),
+    demo(scene_ms::TIDY, tidy_auto),
+    demo(scene_ms::QUIT, quit_restore),
+    demo(scene_ms::QUIT, quit_fresh),
+    demo(scene_ms::WINDOWS, windows_separate),
+    demo(scene_ms::WINDOWS, windows_shared),
+    demo(scene_ms::APPEARANCE, appearance_auto),
+    demo(scene_ms::APPEARANCE, appearance_light),
+    demo(scene_ms::APPEARANCE, appearance_dark),
+    demo(scene_ms::STYLE, style_glass),
+    demo(scene_ms::STYLE, style_classic),
+    demo(scene_ms::SITE_COLOR, site_color_on),
+    demo(scene_ms::SITE_COLOR, site_color_off),
+    demo(scene_ms::BLOCK, block_on),
+    demo(scene_ms::BLOCK, block_off),
+    demo(scene_ms::LINKS, links_little),
+    demo(scene_ms::LINKS, links_tab),
+];
+
+const _: () = assert!(DEMOS.len() == PREVIEW_IDS.len());
+
 /// `DEMOS[id]` (demos.ts:12-41).
 pub fn demo_for(id: PreviewId) -> SceneDemo {
-    use PreviewId as P;
-    match id {
-        P::TabsSidebar => demo(scene_ms::TABS, tabs_sidebar),
-        P::TabsTop => demo(scene_ms::TABS, tabs_top),
-        P::AddressToolbar => demo(scene_ms::ADDRESS, address_toolbar),
-        P::AddressSidebar => demo(scene_ms::ADDRESS, address_sidebar),
-        P::CmdlField => demo(scene_ms::COMMAND_BAR, cmdl_field),
-        P::CmdlCentred => demo(scene_ms::COMMAND_BAR, cmdl_centred),
-        P::NewtabPage => demo(scene_ms::NEW_TAB, new_tab_opens_page),
-        P::NewtabCommandbar => demo(scene_ms::NEW_TAB, new_tab_opens_bar),
-        P::NewtabposBottom => demo(scene_ms::NEW_TAB_POSITION, new_tab_at_bottom),
-        P::NewtabposTop => demo(scene_ms::NEW_TAB_POSITION, new_tab_at_top),
-        P::NewtabposNext => demo(scene_ms::NEW_TAB_POSITION, new_tab_at_next),
-        P::TidyKeep => demo(scene_ms::TIDY, tidy_keep),
-        P::TidyAuto => demo(scene_ms::TIDY, tidy_auto),
-        P::QuitRestore => demo(scene_ms::QUIT, quit_restore),
-        P::QuitFresh => demo(scene_ms::QUIT, quit_fresh),
-        P::WindowsSeparate => demo(scene_ms::WINDOWS, windows_separate),
-        P::WindowsShared => demo(scene_ms::WINDOWS, windows_shared),
-        P::AppearanceAuto => demo(scene_ms::APPEARANCE, appearance_auto),
-        P::AppearanceLight => demo(scene_ms::APPEARANCE, appearance_light),
-        P::AppearanceDark => demo(scene_ms::APPEARANCE, appearance_dark),
-        P::StyleGlass => demo(scene_ms::STYLE, style_glass),
-        P::StyleClassic => demo(scene_ms::STYLE, style_classic),
-        P::SitecolorOn => demo(scene_ms::SITE_COLOR, site_color_on),
-        P::SitecolorOff => demo(scene_ms::SITE_COLOR, site_color_off),
-        P::BlockOn => demo(scene_ms::BLOCK, block_on),
-        P::BlockOff => demo(scene_ms::BLOCK, block_off),
-        P::LinksLittle => demo(scene_ms::LINKS, links_little),
-        P::LinksTab => demo(scene_ms::LINKS, links_tab),
-    }
+    // `PreviewId` declares its variants in the order of `PREVIEW_IDS`.
+    DEMOS[id as usize]
 }
 
 /// The placeholder scene options: the address placement `address_in_sidebar`, the system appearance
