@@ -24,7 +24,8 @@ use rune::{Color, Cx, El, Tx, col, el, row};
 use crate::extensions::toolbar::anchors;
 use crate::extensions::toolbar::fixture::{icon_pixels, toolbar_order};
 use crate::host::Host;
-use crate::ui::controls::{IconButton, IconLook, Lit, Pill};
+use crate::ui::controls::button::IconButton;
+use crate::ui::controls::{IconLook, Lit, Pill};
 use crate::ui::primitives::Text;
 use crate::ui::theme::{TypeSize, ink, space, use_theme, with_alpha};
 use action_popup::page_key;
@@ -347,7 +348,7 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
         .child(window)
         .child(inputs::<S>(&f))
         .child(status(&f));
-    let layers = if f.window == SETTINGS {
+    let layers: Vec<El> = if f.window == SETTINGS {
         overlays::install_dialog_host::<S>(&f).into_iter().collect()
     } else {
         overlays::overlays::<S>(&f, &f.window)
