@@ -1,11 +1,17 @@
-// Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
+// Ported from ardia apps/browser/src/components/sidebar/HoverCard.tsx at 551d3c13c.
+// Copyright 2026 Mantra Patel, Apache-2.0.
+// This file is a Rust port of that file, with changes.
 
-use rune::{Cx, El, el};
+//! The tab and group hover card of the sidebar (issue #233): the tab card with its actions, the folder peek and
+//! the group panel, over the placeholder stores of [`placeholder`].
 
-use crate::host::Host;
+pub mod address;
+pub mod card;
+pub mod group_panel;
+pub mod placeholder;
+pub mod summary;
+pub mod tab_card;
+#[cfg(test)]
+mod tests;
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+pub use card::view;

@@ -277,15 +277,35 @@ impl CardFixture {
             members.push(id);
         }
         let trip = [
-            ("Flights to Ponta Delgada", "https://flights.example.com/pdl", 5.0),
-            ("Hotel Azores Garden", "https://hotels.example.com/azores-garden", 45.0),
-            ("Whale watching tours", "https://tours.example.com/whales", 90.0),
+            (
+                "Flights to Ponta Delgada",
+                "https://flights.example.com/pdl",
+                5.0,
+            ),
+            (
+                "Hotel Azores Garden",
+                "https://hotels.example.com/azores-garden",
+                45.0,
+            ),
+            (
+                "Whale watching tours",
+                "https://tours.example.com/whales",
+                90.0,
+            ),
             ("Car rental", "https://cars.example.com/pdl", 1500.0),
             ("Azores weather", "https://weather.example.org/azores", 20.0),
             ("Packing list", "https://notes.example.com/packing", 3000.0),
-            ("Hiking trails of São Miguel", "https://trails.example.com/sao-miguel", 2.0),
+            (
+                "Hiking trails of São Miguel",
+                "https://trails.example.com/sao-miguel",
+                2.0,
+            ),
             ("Ferry timetable", "https://ferry.example.com/azores", 600.0),
-            ("Travel insurance", "https://insure.example.com/trip", 9000.0),
+            (
+                "Travel insurance",
+                "https://insure.example.com/trip",
+                9000.0,
+            ),
         ];
         let mut trip_ids = Vec::new();
         for (i, (title, url, minutes)) in trip.iter().enumerate() {
@@ -504,7 +524,9 @@ impl GroupRows for CardFixture {
         group_tab_ids(&self.groups, group)
     }
     fn tabs(&self, ids: &[String]) -> Vec<CardTab> {
-        ids.iter().filter_map(|id| CardFacts::tab(self, id)).collect()
+        ids.iter()
+            .filter_map(|id| CardFacts::tab(self, id))
+            .collect()
     }
     fn last_used(&self, _window: &str, tab: &str) -> Option<f64> {
         self.shared_last_used
