@@ -15,7 +15,8 @@
 //! `RIA_CREATE_PROFILE` seeds the sheet once, for a proof render: a comma list of `one` (one data group, so the
 //! single-profile label), `share` (the preset shares data with the current profile) and `name=<text>` (the preset
 //! name). `RIA_PROFILE_ICON_PICKER` picks the profile of the picker: `symbol` (default, a symbol icon), `emoji` or
-//! `none` (no icon), and `settings` opens it from Settings, so No Icon shows the text glyph.
+//! `none` (no icon), `icon=<icon>` gives it that icon first, and `settings` opens it from Settings, so No Icon shows
+//! the text glyph.
 
 pub mod create_profile;
 pub mod profile_icon_picker;
@@ -170,6 +171,14 @@ fn seed_picker() -> Option<ProfilePickerRequest> {
     } else {
         MenuPlace::Sidebar
     };
+    // `icon=<icon>` gives the profile that icon first, so a proof shows a current symbol of the picker.
+    if let Some(icon) = flags.iter().find_map(|f| f.strip_prefix("icon=")) {
+        with_switcher(Window::Main, |s| {
+            if let Some(p) = s.profiles.iter_mut().find(|p| p.id == profile_id) {
+                p.icon = Some(icon.to_owned());
+            }
+        });
+    }
     Some(ProfilePickerRequest {
         profile_id: profile_id.into(),
         window: WindowKind::Browser,
