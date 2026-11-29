@@ -25,7 +25,9 @@ use crate::pages::layout::host_label;
 use crate::settings::form::{Row, group};
 use crate::ui::controls::button::IconButton;
 use crate::ui::controls::{IconSize, Lit, Push, PushKind, TextField};
-use crate::ui::floating::{Dialog, SheetSize, Subtitle, dialog_actions, dialog_title, sheet};
+use crate::ui::floating::{
+    Dialog, SheetSize, Subtitle, dialog_actions, dialog_title, sheet as sheet_dialog,
+};
 use crate::ui::primitives::Text;
 use crate::ui::theme::look::{font, with_mono};
 use crate::ui::theme::{Theme, TypeSize, space, use_theme};
@@ -309,7 +311,7 @@ pub fn view<S: Host>(sheet: &PasswordSheet) -> El {
     }
     body = body.child(actions::<S>(&theme, sheet));
     let mut layer = el().key("password-sheet").w_full().h_full().child(
-        sheet::<S>(SheetSize::M, true, |s: &mut S, _| close(s))
+        sheet_dialog::<S>(SheetSize::M, true, |s: &mut S, _| close(s))
             .animated(false)
             .build("password-sheet-dialog", || body),
     );
