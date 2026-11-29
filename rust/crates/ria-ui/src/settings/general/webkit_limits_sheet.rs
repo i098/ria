@@ -29,10 +29,13 @@ pub const ABOUT_ENGINES_TITLE: &str = "About Engines";
 
 const AUTOMATIC: &str = "Automatic opens most sites in Chromium, where every extension and the full ad blocker run. Netflix and other sites whose video needs FairPlay (Apple's DRM) open in WebKit.";
 
-const PASSKEYS: (&str, &str) = ("Passkeys", "No passkeys or security keys");
+/// `Limit` (WebKitLimitsSheet.tsx:15): a label and its detail.
+type Limit = (&'static str, &'static str);
+
+const PASSKEYS: Limit = ("Passkeys", "No passkeys or security keys");
 
 /// `WEBKIT_LIMITS` (WebKitLimitsSheet.tsx:19-39): title, whether it shows only while blocking, and the limits.
-const WEBKIT_LIMITS: [(&str, bool, &[(&str, &str)]); 3] = [
+const WEBKIT_LIMITS: [(&str, bool, &[Limit]); 3] = [
     (
         "WebKit Pages",
         false,
