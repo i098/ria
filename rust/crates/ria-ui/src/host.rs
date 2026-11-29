@@ -211,6 +211,7 @@ pub struct Ui {
     pub general: crate::settings::general::GeneralUi, // The fields, notes and sheet states of the General pane (issue #295).
     pub profiles_pane: crate::settings::profiles::ProfilesUi, // The drafts, export status and bar drag of the Profiles pane (issue #296).
     pub setup_code: rune::TextEdit, // The setup-code field of the onboarding source step (issue #302).
+    pub advanced: crate::settings::advanced::AdvancedUi, // The open sheet of the Advanced pane (issue #307).
 }
 
 impl Ui {
