@@ -41,7 +41,7 @@ use crate::window::card::chrome::{
 use crate::window::card::content::{developer, toolbar};
 use crate::window::card::empty_card;
 use crate::window::card::frame::card_frame_of;
-use crate::window::card::geometry::{GeometryOptions, Rect, toolbar_geometry};
+use crate::window::card::geometry::{GeometryOptions, Rect, ToolbarGeometry, toolbar_geometry};
 use crate::window::card::theme_scope::{ThemeFacts, profile_theme, theme_scope};
 use crate::window::overlays::loading_pill::loading_pill;
 use crate::window::overlays::new_tab_drop_area::new_tab_drop_area;
@@ -132,22 +132,70 @@ fn facts(store: &dyn PaneStore, p: &PaneProps) -> Facts {
     }
 }
 
+impl Facts {
+    /// `usePrewarm(...)` (`TabPane.tsx:82`): a new tab pane that shows warms a page before one loads.
+    fn prewarmed(&self) -> bool {
+        self.visible
+            && self.new_tab
+            && !self.empty_card
+            && !self.mounted
+            && !self.small
+            && !self.in_split
+    }
+
+    /// The page of the tab shows: no new tab page covers it.
+    fn page_shows(&self) -> bool {
+        !self.new_tab_shown && !self.new_tab
+    }
+
+    /// `focused || !inSplit` (`TabPane.tsx:160`): the bar of an unfocused split pane dims.
+    fn bar_opacity(&self) -> f32 {
+        if self.focused || !self.in_split {
+            1.0
+        } else {
+            DIMMED
+        }
+    }
+}
+
+/// What the bar layer of one pane draws, decided once.
+struct Bars {
+    bar: PaneBar,
+    away: bool,
+    geometry: ToolbarGeometry,
+    width: f32,
+}
+
+impl Bars {
+    fn auto_layout(&self) -> bool {
+        matches!(self.bar, PaneBar::AutoHide(_))
+    }
+
+    fn hide_bar(&self) -> bool {
+        matches!(self.bar, PaneBar::AutoHide(Some(_)))
+    }
+
+    /// The toolbar row of the pane.
+    fn row(&self, f: &Facts) -> El {
+        toolbar(
+            self.geometry,
+            self.width,
+            f.in_split,
+            use_toolbar_row(),
+            &f.url,
+        )
+        .opacity(f.bar_opacity())
+        .opacity_motion(toolbar_motion())
+    }
+}
+
 /// `TabPane`: one pane of `props.tab`.
 pub fn tab_pane<S: Host>(state: &S, cx: &mut Cx<S>, props: PaneProps) -> El {
-    let tab = props.tab;
     let f = with_panes(|store| facts(store, &props));
-    let page_bar = with_panes(|store| store.page_bar(tab));
-    let theme = use_theme();
-    let row = use_toolbar_row();
-    let frame =
-        props
-            .rect
-            .or(props.warm)
-            .unwrap_or(Rect::new(0.0, 0.0, props.size[0], props.size[1]));
-    let frame = if f.fills {
-        Rect::new(0.0, 0.0, props.size[0], props.size[1])
-    } else {
-        frame
+    let full = Rect::new(0.0, 0.0, props.size[0], props.size[1]);
+    let frame = match props.rect.or(props.warm) {
+        Some(rect) if !f.fills => rect,
+        _ => full,
     };
     let bar = pane_bar(
         props.chrome,
@@ -157,99 +205,109 @@ pub fn tab_pane<S: Host>(state: &S, cx: &mut Cx<S>, props: PaneProps) -> El {
             lingering: false,
         },
     );
-    let auto_layout = matches!(bar, PaneBar::AutoHide(_));
-    let hide_bar = matches!(bar, PaneBar::AutoHide(Some(_)));
-    let away = hide_bar && f.bar_away;
-    let developer_bar = developer_bar_shown(props.chrome, f.developer, f.small, f.fullscreen);
-    let geometry = toolbar_geometry(GeometryOptions {
-        sidebar_button: frame.x == 0.0 && frame.y == 0.0,
-        trailing: 0.0,
-        card_radius: props.radius,
-    });
-    // `focused || !inSplit` (`TabPane.tsx:160`): the bar of an unfocused split pane dims.
-    let bar_row = || {
-        toolbar(geometry, frame.width, f.in_split, row, &f.url)
-            .opacity(if f.focused || !f.in_split {
-                1.0
-            } else {
-                DIMMED
-            })
-            .opacity_motion(toolbar_motion())
+    let bars = Bars {
+        bar,
+        away: matches!(bar, PaneBar::AutoHide(Some(_))) && f.bar_away,
+        geometry: toolbar_geometry(GeometryOptions {
+            sidebar_button: frame.x == 0.0 && frame.y == 0.0,
+            trailing: 0.0,
+            card_radius: props.radius,
+        }),
+        width: frame.width,
     };
-
-    let mut pane = col().w_full().h_full();
-    pane = match bar {
-        PaneBar::Toolbar | PaneBar::Backdrop => pane.child(bar_row()),
-        PaneBar::Spacer => pane.child(el().w_full().h(row.height)),
-        PaneBar::AutoHide(_) | PaneBar::None => pane,
-    };
-    if developer_bar {
-        pane = pane.child(developer(&f.url));
-    } else if let Some(page_bar) = &page_bar {
-        pane = pane.child(plugin_page_bar::<S>(WINDOW, tab, page_bar));
-    }
-    if !auto_layout && f.bookmarks {
-        pane = pane.child(bookmarks_bar(state, cx, f.visible));
-    }
-
+    let pane = top_bars(state, cx, &props, &f, &bars);
     // `loadingPill` (`TabPane.tsx:175`): only while no address field shows the load.
-    let pill = bar == PaneBar::None || away;
+    let pill = bar == PaneBar::None || bars.away;
     let page = pane_page(state, cx, &props, &f, pill, frame.width);
-
     let mut body = col().w_full().grow(1.0);
     if f.visible && !f.fullscreen {
         body = body.child(share_bar::view::<S>());
     }
-    body = body.child(page);
     let mut group = col().w_full().grow(1.0);
-    if auto_layout && f.bookmarks {
+    if bars.auto_layout() && f.bookmarks {
         group = group.child(bookmarks_bar(state, cx, f.visible));
     }
-    group = group.child(body);
-    let mut tail = Vec::new();
-    if hide_bar {
-        let extra = if f.bookmarks {
-            DEFAULT_BAR_SIZE.height
+    let (group, tail) = auto_hide_layers(group.child(body.child(page)), &f, &bars);
+    pane_frame::<S>(props, &f, frame, pane.child(group).children(tail))
+}
+
+/// The bars over the page (`TabPane.tsx:145-152`): the toolbar, its backdrop or a spacer, the developer or plugin
+/// page bar, and the bookmarks bar outside auto-hide.
+fn top_bars<S: Host>(state: &S, cx: &mut Cx<S>, props: &PaneProps, f: &Facts, bars: &Bars) -> El {
+    let mut pane = col().w_full().h_full();
+    pane = match bars.bar {
+        PaneBar::Toolbar | PaneBar::Backdrop => pane.child(bars.row(f)),
+        PaneBar::Spacer => pane.child(el().w_full().h(use_toolbar_row().height)),
+        PaneBar::AutoHide(_) | PaneBar::None => pane,
+    };
+    let page_bar = with_panes(|store| store.page_bar(props.tab));
+    if developer_bar_shown(props.chrome, f.developer, f.small, f.fullscreen) {
+        pane = pane.child(developer(&f.url));
+    } else if let Some(page_bar) = &page_bar {
+        pane = pane.child(plugin_page_bar::<S>(WINDOW, props.tab, page_bar));
+    }
+    if !bars.auto_layout() && f.bookmarks {
+        pane = pane.child(bookmarks_bar(state, cx, f.visible));
+    }
+    pane
+}
+
+/// The auto-hide layers (`TabPane.tsx:179-185`): the page cover over the group, then the backdrop band and the
+/// sliding bar over the pane.
+fn auto_hide_layers(group: El, f: &Facts, bars: &Bars) -> (El, Vec<El>) {
+    if !bars.hide_bar() {
+        return (group, Vec::new());
+    }
+    let height = use_toolbar_row().height;
+    let extra = if f.bookmarks {
+        DEFAULT_BAR_SIZE.height
+    } else {
+        0.0
+    };
+    let group = page_cover(group, cover_room(height, extra), bars.away);
+    let mut tail = vec![auto_hide_backdrop(height, bars.away, !f.url.is_empty())];
+    if matches!(
+        bars.bar,
+        PaneBar::AutoHide(Some(AutoHideBar::Pane | AutoHideBar::Window))
+    ) {
+        let lift = if bars.away {
+            STRIP_HEIGHT - height
         } else {
             0.0
         };
-        group = page_cover(group, cover_room(row.height, extra), away);
-        tail.push(auto_hide_backdrop(row.height, away, !f.url.is_empty()));
-        if matches!(
-            bar,
-            PaneBar::AutoHide(Some(AutoHideBar::Pane | AutoHideBar::Window))
-        ) {
-            tail.push(
-                el().absolute(0.0, 0.0)
-                    .w_full()
-                    .child(bar_row())
-                    .offset(0.0, if away { STRIP_HEIGHT - row.height } else { 0.0 })
-                    .offset_motion(toolbar_motion()),
-            );
-        }
+        tail.push(
+            el().absolute(0.0, 0.0)
+                .w_full()
+                .child(bars.row(f))
+                .offset(0.0, lift)
+                .offset_motion(toolbar_motion()),
+        );
     }
-    pane = pane.child(group);
+    (group, tail)
+}
 
+/// The pane at `frame` (`TabPane.tsx:121-138`): the card fill, the corners, the covered fade, and the pointer
+/// events of a pane that shows.
+fn pane_frame<S: Host>(props: PaneProps, f: &Facts, frame: Rect, content: El) -> El {
     let mut out = el()
-        .key(format!("tab-pane-{tab}"))
+        .key(format!("tab-pane-{}", props.tab))
         .absolute(frame.x, frame.y)
         .size(frame.width, frame.height)
         .clip_rounded(if f.fullscreen { 0.0 } else { props.radius })
         .opacity(if f.covered { 0.0 } else { 1.0 })
-        .child(pane)
-        .children(tail);
+        .child(content);
     if f.visible && !f.fullscreen {
-        out = out.fill(theme.card);
+        out = out.fill(use_theme().card);
     }
     if !f.visible || f.covered {
         // `pointerEvents="none"` (`TabPane.tsx:123`).
         return out.inert();
     }
-    if !f.focused {
-        let tab = tab.to_owned();
-        out = out.on_press(move |_: &mut S| with_panes_mut(|p| p.activate(&tab)));
+    if f.focused {
+        return out;
     }
-    out
+    let tab = props.tab.to_owned();
+    out.on_press(move |_: &mut S| with_panes_mut(|p| p.activate(&tab)))
 }
 
 /// A-078: the group slides up by `room` while the bar is away, and the cover hides the top of the page.
@@ -279,32 +337,18 @@ fn pane_page<S: Host>(
     width: f32,
 ) -> El {
     let tab = props.tab;
-    let prewarmed =
-        f.visible && f.new_tab && !f.empty_card && !f.mounted && !f.small && !f.in_split;
     let mut page = el().w_full().grow(1.0);
-    if f.mounted || prewarmed {
+    if f.mounted || f.prewarmed() {
         page = page.child(web_view::<S>(PageProps {
             tab,
-            visible: f.visible && !f.new_tab_shown && !f.new_tab,
+            visible: f.visible && f.page_shows(),
             selected: f.focused,
-            warm: props.warm.is_some() && !f.new_tab_shown && !f.new_tab,
+            warm: props.warm.is_some() && f.page_shows(),
             peek_of: None,
         }));
     }
     if f.visible && f.new_tab && !f.small {
-        let content = if f.in_split {
-            empty_pane::view::<S>(&state.ui().split, tab, f.focused)
-        } else if f.empty_card {
-            empty_card::view::<S>(tab)
-        } else {
-            new_tab_page(state, cx, &DemoWindow, props.chrome != CardChrome::None)
-        };
-        page = page.child(
-            el().absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .child(new_tab_drop_area::<S>(tab, !f.covered, content)),
-        );
+        page = page.child(new_tab_content(state, cx, props, f));
     }
     if !f.visible {
         return page;
@@ -317,6 +361,23 @@ fn pane_page<S: Host>(
         page = page.child(loading_pill(loading));
     }
     page
+}
+
+/// The page of a tab without an address (`TabPane.tsx:158-162`): the split's empty state, the empty card, or the
+/// new tab page, in the new tab drop area.
+fn new_tab_content<S: Host>(state: &S, cx: &mut Cx<S>, props: &PaneProps, f: &Facts) -> El {
+    let tab = props.tab;
+    let content = if f.in_split {
+        empty_pane::view::<S>(&state.ui().split, tab, f.focused)
+    } else if f.empty_card {
+        empty_card::view::<S>(tab)
+    } else {
+        new_tab_page(state, cx, &DemoWindow, props.chrome != CardChrome::None)
+    };
+    el().absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .child(new_tab_drop_area::<S>(tab, !f.covered, content))
 }
 
 /// The bookmarks bar of the pane; a pane that does not show keeps its height and draws nothing
