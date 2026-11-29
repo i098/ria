@@ -13,7 +13,7 @@ use std::rc::Rc;
 use rune::{El, col, el, row};
 
 use super::scene_parts::{
-    MINI_SIDE, Mini, desktop, highlight_at, layer, mini_ardia, tracker, window,
+    MINI_SIDE, Mini, desktop, highlight_at, layer, mini_ardia, mini_card, tracker, window,
 };
 use crate::onboarding::preview_kit::content::{NOTES, TRIP, Tab, tab};
 use crate::onboarding::preview_kit::floating::cursor;
@@ -132,7 +132,9 @@ fn links(sp: &SceneProps, little: bool) -> El {
     } else {
         vec![tab(1), tab(3), tab(4), tab(0)]
     };
-    let trip = page(g, look, &TRIP, TOOLBAR_H, ardia.w, Vec::new());
+    // Ardia's `Page` fills the card, so the column is sized by the card, not the window.
+    let card_w = mini_card(ardia).w;
+    let trip = page(g, look, &TRIP, TOOLBAR_H, card_w, Vec::new());
     let main = mini_ardia(
         g,
         look,
@@ -161,7 +163,7 @@ fn links(sp: &SceneProps, little: bool) -> El {
             } else {
                 vec![
                     trip,
-                    layer(vec![page(g, look, &NOTES, TOOLBAR_H, ardia.w, Vec::new())])
+                    layer(vec![page(g, look, &NOTES, TOOLBAR_H, card_w, Vec::new())])
                         .opacity(t.fade_in(640.0, 300.0)),
                 ]
             }),
@@ -170,7 +172,7 @@ fn links(sp: &SceneProps, little: bool) -> El {
     let title = el()
         .pin(Some(0.0), Some(13.0 * g.s), Some(0.0), None)
         .child(
-            row().justify_center().child(
+            row().w_full().justify_center().child(
                 label(g, size_of(TypeSize::Body), look.t.text_primary, "Sam")
                     .weight(WeightName::Semibold)
                     .build(),
