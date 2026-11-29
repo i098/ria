@@ -189,9 +189,11 @@ fn crash_question<S: Host>(cx: &mut Cx<S>) -> El {
     let lines = with_choices(|c| c.receipt_lines(share));
     let mock = screen_settings(|s| s.search_engine = current_engine());
     let preview = mock_panel(cx, MOCK, &mock, None, Some(receipt::view(lines, share)));
-    let picked = share
-        .then(|| vec!["Sharing crash reports".to_owned()])
-        .unwrap_or_default();
+    let picked = if share {
+        vec!["Sharing crash reports".to_owned()]
+    } else {
+        Vec::new()
+    };
     let mut actions = StepActions::<S>::new(move |s: &mut S| {
         let stored = with_choices(|c| c.sharing());
         if saves_sharing(share, stored, with_flow(|f| f.redo())) {

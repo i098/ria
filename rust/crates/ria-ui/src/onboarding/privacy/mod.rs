@@ -181,7 +181,8 @@ mod tests {
         assert!(!seed.sharing());
         seed.set_search_engine("kagi");
         seed.set_sharing(true);
-        assert_eq!((seed.search_engine(), seed.sharing()), ("kagi", true));
+        assert_eq!(seed.search_engine(), "kagi");
+        assert!(seed.sharing());
         let ids: Vec<String> = seed.search_engines().into_iter().map(|e| e.id).collect();
         assert_eq!(
             ids,
