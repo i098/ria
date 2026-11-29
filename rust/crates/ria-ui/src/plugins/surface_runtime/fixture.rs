@@ -401,7 +401,8 @@ mod tests {
         assert_eq!(ids, ["a4", "a5"], "prefix first, then letters in order");
         state.query.clear();
         state.relayout();
-        assert_eq!(state.frames.rows["a1"].y, ROW_HEIGHT);
+        assert_eq!(state.frames.rows["a2"].y, ROW_HEIGHT);
+        assert_eq!(state.frames.rows["a1"].y, 0.0);
         // Row 6 (y 264) is below the 176-point viewport: scroll so its bottom meets the viewport's.
         assert_eq!(state.frames.reveal("a7"), Some(7.0 * ROW_HEIGHT - LIST_HEIGHT));
         assert_eq!(state.frames.reveal("a6"), None);
