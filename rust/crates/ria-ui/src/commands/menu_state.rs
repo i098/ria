@@ -207,7 +207,12 @@ fn closed_disabled(s: &Snapshot, disabled: &mut Vec<String>) {
     if s.closed_windows == 0 {
         disabled.push(Cmd::ReopenClosedWindow.name().into());
     }
-    if s.recently_closed.is_empty() && s.recently_closed_groups.is_empty() {
+    // `clearableRecentlyClosed` (`windows/recentlyClosedList.ts:25`): a private window cannot clear, and a window
+    // clears only the items that it lists.
+    let window = s
+        .focused_window()
+        .is_some_and(|w| w.kind != WindowKind::Private);
+    if !window || (s.recently_closed.is_empty() && s.recently_closed_groups.is_empty()) {
         disabled.push(Cmd::ClearRecentlyClosed.name().into());
     }
 }
@@ -246,9 +251,6 @@ pub fn menu_state(s: &Snapshot, bar: Option<&MenuBar>) -> MenuState {
 
     let mut titles = BTreeMap::new();
     tab_titles(s, &mut titles, &mut disabled);
-    if !s.features.web_kit {
-        disabled.push(Cmd::TogglePageEngine.name().into());
-    }
     if !s.flag("openLinksInLittleArdia") {
         titles.insert(
             Cmd::ToggleOpenLinksInLittleArdia.name().into(),
@@ -349,6 +351,10 @@ mod tests {
         assert!(!app.enabled(Cmd::CloseTab, None) && app.enabled(Cmd::NewWindow, None));
         let private = state(Scope::Private);
         assert!(!private.enabled(Cmd::SwitchProfile, None) && private.windows.is_empty());
+        assert!(
+            !private.enabled(Cmd::ClearRecentlyClosed, None),
+            "a private window cannot clear the closed items"
+        );
         let little = state(Scope::Little);
         assert!(!little.enabled(Cmd::CloseAllTabs, None));
         assert_eq!(little.title(Cmd::OpenFile, None), "Open in Ardia");

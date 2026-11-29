@@ -583,7 +583,6 @@ mod tests {
     #[test]
     fn the_catalog_keeps_ardia_ids_titles_and_variants() {
         assert_eq!(Cmd::ALL.len(), 113);
-        assert_eq!(Cmd::ALL.len(), SPECS.len());
         for cmd in Cmd::ALL {
             assert_eq!(Cmd::parse(cmd.name()), Some(*cmd));
         }

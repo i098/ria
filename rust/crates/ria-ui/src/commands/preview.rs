@@ -6,6 +6,7 @@
 //! The rows run nothing: the real menu is the host's. A press outside the panels closes the view.
 
 use std::collections::BTreeSet;
+use std::sync::LazyLock;
 
 use rune::{El, col, el, row};
 
@@ -110,12 +111,14 @@ fn bar(menus: &[Menu]) -> El {
         }))
 }
 
+/// The menus of the fixture, built once: each pass of the view reads them.
+static MENUS: LazyLock<Vec<Menu>> =
+    LazyLock::new(|| main_menu(&menu_state(&Fixture::default().snapshot(), None), "Ria"));
+
 /// `Route::AppMenu`: the bar and the expanded menus over the fixture.
 pub fn view<S: Host>(_state: &S) -> El {
-    let snapshot = Fixture::default().snapshot();
-    let menus = main_menu(&menu_state(&snapshot, None), "Ria");
     let panels = row().gap(space::XL).items_start().children(
-        menus
+        MENUS
             .iter()
             .filter(|m| EXPANDED.contains(&m.title.as_str()))
             .map(expanded),
@@ -130,7 +133,7 @@ pub fn view<S: Host>(_state: &S) -> El {
                 .gap(space::S)
                 .px(space::XL)
                 .py(space::XL)
-                .child(bar(&menus))
+                .child(bar(&MENUS))
                 .child(panels),
         )
 }

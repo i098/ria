@@ -3,8 +3,8 @@
 // This file is a Rust port of that file, with changes.
 // It also ports commandShortcuts.ts.
 
-//! Resolve the shortcut of every item from its defaults and the user's overrides, and read hints, menu keys and
-//! alternates from the result.
+//! Resolve the shortcut of every item from its defaults and the user's overrides, and read hints and alternates
+//! from the result.
 //!
 //! Changes from Ardia:
 //! - The resolved table is a value the caller keeps ([`Resolved`]), not a module cache keyed by the store; a
@@ -15,7 +15,7 @@
 
 use std::collections::{BTreeMap, BTreeSet};
 
-use super::catalog::{Cmd, shortcut_sources};
+use super::catalog::shortcut_sources;
 use super::key_notation::{
     ALTERNATE_MODIFIER, Modifier, Shortcut, combo_key, format_shortcut, is_mouse_key, stored,
     stored_shortcut,
@@ -82,12 +82,6 @@ impl Resolved {
     /// `shortcutHint`: the primary key in glyphs, for a control's tooltip or a menu row.
     pub fn hint(&self, id: &str) -> Option<String> {
         self.shortcut_of(id).map(format_shortcut)
-    }
-
-    /// `menuShortcut`: the key equivalent of a menu row. A key with Fn has none: AppKit cannot show it.
-    pub fn menu_shortcut(&self, id: &str) -> Option<&Shortcut> {
-        self.shortcut_of(id)
-            .filter(|key| !key.has(Modifier::Function))
     }
 
     /// `commandAlternateOf`: the primary key with Command added, when Command is free on it. A row without a key
@@ -262,9 +256,6 @@ pub fn with_shortcut(title: &str, hint: Option<&str>) -> String {
         None => title.to_owned(),
     }
 }
-
-/// `NAV_HINTS` (`commandShortcuts.ts:196`): the toolbar controls that show their shortcut in the tooltip.
-pub const NAV_HINTS: [Cmd; 3] = [Cmd::Back, Cmd::Forward, Cmd::Reload];
 
 /// The Settings entry's recorder (`recordShortcut`, `cancelShortcutRecording`, `commandShortcuts.ts:15`).
 #[derive(Clone, Debug, Default, PartialEq, Eq)]

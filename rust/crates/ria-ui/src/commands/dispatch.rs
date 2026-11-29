@@ -14,7 +14,7 @@
 //!   targets are [`Target::Little`] and [`Target::App`].
 
 use super::catalog::{Cmd, Scope, SettingChange, is_little_ardia_page_command, setting_change};
-use super::key_notation::{Modifier, Shortcut, stored_shortcut};
+use super::key_notation::{Modifier, Shortcut, is_navigation_or_function_key, stored_shortcut};
 use super::menu_state::MenuState;
 use super::shortcuts::Resolved;
 use super::source::{Responder, Snapshot, WindowKind};
@@ -302,15 +302,36 @@ const EDIT_ACTIONS: [&str; 7] = [
     "std:selectAll:",
 ];
 
-/// Whether the responder takes a key before the menu (`KeyEquivalents.press`, `MainMenu.editsText`): a key with no
-/// Command or Control goes to a field, a page or a tool; an edit action goes to a field or a tool.
+/// The arrows that move the caret in a field (`MainMenu.caretArrows`).
+const CARET_ARROWS: [&str; 4] = ["\u{f700}", "\u{f701}", "\u{f702}", "\u{f703}"];
+
+/// `movesCaret`: an arrow key with Command, or with Command and Shift.
+fn moves_caret(key: &Shortcut) -> bool {
+    let free = [Modifier::Option, Modifier::Control]
+        .into_iter()
+        .all(|m| !key.has(m));
+    key.has(Modifier::Command) && free && CARET_ARROWS.contains(&key.key.as_str())
+}
+
+/// `MenuTarget.validateMenuItem` (`MenuTarget.swift:136-138`): a key press gives Return and the caret keys to a
+/// field that edits text.
+fn field_keeps(key: &Shortcut) -> bool {
+    key.key == "\r" || moves_caret(key)
+}
+
+/// Whether the responder takes a key before the menu (`KeyEquivalents.press`, `MainMenu.editsText`): a key with
+/// no Command or Control goes to a field, a page or a tool. A function or navigation key is a key equivalent
+/// (`ShortcutRecorder.swift:43-46`). An edit action goes to a field or a tool.
 fn responder_takes(responder: Responder, key: &Shortcut, holder: Option<&str>) -> bool {
-    let plain = !key.has(Modifier::Command) && !key.has(Modifier::Control);
+    let plain = !key.has(Modifier::Command)
+        && !key.has(Modifier::Control)
+        && !is_navigation_or_function_key(&key.key);
     let edit = holder.is_some_and(|id| EDIT_ACTIONS.contains(&id));
     match responder {
         Responder::Window => false,
-        Responder::Page => plain && !key.key.starts_with("F"),
-        Responder::EditingText | Responder::EngineTool => plain || edit,
+        Responder::Page => plain,
+        Responder::EditingText => plain || edit || field_keeps(key),
+        Responder::EngineTool => plain || edit,
     }
 }
 
@@ -536,5 +557,36 @@ mod tests {
                 interaction: Interaction::Quiet,
             }
         );
+        // A function key is a key equivalent: the menu runs it before a page or a field.
+        let f12 = parse_shortcut("F12");
+        for (serial, responder) in [(6, Responder::Page), (7, Responder::EditingText)] {
+            s.responder = responder;
+            let out = keys.press(&s, &menu, &resolved, &f12, serial);
+            assert!(
+                matches!(
+                    out,
+                    Outcome::Page {
+                        cmd: Cmd::ToggleDevTools,
+                        ..
+                    }
+                ),
+                "{out:?}"
+            );
+        }
+        // A field that edits text keeps a Command arrow for the caret. A page runs the command.
+        s.shortcuts
+            .insert("back".into(), vec!["\u{f702}".into(), "command".into()]);
+        let (menu, resolved) = (menu_state(&s, None), resolve_for(&s, None));
+        let caret = parse_shortcut("⌘←");
+        s.responder = Responder::EditingText;
+        assert_eq!(
+            keys.press(&s, &menu, &resolved, &caret, 8),
+            Outcome::Responder
+        );
+        s.responder = Responder::Page;
+        assert!(matches!(
+            keys.press(&s, &menu, &resolved, &caret, 9),
+            Outcome::Tab { .. }
+        ));
     }
 }
