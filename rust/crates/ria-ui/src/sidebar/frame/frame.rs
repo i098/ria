@@ -52,7 +52,7 @@ use crate::sidebar::pinned::pinned_grid::{pin_field_zone, pin_slot_zone};
 use crate::sidebar::rows::placeholder::FIXTURE_WINDOW;
 use crate::ui::controls::Lit;
 use crate::ui::motion::springs;
-use crate::ui::theme::{space, use_theme};
+use crate::ui::theme::{Theme, space, use_theme};
 
 /// `HEADER_RIGHT` (`Sidebar.tsx:34`): the room right of the header's controls.
 const HEADER_RIGHT: f32 = space::M;
