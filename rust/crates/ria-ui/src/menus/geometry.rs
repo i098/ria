@@ -10,8 +10,8 @@
 
 use super::source::{MenuItem, shown};
 
-/// The height of a row.
-pub const ROW: f32 = 24.0;
+/// The height of a row: the title line of a kit `MenuRow` with its padding above and below.
+pub const ROW: f32 = 28.0;
 /// The height of a separator: a 1 point line with 5 points above and below.
 pub const SEPARATOR: f32 = 11.0;
 /// The space above the first row and below the last.

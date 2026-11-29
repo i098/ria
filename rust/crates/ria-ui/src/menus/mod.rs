@@ -407,6 +407,7 @@ fn confirm<S: Host>(theme: &Theme, count: usize) -> El {
         })
         .build("context-menus-confirm", || {
             col()
+                .w_full()
                 .child(dialog_title(
                     history::CONFIRM_TITLE,
                     None,

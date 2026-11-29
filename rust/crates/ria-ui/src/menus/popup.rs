@@ -125,6 +125,10 @@ fn panel<S: Host>(
     items: &[MenuItem],
     rect: [f32; 4],
 ) -> El {
+    // `NSMenu` keeps titles in one column: when any row has an image, a row without one gets an empty slot.
+    let slot = items
+        .iter()
+        .any(|i| i.checked || i.swatch.is_some() || i.symbol.is_some());
     let rows = shown(items, open.alt).into_iter().map(|i| {
         let item = &items[i];
         if item.separator {
@@ -132,10 +136,12 @@ fn panel<S: Host>(
         }
         let lit = open.highlight.get(level).copied().flatten() == Some(i)
             || open.path.get(level) == Some(&i);
-        menu_row::<S>(theme, item, level, i, lit)
+        menu_row::<S>(theme, item, level, i, lit, slot)
     });
+    // The surface fits its content, so the rows are sized to the placed rectangle.
     let body = col()
-        .w_full()
+        .w(rect[2])
+        .h(rect[3])
         .py(PAD)
         .scroll(ScrollSpec {
             stick_bottom: false,
@@ -150,7 +156,14 @@ fn panel<S: Host>(
 
 /// A row: checkmark or swatch or icon, title, key hint or submenu chevron. The keyboard highlight fills it; the
 /// pointer draws the row's own hover fill, so the two stay apart.
-fn menu_row<S: Host>(theme: &Theme, item: &MenuItem, level: usize, index: usize, lit: bool) -> El {
+fn menu_row<S: Host>(
+    theme: &Theme,
+    item: &MenuItem,
+    level: usize,
+    index: usize,
+    lit: bool,
+    slot: bool,
+) -> El {
     let mut row_el = MenuRow::new(item.title.clone())
         .min_height(ROW)
         .disabled(!item.enabled)
@@ -171,6 +184,8 @@ fn menu_row<S: Host>(theme: &Theme, item: &MenuItem, level: usize, index: usize,
         );
     } else if let Some(name) = &item.symbol {
         row_el = row_el.icon(name.clone());
+    } else if slot {
+        row_el = row_el.leading(el());
     }
     let hint = if submenu(item).is_some() {
         Some(symbol(
