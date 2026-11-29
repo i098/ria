@@ -326,7 +326,7 @@ pub fn valid_card_number(digits: &str) -> bool {
             }
         })
         .sum();
-    sum % 10 == 0
+    sum.is_multiple_of(10)
 }
 
 /// The network of a card number, by its leading digits.

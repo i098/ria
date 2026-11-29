@@ -65,7 +65,7 @@ fn months() -> Vec<PickOption> {
             MONTH_VALUES
                 .iter()
                 .zip(MONTH_TITLES)
-                .map(|(v, t)| PickOption::new(*v, t)),
+                .map(|(v, t)| PickOption::new(v, t)),
         )
         .collect()
 }
