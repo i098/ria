@@ -111,7 +111,7 @@ fn webkit_limits_sheet<S: Host>() -> El {
         .child(
             col()
                 .mt(space::L)
-                .shrink(1.0)
+                .shrink()
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
