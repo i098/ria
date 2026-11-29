@@ -206,7 +206,7 @@ impl PluginPageFixture {
 
     /// `usePluginManifest` (`activeManifest`): the manifest of an active plugin.
     pub fn manifest(&self, name: &str) -> Option<&Manifest> {
-        Some(&self.listing).filter(|_| self.active && name == PLUGIN)
+        (self.active && name == PLUGIN).then_some(&self.listing)
     }
 
     /// `usePluginProcess`.

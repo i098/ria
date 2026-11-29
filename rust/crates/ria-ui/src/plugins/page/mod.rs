@@ -13,6 +13,10 @@
 //! - `PAGE_URL` is matched by hand: ria-ui has no regex dependency.
 
 pub mod fixture;
+#[expect(
+    clippy::module_inception,
+    reason = "the issue's file plan: plugins/page/page.rs"
+)]
 pub mod page;
 
 use ria_state::shared::platform_features::PLATFORM_FEATURES;
