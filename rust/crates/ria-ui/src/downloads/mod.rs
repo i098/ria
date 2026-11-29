@@ -3,18 +3,18 @@
 // This file is a Rust port of that file, with changes.
 
 //! The screen of `Route::DownloadsPopover` (issue #265): the downloads button in the chrome of the fixture, the
-//! downloads panel at it ([`panel`]) and the magnet of a new download ([`magnet`]).
+//! downloads panel at it ([`bubble`]) and the magnet of a new download ([`magnet`]).
 //!
 //! Changes from Ardia:
 //! - The chrome around the button is a demonstration over the placeholder data of [`source`]: a top strip, a
 //!   left or right sidebar, a sidebar footer, or a closed sidebar with no button. The bar at the bottom picks
 //!   the chrome and starts a new download, and its last line says what the last action asked of the system.
 
+pub mod bubble;
 pub mod button;
 pub mod download_view;
 pub mod footer_button;
 pub mod magnet;
-pub mod panel;
 pub mod placement;
 pub mod row;
 pub mod source;
@@ -163,7 +163,7 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
         && let Some(p) = place(size, button, fallback(f.anchor), open_for)
     {
         let hovered = f.hovered.as_deref();
-        screen = screen.child(panel::downloads_panel::<S>(&p, &f.of(WINDOW), hovered));
+        screen = screen.child(bubble::downloads_panel::<S>(&p, &f.of(WINDOW), hovered));
     }
     screen.child(magnet::magnet(size, f.anchor, f.flying(), f.slow))
 }
