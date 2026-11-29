@@ -11,7 +11,7 @@
 //! - The hover itself (`hover`, `set_hover_space`, `dismiss_hover`, `hold_hover`) is the kit's [`HoverStore`],
 //!   which already ports `state/sidebar/hover.ts`, so the traits here do not repeat it.
 //! - The orphan check is [`super::card::hover_orphaned`] over these facts, as `useHoverOrphaned` reads the store.
-//! - One [`CardFixture`] holds every fixture; [`fixture_card`] picks the row that a scene hovers.
+//! - One [`CardFixture`] holds every fixture ([`CardFixture::seed`]); a scene opens its card through the hover store.
 
 use std::collections::BTreeSet;
 
@@ -200,8 +200,6 @@ pub struct CardFixture {
     pub side: SidebarSide,
     pub sidebar_width: f32,
     pub peek: Option<[f32; 2]>,
-    /// The row that the scene hovers.
-    pub target: Option<Target>,
     /// The actions that ran, oldest first, as the stores would run them.
     pub log: Vec<String>,
     next_responder: u32,
@@ -356,7 +354,6 @@ impl CardFixture {
             side: SidebarSide::Left,
             sidebar_width: 250.0,
             peek: None,
-            target: None,
             log: Vec::new(),
             next_responder: 0,
         }
@@ -368,14 +365,6 @@ impl CardFixture {
 
     fn note(&mut self, line: String) {
         self.log.push(line);
-    }
-}
-
-/// `fixtureCard(kind)`: the seed, with the row of `kind` as the target of the scene.
-pub fn fixture_card(kind: CardKind) -> CardFixture {
-    CardFixture {
-        target: Some(kind.target()),
-        ..CardFixture::seed()
     }
 }
 

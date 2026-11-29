@@ -25,8 +25,7 @@ use rune::{El, TextEdit, Tx, col};
 
 use super::placeholder::{
     CardFacts, CardFixture, CardKind, CardWindow, FolderPeek, GroupPanelKeys, GroupRows,
-    ROW_HEIGHT, ROW_INSET, ROWS_TOP, SEED_NOW, SavedResponder, WINDOW, fixture_card,
-    fixture_hover_at,
+    ROW_HEIGHT, ROW_INSET, ROWS_TOP, SEED_NOW, SavedResponder, WINDOW, fixture_hover_at,
 };
 use crate::favicon::favicon::{FaviconProps, favicon};
 use crate::favicon::source::PlaceholderFavicons;
@@ -56,8 +55,6 @@ pub struct CardUi {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct PanelState {
     pub selected: usize,
-    /// The query that `selected` belongs to: a new query selects row 0 again.
-    pub selected_query: String,
     /// `offset`: the scroll offset of the list.
     pub offset: f32,
     /// `focused`: the panel took the keyboard focus.
@@ -100,7 +97,7 @@ impl CardState {
         CardState {
             store,
             motion,
-            fixture: fixture_card(kind),
+            fixture: CardFixture::seed(),
             panel: PanelState::default(),
             query_group: None,
             seen_query: String::new(),
@@ -192,11 +189,6 @@ pub fn with_state<R>(f: impl FnOnce(&mut CardState) -> R) -> R {
     STATE.with(|cell| f(&mut cell.borrow_mut()))
 }
 
-/// Opens the card of `kind` at once, on fresh placeholder data.
-pub fn show_scene(kind: CardKind) {
-    with_state(|st| *st = CardState::seeded(kind));
-}
-
 /// The poll hook of the module: runs the due timers, then brings the host state in line. True when the card
 /// changed.
 pub fn poll<S: Host>(s: &mut S, tx: &mut Tx) -> bool {
@@ -215,9 +207,10 @@ fn schedule(tx: &mut Tx) {
 }
 
 /// Brings the host state in line with the card: the panel lets the focus go when its group is no longer the
-/// hover (`GroupPanel.tsx:94-97`), and a new group panel starts with an empty query.
+/// hover or when another group takes its place (`GroupPanel.tsx:94-97`), and a new group panel starts with an
+/// empty query.
 pub fn sync<S: Host>(s: &mut S) {
-    let (group, released) = with_state(|st| {
+    let (group, released, changed) = with_state(|st| {
         st.settle();
         let group = st
             .motion
@@ -225,23 +218,23 @@ pub fn sync<S: Host>(s: &mut S) {
             .filter(|t| t.kind == TargetKind::Group)
             .map(|t| t.id.clone());
         let live = group.as_deref().is_some_and(|g| live_in(&st.store, g));
-        let released = st.panel.focused && !live;
+        let changed = st.query_group != group;
+        let released = st.panel.focused && (!live || changed);
         if released {
             hand_back(st, HandBack::Origin);
         }
-        if st.query_group != group {
+        if changed {
             st.query_group = group.clone();
             st.panel = PanelState::default();
             st.seen_query.clear();
-            return (group, true);
         }
-        (group, released)
+        (group, released, changed)
     });
     let query = &mut s.ui_mut().hover_card.query;
-    if released {
+    if released || changed {
         query.focused = false;
     }
-    if group.is_none() && !query.text.is_empty() {
+    if (changed || group.is_none()) && !query.text.is_empty() {
         query.replace_text("");
     }
 }

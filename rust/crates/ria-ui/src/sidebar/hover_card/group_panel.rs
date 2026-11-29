@@ -7,12 +7,14 @@
 //!
 //! Changes from Ardia:
 //! - The query lives in `Ui::hover_card`, because a Rune field binds to the host state. The selection, the scroll
-//!   offset and the focus handover live in the card state of [`super::card`]. A selection that belongs to an older
-//!   query reads as row 0, and the list is keyed by its query, so a new query starts at row 0 and at the top
-//!   (`onChangeText`, `GroupPanel.tsx:136-142`).
+//!   offset and the focus handover live in the card state of [`super::card`]. The list is keyed by its query,
+//!   so a new query starts at the top, and the change of the query selects row 0 (`onChangeText`,
+//!   `GroupPanel.tsx:136-142`).
 //! - Rune has no blur event for a field at the pinned revision. The card notes a blur when the field had the focus
 //!   and lost it ([`field_blurred`]).
 //! - The key responder is saved at once by the placeholder, so the field takes the focus in the same change.
+
+use std::collections::HashSet;
 
 use ria_core::fuzzy::fuzzy_score;
 use ria_core::omnibox::omnibox::host_of;
@@ -20,7 +22,7 @@ use ria_state::browser::tab_title;
 use ria_state::shared::time::ago;
 use rune::{El, ScrollSpec, Tx, col, el, row};
 
-use super::card::{CardState, Favicons, HandBack, PanelState, hand_back, sync, with_state};
+use super::card::{CardState, Favicons, HandBack, PanelState, act, hand_back, pin_of, with_state};
 use super::placeholder::{
     CardActions, CardFacts, CardFixture, CardTab, GroupNode, GroupPanelKeys, GroupRows, WINDOW,
 };
@@ -68,10 +70,12 @@ pub struct PanelRow {
 pub fn group_tab_ids(groups: &[GroupNode], group_id: &str) -> Vec<String> {
     let mut out: Vec<String> = Vec::new();
     let mut seen_groups: Vec<&str> = Vec::new();
+    let mut seen_tabs: HashSet<&str> = HashSet::new();
     fn walk<'a>(
         groups: &'a [GroupNode],
         id: &str,
         seen_groups: &mut Vec<&'a str>,
+        seen_tabs: &mut HashSet<&'a str>,
         out: &mut Vec<String>,
     ) {
         let Some(group) = groups.iter().find(|g| g.id == id) else {
@@ -82,15 +86,15 @@ pub fn group_tab_ids(groups: &[GroupNode], group_id: &str) -> Vec<String> {
         }
         seen_groups.push(&group.id);
         for tab in &group.tab_ids {
-            if !out.contains(tab) {
+            if seen_tabs.insert(tab.as_str()) {
                 out.push(tab.clone());
             }
         }
         for child in groups.iter().filter(|g| g.parent.as_deref() == Some(id)) {
-            walk(groups, &child.id, seen_groups, out);
+            walk(groups, &child.id, seen_groups, seen_tabs, out);
         }
     }
-    walk(groups, group_id, &mut seen_groups, &mut out);
+    walk(groups, group_id, &mut seen_groups, &mut seen_tabs, &mut out);
     out
 }
 
@@ -198,15 +202,9 @@ pub fn reveal(index: usize, offset: f32, list_height: f32) -> Option<f32> {
     }
 }
 
-/// The selection that shows for `query`: row 0 unless the stored one belongs to it, clamped to the rows
-/// (`current`, `GroupPanel.tsx:58`).
-pub fn current(panel: &PanelState, query: &str, rows: usize) -> usize {
-    let selected = if panel.selected_query == query {
-        panel.selected
-    } else {
-        0
-    };
-    selected.min(rows.saturating_sub(1))
+/// The selection that shows (`current`, `GroupPanel.tsx:58`): the stored row, inside the rows.
+pub fn current(panel: &PanelState, rows: usize) -> usize {
+    panel.selected.min(rows.saturating_sub(1))
 }
 
 fn list_key(group: &str, query: &str) -> String {
@@ -250,36 +248,40 @@ pub fn field_blurred(st: &mut CardState) {
 }
 
 /// `onChangeText` (`GroupPanel.tsx:136-142`), for the change of `query`: hold the card while the focused field
-/// has text. The selection and the scroll reset through the query key of each.
+/// has text, and select row 0 again. The scroll resets through the query key of the list.
 pub fn query_changed(st: &mut CardState, query: &str) {
     let held = st.panel.focused && !query.trim().is_empty();
     st.store.hold_hover(held);
     st.panel.offset = 0.0;
+    st.panel.selected = 0;
 }
 
 /// `close` (`GroupPanel.tsx:110-113`).
-fn close<S: Host>(s: &mut S) {
-    with_state(|st| {
+fn close<S: Host>(s: &mut S, tx: &mut Tx) {
+    act(s, tx, |st| {
         st.store.dismiss_hover();
         hand_back(st, HandBack::Origin);
     });
-    sync(s);
 }
 
-/// `choose` (`GroupPanel.tsx:114-119`).
-fn choose<S: Host>(s: &mut S, group: &str, index: usize) {
+/// The tab that a choice opens: the row of a press, or the selected row for Enter.
+pub fn chosen(st: &CardState, group: &str, query: &str, index: Option<usize>) -> Option<String> {
+    let rows = rows_now(st, group, query);
+    rows.get(index.unwrap_or_else(|| current(&st.panel, rows.len())))
+        .map(|row| row.id.clone())
+}
+
+/// `choose` (`GroupPanel.tsx:114-119`): open the tab, dismiss the card, and hand the focus to the page.
+fn choose<S: Host>(s: &mut S, tx: &mut Tx, group: &str, index: Option<usize>) {
     let query = query_of(s);
-    with_state(|st| {
-        let rows = rows_now(st, group, &query);
-        let Some(row) = rows.get(current(&st.panel, &query, rows.len()).max(index)) else {
+    act(s, tx, |st| {
+        let Some(id) = chosen(st, group, &query, index) else {
             return;
         };
-        let id = row.id.clone();
         st.store.dismiss_hover();
         st.fixture.click_tab(WINDOW, &id);
         hand_back(st, HandBack::Page);
     });
-    sync(s);
 }
 
 /// `move` (`GroupPanel.tsx:104-109`).
@@ -290,23 +292,14 @@ fn step<S: Host>(s: &mut S, group: &str, delta: i8, tx: &mut Tx) {
         if len == 0 {
             return;
         }
-        let at = current(&st.panel, &query, len) as isize + delta as isize;
+        let at = current(&st.panel, len) as isize + delta as isize;
         let next = at.clamp(0, len as isize - 1) as usize;
         st.panel.selected = next;
-        st.panel.selected_query = query.clone();
         let all = group_rows(&st.fixture, group, WINDOW).len();
         if let Some(y) = reveal(next, st.panel.offset, list_height(all)) {
             st.panel.offset = y;
             tx.scroll_to_instant(list_key(group, &query), 0.0, y);
         }
-    });
-}
-
-fn select<S: Host>(s: &mut S, index: usize) {
-    let query = query_of(s);
-    with_state(|st| {
-        st.panel.selected = index;
-        st.panel.selected_query = query;
     });
 }
 
@@ -329,20 +322,17 @@ pub fn group_panel<S: Host>(
     let all = group_rows(&st.fixture, group, WINDOW);
     let all_len = all.len();
     let rows = matching_rows(&query, all);
-    let selected = current(&st.panel, &query, rows.len());
+    let selected = current(&st.panel, rows.len());
     let height = panel_height(all_len);
-    let (left, top, right) = match at {
-        HoverCardBox::Left { left, top } => (Some(left), top, None),
-        HoverCardBox::Right { right, top } => (None, top, Some(right)),
-    };
+    let (left, top, right) = pin_of(at);
     let top = panel_top(top, window_height, height);
 
     let (g_submit, g_arrow) = (group.to_owned(), group.to_owned());
     let keys = FieldKeys {
-        submit: Some(Box::new(move |s: &mut S, _shift, _tx: &mut Tx| {
-            choose(s, &g_submit, 0)
+        submit: Some(Box::new(move |s: &mut S, _shift, tx: &mut Tx| {
+            choose(s, tx, &g_submit, None)
         })),
-        escape: Some(Box::new(|s: &mut S, _tx: &mut Tx| close(s))),
+        escape: Some(Box::new(|s: &mut S, tx: &mut Tx| close(s, tx))),
         arrow: Some(Box::new(move |s: &mut S, delta, tx: &mut Tx| {
             step(s, &g_arrow, delta, tx)
         })),
@@ -403,14 +393,16 @@ pub fn group_panel<S: Host>(
             .detail(ago(r.used_at, now))
             .min_height(ROW)
             .selected(i == selected)
-            .on_press(move |s: &mut S| choose(s, &g, i))
+            .action(move |row| {
+                row.on_press_tx(move |s: &mut S, tx: &mut Tx| choose(s, tx, &g, Some(i)))
+            })
             .build()
             .grow(1.0);
         list = list.child(
             el().w(WIDTH)
-                .on_hover_change(move |s: &mut S, inside, _tx: &mut Tx| {
+                .on_hover_change(move |_s: &mut S, inside, _tx: &mut Tx| {
                     if inside {
-                        select(s, i)
+                        with_state(|st| st.panel.selected = i)
                     }
                 })
                 .child(menu_row),

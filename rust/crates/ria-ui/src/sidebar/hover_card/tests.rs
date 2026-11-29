@@ -8,11 +8,15 @@ use ria_state::browser::SidebarSide;
 use ria_state::sidebar::{Hover, HoverKind, Target, TargetKind};
 
 use super::address::tab_card_address;
-use super::card::{Content, PanelState, card_frame, content_for, hover_orphaned, switched_off};
-use super::group_panel::{
-    EDGE, PanelRow, current, group_rows, group_tab_ids, matching_rows, panel_height, panel_top,
+use super::card::{
+    CardState, Content, HandBack, PanelState, card_frame, content_for, hand_back, hover_orphaned,
+    switched_off,
 };
-use super::placeholder::{CardFixture, WINDOW};
+use super::group_panel::{
+    EDGE, PanelRow, chosen, current, field_blurred, group_rows, group_tab_ids, matching_rows,
+    panel_height, panel_top, query_changed,
+};
+use super::placeholder::{CardFixture, CardKind, GroupPanelKeys, WINDOW};
 use super::summary::away_title;
 use crate::sidebar::kit::hover::{HoverCardBox, hover_card_origin};
 use crate::sidebar::kit::placeholder::anchor;
@@ -209,14 +213,70 @@ fn equal_scores_keep_their_order_and_misses_drop() {
 }
 
 #[test]
+fn the_selection_shows_inside_the_rows() {
+    let mut panel = PanelState::default();
+    assert_eq!(current(&panel, 9), 0);
+    panel.selected = 3;
+    assert_eq!(current(&panel, 9), 3);
+    assert_eq!(current(&panel, 2), 1);
+    assert_eq!(current(&panel, 0), 0);
+}
+
+#[test]
 fn a_new_query_selects_the_first_row_again() {
-    let panel = PanelState {
-        selected: 3,
-        selected_query: "tr".into(),
-        ..PanelState::default()
-    };
-    assert_eq!(current(&panel, "tr", 9), 3);
-    assert_eq!(current(&panel, "tri", 9), 0);
-    assert_eq!(current(&panel, "tr", 2), 1);
-    assert_eq!(current(&panel, "tr", 0), 0);
+    let mut st = CardState::seeded(CardKind::Group);
+    st.panel.selected = 3;
+    query_changed(&mut st, "tri");
+    assert_eq!(st.panel.selected, 0);
+}
+
+#[test]
+fn a_press_opens_the_pressed_row_and_enter_the_selected_one() {
+    let mut st = CardState::seeded(CardKind::Group);
+    st.panel.selected = 4;
+    let rows = group_rows(&st.fixture, "g-trip", WINDOW);
+    assert_eq!(
+        chosen(&st, "g-trip", "", Some(1)).as_deref(),
+        Some(rows[1].id.as_str())
+    );
+    assert_eq!(
+        chosen(&st, "g-trip", "", None).as_deref(),
+        Some(rows[4].id.as_str())
+    );
+    let packing = rows
+        .iter()
+        .find(|r| r.title == "Packing list")
+        .unwrap()
+        .id
+        .clone();
+    assert_eq!(chosen(&st, "g-trip", "packing", None), Some(packing));
+    assert_eq!(chosen(&st, "g-gone", "", None), None);
+}
+
+#[test]
+fn a_hand_back_to_the_page_and_a_blur_drop_the_saved_responder() {
+    let mut st = CardState::seeded(CardKind::Group);
+    st.panel.focused = true;
+    st.panel.origin = st.fixture.save_key_responder(WINDOW);
+    hand_back(&mut st, HandBack::Page);
+    assert!(!st.panel.focused && st.panel.origin.is_none());
+    assert_eq!(
+        st.fixture.log,
+        [
+            "save key responder w1",
+            "discard key responder 1",
+            "return focus to page w1",
+        ]
+    );
+
+    st.panel.focused = true;
+    st.panel.origin = st.fixture.save_key_responder(WINDOW);
+    field_blurred(&mut st);
+    assert!(!st.panel.focused && st.panel.origin.is_none());
+    assert_eq!(
+        st.fixture.log[3..],
+        ["save key responder w1", "discard key responder 2"]
+    );
+    hand_back(&mut st, HandBack::Page);
+    assert_eq!(st.fixture.log.len(), 5);
 }
