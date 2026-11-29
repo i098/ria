@@ -14,8 +14,10 @@ use std::collections::{BTreeSet, HashMap};
 
 use ria_state::shared::window_chrome::caption_room;
 
-use super::model::Dock;
-use super::state::{MemberKind, StripDock, StripEntry, StripGroupEntry, StripMember};
+use super::state::{
+    MemberKind, StripDock, StripEntry, StripGroupEntry, StripMeasures, StripMember, StripOverflow,
+    TabWidths,
+};
 use super::tokens::{
     COMPACT_CHIP, DOCK_GAP, GAP, GROUP_OVERFLOW_CHAR, GROUP_OVERFLOW_GAP, GROUP_TITLE_MAX,
     GROUP_TITLE_TIGHT, MAX_CHIP, NEW_TAB_ROOM, PEEK_BORDER, PEEK_LEFT, PINNED_CELL, PINNED_SPACING,
@@ -67,14 +69,6 @@ pub fn group_layout(
         offsets,
         width: chip,
     }
-}
-
-/// `TabWidths`.
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct TabWidths {
-    pub chip: f32,
-    pub titled: f32,
-    pub selected: f32,
 }
 
 fn half_point(w: f32) -> f32 {
@@ -191,6 +185,14 @@ impl DragSlot {
 pub struct DragGeometry {
     pub slots: Vec<DragSlot>,
     pub lefts: Vec<f32>,
+}
+
+/// `Dock`: the pinned cells, the left of the dock from the tabs, and its slots.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Dock {
+    pub ids: Vec<String>,
+    pub left: f32,
+    pub geometry: DragGeometry,
 }
 
 /// `dragGeometry`.
@@ -311,20 +313,6 @@ pub const CELL_STEP: f32 = PINNED_CELL + PINNED_SPACING;
 /// `dockWidth`.
 pub fn dock_width(cells: usize) -> f32 {
     cells as f32 * CELL_STEP - PINNED_SPACING
-}
-
-/// `StripMeasures`: the measured group and folder chips, and the tabs that need a title.
-#[derive(Clone, Debug, PartialEq, Default)]
-pub struct StripMeasures {
-    pub group_chip: HashMap<String, f32>,
-    pub folder_chip: HashMap<String, f32>,
-    pub needs_title: BTreeSet<String>,
-}
-
-impl StripMeasures {
-    fn needs(&self, tab_id: &str) -> bool {
-        self.needs_title.contains(tab_id)
-    }
 }
 
 /// `StripLayout`.
@@ -462,6 +450,203 @@ fn rows_of(entries: &[StripEntry]) -> Vec<Row<'_>> {
         .collect()
 }
 
+fn group_chip(measured: &StripMeasures, g: &StripGroupEntry) -> f32 {
+    measured.group_chip.get(&g.id).copied().unwrap_or(0.0)
+}
+
+fn folder_chip(measured: &StripMeasures, m: &StripMember) -> f32 {
+    measured.folder_chip.get(&m.id).copied().unwrap_or(0.0)
+}
+
+/// The tabs of a member that show as chips: the wide tab first in a split, the active tab of a folder.
+fn shown_tabs(m: &StripMember, wide_id: &str, active_id: &str) -> Vec<String> {
+    match m.kind {
+        MemberKind::Split => {
+            let wide = m.tab_ids.iter().filter(|t| *t == wide_id);
+            let rest = m.tab_ids.iter().filter(|t| *t != wide_id);
+            wide.chain(rest).take(2).cloned().collect()
+        }
+        MemberKind::Folder if holds(m, active_id) => vec![active_id.to_owned()],
+        MemberKind::Folder => Vec::new(),
+        MemberKind::Tab => vec![m.id.clone()],
+    }
+}
+
+/// The members that show: the members of an open group, and only the one holding the active tab of a folded one.
+fn visible_members<'a>(rows: &[Row<'a>], active_id: &str) -> Vec<&'a StripMember> {
+    rows.iter()
+        .flat_map(|r| match r {
+            Row::Member(m) => vec![*m],
+            Row::Group(g) if g.collapsed => {
+                g.members.iter().filter(|m| holds(m, active_id)).collect()
+            }
+            Row::Group(g) => g.members.iter().collect(),
+        })
+        .collect()
+}
+
+/// Every member of the rows, folded groups included.
+fn row_members<'a>(r: &Row<'a>) -> Vec<&'a StripMember> {
+    match r {
+        Row::Member(m) => vec![*m],
+        Row::Group(g) => g.members.iter().collect(),
+    }
+}
+
+/// The groups of the rows as the width solver counts them.
+fn group_rooms(rows: &[Row], measured: &StripMeasures, active_id: &str) -> Vec<GroupRoom> {
+    rows.iter()
+        .filter_map(|r| match r {
+            Row::Group(g) => Some(GroupRoom {
+                chip: group_chip(measured, g),
+                expanded: !g.collapsed && has_visible_members(g),
+                shown: g.members.iter().any(|m| holds(m, active_id)),
+            }),
+            Row::Member(_) => None,
+        })
+        .collect()
+}
+
+/// The fixed room of the visible folders: the chip, and the members inset of an open one or the gap.
+fn folders_width(visible: &[&StripMember], measured: &StripMeasures, active_id: &str) -> f32 {
+    visible
+        .iter()
+        .filter(|m| m.kind == MemberKind::Folder)
+        .map(|m| {
+            folder_chip(measured, m)
+                + if holds(m, active_id) {
+                    MEMBERS_INSET
+                } else {
+                    GAP
+                }
+        })
+        .sum()
+}
+
+/// The widths and the layout of each group of the rows.
+type Groups<'a> = HashMap<&'a str, (Vec<f32>, GroupLayout)>;
+
+impl StripLayout {
+    /// `unitsWidth`.
+    fn units_width(&self, m: &StripMember, active_id: &str) -> f32 {
+        shown_tabs(m, &self.wide_id, active_id)
+            .iter()
+            .map(|t| self.tab_width(t))
+            .sum()
+    }
+
+    /// `memberWidth` while the layout is built.
+    fn measure_member(&self, m: &StripMember, measured: &StripMeasures, active_id: &str) -> f32 {
+        if m.kind != MemberKind::Folder {
+            return self.units_width(m, active_id);
+        }
+        let open = if holds(m, active_id) {
+            MEMBERS_INSET + self.tab_width(active_id)
+        } else {
+            0.0
+        };
+        folder_chip(measured, m) + open
+    }
+
+    fn group_layouts<'a>(
+        &self,
+        rows: &[Row<'a>],
+        measured: &StripMeasures,
+        active_id: &str,
+    ) -> Groups<'a> {
+        rows.iter()
+            .filter_map(|r| match r {
+                Row::Group(g) => Some(*g),
+                Row::Member(_) => None,
+            })
+            .map(|g| {
+                let widths: Vec<f32> = g
+                    .members
+                    .iter()
+                    .map(|m| self.measure_member(m, measured, active_id))
+                    .collect();
+                let shown = g.members.iter().position(|m| holds(m, active_id));
+                let layout =
+                    group_layout(group_chip(measured, g), &widths, GAP, !g.collapsed, shown);
+                (g.id.as_str(), (widths, layout))
+            })
+            .collect()
+    }
+
+    /// The slots of the top row: a member, or a whole group with its margins.
+    fn top_geometry(&self, rows: &[Row], groups: &Groups, active_id: &str) -> DragGeometry {
+        let slot = |r: &Row| match r {
+            Row::Member(m) => DragSlot::new(tabs_of(m).to_vec(), self.units_width(m, active_id)),
+            Row::Group(g) => DragSlot {
+                tab_ids: g
+                    .member_tab_ids
+                    .clone()
+                    .unwrap_or_else(|| g.members.iter().flat_map(|m| m.tab_ids.clone()).collect()),
+                width: groups[g.id.as_str()].1.width,
+                margin_left: GROUP_MARGIN_LEFT,
+                margin_right: GROUP_MARGIN_RIGHT,
+            },
+        };
+        drag_geometry(rows.iter().map(slot).collect(), GAP)
+    }
+}
+
+/// The span of a tab of group `g` whose slot spans `[left, width]`.
+fn group_span(
+    g: &StripGroupEntry,
+    tab: &str,
+    [left, width]: [f32; 2],
+    (widths, layout): &(Vec<f32>, GroupLayout),
+    measured: &StripMeasures,
+) -> [f32; 2] {
+    let Some(at) = g.members.iter().position(|m| holds(m, tab)) else {
+        return [left, width];
+    };
+    let inset = group_chip(measured, g) + MEMBERS_INSET;
+    if g.collapsed {
+        [left, inset + widths[at]]
+    } else {
+        [left + inset + layout.offsets[at], widths[at]]
+    }
+}
+
+/// The span of every tab of the top row, the row starting at `start`.
+fn row_spans(
+    rows: &[Row],
+    top: &DragGeometry,
+    groups: &Groups,
+    start: f32,
+    measured: &StripMeasures,
+) -> HashMap<String, [f32; 2]> {
+    let mut spans = HashMap::new();
+    for (i, r) in rows.iter().enumerate() {
+        let slot = [start + top.lefts[i], top.slots[i].width];
+        for tab in &top.slots[i].tab_ids {
+            let span = match r {
+                Row::Group(g) => group_span(g, tab, slot, &groups[g.id.as_str()], measured),
+                Row::Member(_) => slot,
+            };
+            spans.insert(tab.clone(), span);
+        }
+    }
+    spans
+}
+
+/// The span of every tab of the dock: its pinned cell.
+fn dock_spans(dock: Option<&StripDock>, dock_layout: Option<&Dock>) -> Vec<(String, [f32; 2])> {
+    let (Some(dock), Some(cells)) = (dock, dock_layout) else {
+        return Vec::new();
+    };
+    dock.ids
+        .iter()
+        .flat_map(|cell| dock_tabs(dock, cell))
+        .filter_map(|tab| {
+            let at = dock_cell_of(dock, &tab)?;
+            Some((tab, [cells.geometry.lefts[at], PINNED_CELL]))
+        })
+        .collect()
+}
+
 /// `layoutStrip`.
 pub fn layout_strip(
     entries: &[StripEntry],
@@ -474,71 +659,24 @@ pub fn layout_strip(
     let dock = dock_entry(entries);
     let rows = rows_of(entries);
     let wide_id = o.wide_id.as_str();
-    let group_chip = |g: &StripGroupEntry| measured.group_chip.get(&g.id).copied().unwrap_or(0.0);
-    let folder_chip = |m: &StripMember| measured.folder_chip.get(&m.id).copied().unwrap_or(0.0);
-    let visible: Vec<&StripMember> = rows
+    let visible = visible_members(&rows, active_id);
+    let visible_tabs: Vec<String> = visible
         .iter()
-        .flat_map(|r| match r {
-            Row::Member(m) => vec![*m],
-            Row::Group(g) if g.collapsed => {
-                g.members.iter().filter(|m| holds(m, active_id)).collect()
-            }
-            Row::Group(g) => g.members.iter().collect(),
-        })
+        .flat_map(|m| shown_tabs(m, wide_id, active_id))
         .collect();
-    let shown_tabs = |m: &StripMember| -> Vec<String> {
-        match m.kind {
-            MemberKind::Split => {
-                let mut tabs = if m.tab_ids.iter().any(|t| t == wide_id) {
-                    std::iter::once(wide_id.to_owned())
-                        .chain(m.tab_ids.iter().filter(|t| *t != wide_id).cloned())
-                        .collect()
-                } else {
-                    m.tab_ids.clone()
-                };
-                tabs.truncate(2);
-                tabs
-            }
-            MemberKind::Folder if holds(m, active_id) => vec![active_id.to_owned()],
-            MemberKind::Folder => Vec::new(),
-            MemberKind::Tab => vec![m.id.clone()],
-        }
-    };
-    let visible_tabs: Vec<String> = visible.iter().flat_map(|m| shown_tabs(m)).collect();
-    let wide_shown = visible_tabs.iter().any(|t| t == wide_id);
     let others: Vec<&String> = visible_tabs.iter().filter(|t| *t != wide_id).collect();
     let compact_shown = others.iter().filter(|t| !measured.needs(t)).count();
     let titled_shown = others.len() - compact_shown;
+    let wide_shown = others.len() < visible_tabs.len();
     let widths = o.held.unwrap_or_else(|| {
         strip_tab_widths(&WidthsInput {
             page_width,
             dock_width: dock_span(dock),
-            groups: rows
-                .iter()
-                .filter_map(|r| match r {
-                    Row::Group(g) => Some(GroupRoom {
-                        chip: group_chip(g),
-                        expanded: !g.collapsed && has_visible_members(g),
-                        shown: g.members.iter().any(|m| holds(m, active_id)),
-                    }),
-                    Row::Member(_) => None,
-                })
-                .collect(),
+            groups: group_rooms(&rows, measured, active_id),
             compact_units: compact_shown,
             titled_units: titled_shown,
             selected_shown: wide_shown,
-            fixed: visible
-                .iter()
-                .filter(|m| m.kind == MemberKind::Folder)
-                .map(|m| {
-                    folder_chip(m)
-                        + if holds(m, active_id) {
-                            MEMBERS_INSET
-                        } else {
-                            GAP
-                        }
-                })
-                .sum(),
+            fixed: folders_width(&visible, measured, active_id),
             gap: GAP,
             plus: NEW_TAB_ROOM,
             min: o.compact_min,
@@ -547,121 +685,41 @@ pub fn layout_strip(
             max: MAX_CHIP,
         })
     });
-    let TabWidths { chip, selected, .. } = widths;
-    let tab_width = |tab_id: &str| {
-        let base = if tab_id == wide_id {
-            selected
-        } else if measured.needs(tab_id) {
-            widths.titled
-        } else {
-            chip
-        };
-        base + o
-            .stretch
-            .as_ref()
-            .filter(|s| s.tab_id == tab_id)
-            .map_or(0.0, |s| s.by)
-    };
-    let units_width = |m: &StripMember| shown_tabs(m).iter().map(|t| tab_width(t)).sum::<f32>();
-    let member_width = |m: &StripMember| {
-        if m.kind == MemberKind::Folder {
-            folder_chip(m)
-                + if holds(m, active_id) {
-                    MEMBERS_INSET + tab_width(active_id)
-                } else {
-                    0.0
-                }
-        } else {
-            units_width(m)
-        }
-    };
-    let mut groups: HashMap<&str, (Vec<f32>, GroupLayout)> = HashMap::new();
-    for r in &rows {
-        if let Row::Group(g) = r {
-            let widths: Vec<f32> = g.members.iter().map(member_width).collect();
-            let shown = g.members.iter().position(|m| holds(m, active_id));
-            let layout = group_layout(group_chip(g), &widths, GAP, !g.collapsed, shown);
-            groups.insert(g.id.as_str(), (widths, layout));
-        }
-    }
-    let top = drag_geometry(
-        rows.iter()
-            .map(|r| match r {
-                Row::Member(m) => DragSlot::new(tabs_of(m).to_vec(), units_width(m)),
-                Row::Group(g) => DragSlot {
-                    tab_ids: g.member_tab_ids.clone().unwrap_or_else(|| {
-                        g.members.iter().flat_map(|m| m.tab_ids.clone()).collect()
-                    }),
-                    width: groups[g.id.as_str()].1.width,
-                    margin_left: GROUP_MARGIN_LEFT,
-                    margin_right: GROUP_MARGIN_RIGHT,
-                },
-            })
-            .collect(),
-        GAP,
-    );
-    let mut spans = HashMap::new();
-    for (i, r) in rows.iter().enumerate() {
-        let left = dock_span(dock) + top.lefts[i];
-        let slot_width = top.slots[i].width;
-        for tab in &top.slots[i].tab_ids {
-            let span = match r {
-                Row::Member(_) => [left, slot_width],
-                Row::Group(g) => match g.members.iter().position(|m| holds(m, tab)) {
-                    None => [left, slot_width],
-                    Some(at) => {
-                        let (widths, layout) = &groups[g.id.as_str()];
-                        if g.collapsed {
-                            [left, group_chip(g) + MEMBERS_INSET + widths[at]]
-                        } else {
-                            [
-                                left + group_chip(g) + MEMBERS_INSET + layout.offsets[at],
-                                widths[at],
-                            ]
-                        }
-                    }
-                },
-            };
-            spans.insert(tab.clone(), span);
-        }
-    }
-    if let (Some(dock), Some(dock_layout)) = (dock, dock_layout) {
-        for cell in &dock.ids {
-            for tab in dock_tabs(dock, cell) {
-                if let Some(at) = dock_cell_of(dock, &tab) {
-                    spans.insert(tab, [dock_layout.geometry.lefts[at], PINNED_CELL]);
-                }
-            }
-        }
-    }
-    let end = match (top.lefts.last(), top.slots.last()) {
-        (Some(l), Some(s)) => l + s.width,
-        _ => 0.0,
-    };
-    let member_widths = rows
-        .iter()
-        .flat_map(|r| match r {
-            Row::Member(m) => vec![*m],
-            Row::Group(g) => g.members.iter().collect(),
-        })
-        .map(|m| (m.id.clone(), member_width(m)))
-        .collect();
-    StripLayout {
-        chip,
-        selected,
+    let mut out = StripLayout {
+        chip: widths.chip,
+        selected: widths.selected,
         widths,
+        top: DragGeometry::default(),
         wide_id: o.wide_id.clone(),
         needs_title: measured.needs_title.clone(),
         stretch: o.stretch.clone(),
-        member_widths,
-        spans,
-        tabs_end: dock_span(dock) + end,
+        member_widths: HashMap::new(),
+        spans: HashMap::new(),
+        tabs_end: 0.0,
         tabs_shrink: !visible_tabs.is_empty(),
         wide_shown,
         compact_shown,
         titled_shown,
-        top,
-    }
+    };
+    let groups = out.group_layouts(&rows, measured, active_id);
+    let top = out.top_geometry(&rows, &groups, active_id);
+    let start = dock_span(dock);
+    let mut spans = row_spans(&rows, &top, &groups, start, measured);
+    spans.extend(dock_spans(dock, dock_layout));
+    let end = top
+        .lefts
+        .last()
+        .zip(top.slots.last())
+        .map_or(0.0, |(l, s)| l + s.width);
+    out.member_widths = rows
+        .iter()
+        .flat_map(row_members)
+        .map(|m| (m.id.clone(), out.measure_member(m, measured, active_id)))
+        .collect();
+    out.spans = spans;
+    out.tabs_end = start + end;
+    out.top = top;
+    out
 }
 
 /// `nameGrowth`: how much a group name grows from its tight cap to its full cap.
@@ -732,15 +790,6 @@ pub fn without_tabs(entries: &[StripEntry], hidden: &BTreeSet<String>) -> Vec<St
         .collect()
 }
 
-/// `StripOverflow`: the hidden tabs and the minimum widths of the fit.
-#[derive(Clone, Debug, PartialEq)]
-pub struct StripOverflow {
-    pub hidden: BTreeSet<String>,
-    pub selected_min: f32,
-    pub titled_min: f32,
-    pub compact_min: f32,
-}
-
 impl StripOverflow {
     fn none(selected_min: f32, titled_min: f32, compact_min: f32) -> StripOverflow {
         StripOverflow {
@@ -752,6 +801,56 @@ impl StripOverflow {
     }
 }
 
+/// The inputs of every trial layout of [`strip_overflow`], and the end the tabs must not pass.
+struct Fit<'a> {
+    entries: &'a [StripEntry],
+    active_id: &'a str,
+    page_width: f32,
+    measured: &'a StripMeasures,
+    dock_layout: Option<&'a Dock>,
+    wide_id: &'a str,
+    limit: f32,
+}
+
+impl Fit<'_> {
+    /// The strip with `hidden` taken out, at the given minimum widths.
+    fn layout(
+        &self,
+        hidden: &BTreeSet<String>,
+        mins: [f32; 3],
+        held: Option<TabWidths>,
+    ) -> StripLayout {
+        let [selected_min, titled_min, compact_min] = mins;
+        let opts = LayoutOpts {
+            held,
+            selected_min,
+            titled_min,
+            compact_min,
+            ..LayoutOpts::new(self.wide_id)
+        };
+        layout_strip(
+            &without_tabs(self.entries, hidden),
+            self.active_id,
+            self.page_width,
+            &with_overflow_counts(self.measured, self.entries, hidden),
+            self.dock_layout,
+            &opts,
+        )
+    }
+
+    /// The strip fits at these minimum widths.
+    fn fits_at(&self, hidden: &BTreeSet<String>, mins: [f32; 3]) -> bool {
+        self.layout(hidden, mins, None).tabs_end <= self.limit
+    }
+
+    fn fits(&self, hidden: &BTreeSet<String>, selected_min: f32) -> bool {
+        self.fits_at(hidden, [selected_min, TITLED_CHIP, COMPACT_CHIP])
+    }
+}
+
+/// The selected width the overflow ends at: the last of the steps.
+const TIGHT: f32 = SELECTED_STEPS[SELECTED_STEPS.len() - 1];
+
 /// `stripOverflow`: the fit of the strip: the widest steps at which every tab shows, else the tabs to hide.
 pub fn strip_overflow(
     entries: &[StripEntry],
@@ -761,84 +860,98 @@ pub fn strip_overflow(
     dock_layout: Option<&Dock>,
     wide_id: &str,
 ) -> StripOverflow {
-    let limit = page_width + 0.5 - GAP - NEW_TAB_ROOM;
-    let tight = SELECTED_STEPS[SELECTED_STEPS.len() - 1];
-    let none = BTreeSet::new();
-    let layout = |hidden: &BTreeSet<String>,
-                  selected_min: f32,
-                  held: Option<TabWidths>,
-                  titled_min: f32,
-                  compact_min: f32| {
-        let opts = LayoutOpts {
-            held,
-            selected_min,
-            titled_min,
-            compact_min,
-            ..LayoutOpts::new(wide_id)
-        };
-        layout_strip(
-            &without_tabs(entries, hidden),
-            active_id,
-            page_width,
-            &with_overflow_counts(measured, entries, hidden),
-            dock_layout,
-            &opts,
-        )
+    let fit = Fit {
+        entries,
+        active_id,
+        page_width,
+        measured,
+        dock_layout,
+        wide_id,
+        limit: page_width + 0.5 - GAP - NEW_TAB_ROOM,
     };
-    let fits = |hidden: &BTreeSet<String>, selected_min: f32| {
-        layout(hidden, selected_min, None, TITLED_CHIP, COMPACT_CHIP).tabs_end <= limit
-    };
-    let least = layout(
-        &none,
-        tight,
+    let least = fit.layout(
+        &BTreeSet::new(),
+        [TIGHT, TITLED_CHIP, COMPACT_CHIP],
         Some(TabWidths {
             chip: COMPACT_CHIP,
             titled: TITLED_CHIP,
-            selected: tight,
+            selected: TIGHT,
         }),
-        TITLED_CHIP,
-        COMPACT_CHIP,
     );
-    let tight_end = least.tabs_end;
+    if let Some(all_shown) = no_overflow(&fit, &least) {
+        return all_shown;
+    }
+    let candidates = overflow_candidates(entries, active_id, wide_id, &measured.needs_title);
+    let estimate = estimate_hidden(&candidates, measured, least.tabs_end, fit.limit);
+    let hidden = settle_hidden(&fit, &candidates, estimate);
+    let readable = |titled_min: f32| {
+        least.compact_shown > 0 && fit.fits_at(&hidden, [TIGHT, titled_min, TITLE_MIN_CHIP])
+    };
+    let (titled_min, compact_min) = if readable(TITLED_CHIP) {
+        (TITLED_CHIP, TITLE_MIN_CHIP)
+    } else if readable(TITLE_MIN_CHIP) {
+        (TITLE_MIN_CHIP, TITLE_MIN_CHIP)
+    } else {
+        (TITLED_CHIP, COMPACT_CHIP)
+    };
+    StripOverflow {
+        hidden,
+        selected_min: TIGHT,
+        titled_min,
+        compact_min,
+    }
+}
+
+/// The widest steps at which every tab shows, from the least layout `least`, or `None` when tabs must hide.
+fn no_overflow(fit: &Fit, least: &StripLayout) -> Option<StripOverflow> {
+    let none = BTreeSet::new();
     let step = |end: f32, selected: f32| {
         end + if least.wide_shown {
-            selected - tight
+            selected - TIGHT
         } else {
             0.0
         }
     };
-    let readable_end = tight_end + least.compact_shown as f32 * (TITLE_MIN_CHIP - COMPACT_CHIP);
+    let readable_end =
+        least.tabs_end + least.compact_shown as f32 * (TITLE_MIN_CHIP - COMPACT_CHIP);
     let even_end = readable_end - least.titled_shown as f32 * (TITLED_CHIP - TITLE_MIN_CHIP);
-    let readable = |hidden: &BTreeSet<String>, selected_min: f32, titled_min: f32| {
-        layout(hidden, selected_min, None, titled_min, TITLE_MIN_CHIP).tabs_end <= limit
-    };
-    let even = || even_end <= limit && readable(&none, tight, TITLE_MIN_CHIP);
+    let even =
+        || even_end <= fit.limit && fit.fits_at(&none, [TIGHT, TITLE_MIN_CHIP, TITLE_MIN_CHIP]);
+    let even_fit = || StripOverflow::none(TIGHT, TITLE_MIN_CHIP, TITLE_MIN_CHIP);
     if least.compact_shown > 0 {
-        let readable_step = SELECTED_STEPS
-            .into_iter()
-            .find(|&s| step(readable_end, s) <= limit && readable(&none, s, TITLED_CHIP));
+        let readable_step = SELECTED_STEPS.into_iter().find(|&s| {
+            step(readable_end, s) <= fit.limit
+                && fit.fits_at(&none, [s, TITLED_CHIP, TITLE_MIN_CHIP])
+        });
         if let Some(s) = readable_step {
-            return StripOverflow::none(s, TITLED_CHIP, TITLE_MIN_CHIP);
+            return Some(StripOverflow::none(s, TITLED_CHIP, TITLE_MIN_CHIP));
         }
         if even() {
-            return StripOverflow::none(tight, TITLE_MIN_CHIP, TITLE_MIN_CHIP);
+            return Some(even_fit());
         }
     }
     let roomy = SELECTED_STEPS
         .into_iter()
-        .find(|&s| step(tight_end, s) <= limit && fits(&none, s));
+        .find(|&s| step(least.tabs_end, s) <= fit.limit && fit.fits(&none, s));
     if let Some(s) = roomy {
-        return StripOverflow::none(s, TITLED_CHIP, COMPACT_CHIP);
+        return Some(StripOverflow::none(s, TITLED_CHIP, COMPACT_CHIP));
     }
-    if least.compact_shown == 0 && even() {
-        return StripOverflow::none(tight, TITLE_MIN_CHIP, TITLE_MIN_CHIP);
-    }
-    let candidates = overflow_candidates(entries, active_id, wide_id, &measured.needs_title);
-    let mut order = 0usize;
+    (least.compact_shown == 0 && even()).then(even_fit)
+}
+
+/// The number of candidates to hide, estimated from the room each one frees: a tab its chip and gap, the last
+/// tab of a group the members inset and tail too, less the growth of the group's "+n" count.
+fn estimate_hidden(
+    candidates: &[OverflowCandidate],
+    measured: &StripMeasures,
+    tight_end: f32,
+    limit: f32,
+) -> usize {
     let mut members_left: HashMap<&str, usize> = HashMap::new();
     let mut hidden_in_group: HashMap<&str, usize> = HashMap::new();
     let mut end = tight_end;
-    for c in &candidates {
+    let mut order = 0;
+    for c in candidates {
         if end <= limit {
             break;
         }
@@ -863,6 +976,11 @@ pub fn strip_overflow(
         };
         end -= freed - count_growth;
     }
+    order
+}
+
+/// The fewest first candidates, from the `estimate`, whose hiding makes the strip fit at the tight step.
+fn settle_hidden(fit: &Fit, candidates: &[OverflowCandidate], estimate: usize) -> BTreeSet<String> {
     let first = |count: usize| -> BTreeSet<String> {
         candidates
             .iter()
@@ -870,44 +988,20 @@ pub fn strip_overflow(
             .map(|c| c.id.clone())
             .collect()
     };
-    let mut count = order;
-    if fits(&first(count), tight) {
-        while count > 0 && fits(&first(count - 1), tight) {
+    let mut count = estimate;
+    if fit.fits(&first(count), TIGHT) {
+        while count > 0 && fit.fits(&first(count - 1), TIGHT) {
             count -= 1;
         }
     } else {
         while count < candidates.len() {
             count += 1;
-            if fits(&first(count), tight) {
+            if fit.fits(&first(count), TIGHT) {
                 break;
             }
         }
     }
-    let hidden = first(count);
-    if least.compact_shown > 0 {
-        if readable(&hidden, tight, TITLED_CHIP) {
-            return StripOverflow {
-                hidden,
-                selected_min: tight,
-                titled_min: TITLED_CHIP,
-                compact_min: TITLE_MIN_CHIP,
-            };
-        }
-        if readable(&hidden, tight, TITLE_MIN_CHIP) {
-            return StripOverflow {
-                hidden,
-                selected_min: tight,
-                titled_min: TITLE_MIN_CHIP,
-                compact_min: TITLE_MIN_CHIP,
-            };
-        }
-    }
-    StripOverflow {
-        hidden,
-        selected_min: tight,
-        titled_min: TITLED_CHIP,
-        compact_min: COMPACT_CHIP,
-    }
+    first(count)
 }
 
 /// `OverflowCandidate`: a tab that the overflow may hide, its order in the strip and its group (id and size).
@@ -918,6 +1012,50 @@ struct OverflowCandidate {
     last: u8,
 }
 
+/// The walk of [`overflow_candidates`]: the order of every tab, and the candidates in strip order.
+struct CandidateWalk<'a> {
+    active_id: &'a str,
+    wide_id: &'a str,
+    needs_title: &'a BTreeSet<String>,
+    order: HashMap<String, usize>,
+    candidates: Vec<OverflowCandidate>,
+}
+
+impl CandidateWalk<'_> {
+    /// A titled tab that is neither the active nor the wide tab may hide.
+    fn may_hide(&self, m: &StripMember) -> bool {
+        m.kind == MemberKind::Tab
+            && m.id != self.active_id
+            && m.id != self.wide_id
+            && self.needs_title.contains(&m.id)
+    }
+
+    fn visit(&mut self, m: &StripMember, group: Option<&StripGroupEntry>) {
+        if self.may_hide(m) {
+            self.candidates.push(OverflowCandidate {
+                id: m.id.clone(),
+                at: self.order.len(),
+                group: group.map(|g| (g.id.clone(), g.members.len())),
+                last: 0,
+            });
+        }
+        for id in tabs_of(m) {
+            let n = self.order.len();
+            self.order.insert(id.clone(), n);
+        }
+    }
+
+    /// Visits the members of an open group, and gives the candidate range when every member may hide.
+    fn visit_group(&mut self, g: &StripGroupEntry) -> Option<(usize, usize)> {
+        let from = self.candidates.len();
+        for m in &g.members {
+            self.visit(m, Some(g));
+        }
+        let to = self.candidates.len();
+        (!g.members.is_empty() && to - from == g.members.len()).then_some((from, to))
+    }
+}
+
 /// `overflowCandidates`: the titled tabs that may hide, farthest from the wide tab first; the nearest member of a
 /// group that would empty hides last.
 fn overflow_candidates(
@@ -926,54 +1064,28 @@ fn overflow_candidates(
     wide_id: &str,
     needs_title: &BTreeSet<String>,
 ) -> Vec<OverflowCandidate> {
-    let mut order: HashMap<String, usize> = HashMap::new();
-    let mut candidates: Vec<OverflowCandidate> = Vec::new();
-    let mut emptiable: Vec<(usize, usize)> = Vec::new();
-    let mut visit = |m: &StripMember,
-                     group: Option<&StripGroupEntry>,
-                     candidates: &mut Vec<OverflowCandidate>| {
-        if m.kind == MemberKind::Tab
-            && m.id != active_id
-            && m.id != wide_id
-            && needs_title.contains(&m.id)
-        {
-            candidates.push(OverflowCandidate {
-                id: m.id.clone(),
-                at: order.len(),
-                group: group.map(|g| (g.id.clone(), g.members.len())),
-                last: 0,
-            });
-        }
-        for id in tabs_of(m) {
-            let n = order.len();
-            order.insert(id.clone(), n);
-        }
+    let mut walk = CandidateWalk {
+        active_id,
+        wide_id,
+        needs_title,
+        order: HashMap::new(),
+        candidates: Vec::new(),
     };
+    let mut emptiable: Vec<(usize, usize)> = Vec::new();
     for e in entries {
         match e {
-            StripEntry::Dock(_) => {}
-            StripEntry::Member(m) => visit(m, None, &mut candidates),
-            StripEntry::Group(g) if !g.collapsed => {
-                let from = candidates.len();
-                for m in &g.members {
-                    visit(m, Some(g), &mut candidates);
-                }
-                if !g.members.is_empty() && candidates.len() - from == g.members.len() {
-                    emptiable.push((from, candidates.len()));
-                }
-            }
-            StripEntry::Group(_) => {}
+            StripEntry::Member(m) => walk.visit(m, None),
+            StripEntry::Group(g) if !g.collapsed => emptiable.extend(walk.visit_group(g)),
+            StripEntry::Dock(_) | StripEntry::Group(_) => {}
         }
     }
-    let anchor = order.get(wide_id).copied().unwrap_or(0);
+    let anchor = walk.order.get(wide_id).copied().unwrap_or(0);
+    let mut candidates = walk.candidates;
     let distance = |c: &OverflowCandidate| c.at.abs_diff(anchor);
     for (from, to) in emptiable {
-        let mut nearest = from;
-        for i in from + 1..to {
-            if distance(&candidates[i]) < distance(&candidates[nearest]) {
-                nearest = i;
-            }
-        }
+        let nearest = (from..to)
+            .min_by_key(|&i| distance(&candidates[i]))
+            .unwrap_or(from);
         candidates[nearest].last = 1;
     }
     candidates.sort_by(|a, b| {
@@ -1033,13 +1145,6 @@ pub fn with_active_shown(fit: &StripOverflow, active_id: &str) -> StripOverflow 
 /// `underPressure`.
 pub fn under_pressure(fit: &StripOverflow) -> bool {
     !fit.hidden.is_empty() || fit.selected_min < SELECTED_MIN_CHIP || fit.titled_min < TITLED_CHIP
-}
-
-/// `Wide`: the wide tab and its slot.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Wide {
-    pub tab_id: String,
-    pub slot: usize,
 }
 
 /// `heldWideTab`: the tab that holds the wide width after a close, and whether it is past the last row.

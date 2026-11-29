@@ -44,7 +44,7 @@ pub fn slot_key(tab_id: &str) -> String {
 pub struct PageFit {
     pub layout: StripLayout,
     pub hidden: usize,
-    pub dock: Option<super::model::Dock>,
+    pub dock: Option<super::layout::Dock>,
     pub entries: Vec<StripEntry>,
     pub active: String,
     pub pinned_new_tab: bool,
@@ -218,7 +218,7 @@ fn slot_body<S: Host>(
 }
 
 /// The pinned cells of the dock; a press shows the pinned tab.
-fn dock_cells<S: 'static>(theme: &Theme, dock: &super::model::Dock) -> El {
+fn dock_cells<S: 'static>(theme: &Theme, dock: &super::layout::Dock) -> El {
     row()
         .gap(PINNED_SPACING)
         .items_center()

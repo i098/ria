@@ -7,10 +7,10 @@
 //! Changes from Ardia:
 //! - `ReleaseSteps` is a trait in place of an object of callbacks, and `releaseDrop` takes it by `&mut`.
 //! - `StripDrag`, `Cross` and `GroupOut` belong to the drags of the dock (#321) and the groups (#320); the top strip
-//!   drags only its own slots, so [`super::drag::DragState`] keeps what it needs of `StripDrag`.
+//!   drags only its own slots, so `DragState` keeps what it needs of `StripDrag`.
 //! - `reorder` moves a top-level slot of the placeholder store; `dropAt` belongs to the window tab drag.
 
-use super::layout::DragGeometry;
+use super::layout::{Dock, DragGeometry};
 use super::state::update;
 
 /// `chipKey`, `folderKey` and `nameKey`: the keys of the group chip, the folder chip and the group name.
@@ -24,14 +24,6 @@ pub fn folder_key(group_id: &str) -> String {
 
 pub fn name_key(group_id: &str) -> String {
     format!("strip-group-name|{group_id}")
-}
-
-/// `Dock`: the pinned cells, the left of the dock from the tabs, and its slots.
-#[derive(Clone, Debug, PartialEq)]
-pub struct Dock {
-    pub ids: Vec<String>,
-    pub left: f32,
-    pub geometry: DragGeometry,
 }
 
 /// `Strip`: the record of the strip that its chips read (`DockContext`).

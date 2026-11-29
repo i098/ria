@@ -20,8 +20,6 @@ use std::collections::{BTreeSet, HashMap};
 
 use rune::text::measure;
 
-use super::drag::DragState;
-use super::layout::{StripMeasures, Wide};
 use super::tokens::{
     FOLDER_PAD, FOLDER_TITLE_GAP, FOLDER_TITLE_MAX, GROUP_CHIP_PAD, GROUP_TITLE_MAX,
     GROUP_TITLE_TIGHT, STRIP_FOLDER_SIDE,
@@ -82,6 +80,74 @@ pub enum StripEntry {
     Member(StripMember),
 }
 
+/// `StripMeasures`: the measured group and folder chips, and the tabs that need a title.
+#[derive(Clone, Debug, PartialEq, Default)]
+pub struct StripMeasures {
+    pub group_chip: HashMap<String, f32>,
+    pub folder_chip: HashMap<String, f32>,
+    pub needs_title: BTreeSet<String>,
+}
+
+impl StripMeasures {
+    pub fn needs(&self, tab_id: &str) -> bool {
+        self.needs_title.contains(tab_id)
+    }
+}
+
+/// `Wide`: the wide tab and its slot.
+#[derive(Clone, Debug, PartialEq)]
+pub struct Wide {
+    pub tab_id: String,
+    pub slot: usize,
+}
+
+/// The drag of one chip (the refs `drag` and `look` of the hook).
+#[derive(Clone, Debug, PartialEq)]
+pub struct DragState {
+    pub tab_id: String,
+    /// The top slot the chip started in.
+    pub from: usize,
+    /// The travel passed the slop.
+    pub started: bool,
+    /// The travel of the chip, the scroll since the press included, clamped to the row.
+    pub dx: f32,
+    pub lifted: bool,
+    /// The farthest the pointer went from the press.
+    pub far: f32,
+    /// The scroll of the strip at the press.
+    pub scrolled: f32,
+}
+
+impl DragState {
+    /// The launch case `drag`: the tab "t5" held two slots to the left, mid-drag; `lifted` pulls it below the strip.
+    pub fn sample(lifted: bool) -> DragState {
+        DragState {
+            started: true,
+            dx: -150.0,
+            lifted,
+            far: 150.0,
+            ..DragState::press("t5", 3, 0.0)
+        }
+    }
+}
+
+/// `TabWidths`.
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub struct TabWidths {
+    pub chip: f32,
+    pub titled: f32,
+    pub selected: f32,
+}
+
+/// `StripOverflow`: the hidden tabs and the minimum widths of the fit.
+#[derive(Clone, Debug, PartialEq)]
+pub struct StripOverflow {
+    pub hidden: BTreeSet<String>,
+    pub selected_min: f32,
+    pub titled_min: f32,
+    pub compact_min: f32,
+}
+
 /// One profile page of the window (`usePagerPages`): its place in the pager and whether it rests off screen.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProfilePage {
@@ -138,12 +204,12 @@ pub struct StripScrollState {
 /// `Hold` (`StripPage.tsx:29`): the fit that holds while the pointer stays after a close.
 #[derive(Clone, Debug, PartialEq)]
 pub struct Hold {
-    pub widths: super::layout::TabWidths,
+    pub widths: TabWidths,
     pub end: f32,
     pub tail_edge: Option<f32>,
     pub wide: Wide,
     pub needs_title: BTreeSet<String>,
-    pub overflow: super::layout::StripOverflow,
+    pub overflow: StripOverflow,
 }
 
 /// `last` (`StripPage.tsx:57`): the fit of the last view.
@@ -151,8 +217,8 @@ pub struct Hold {
 pub struct LastFit {
     pub count: usize,
     pub page_width: f32,
-    pub widths: super::layout::TabWidths,
-    pub overflow: super::layout::StripOverflow,
+    pub widths: TabWidths,
+    pub overflow: StripOverflow,
     pub end: f32,
     pub last_slot: Option<String>,
     pub wide: Wide,

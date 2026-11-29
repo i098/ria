@@ -22,7 +22,7 @@ use super::layout::{DragGeometry, drag_range, drop_index};
 use super::model::{Release, ReleaseSteps, release_drop, reorder};
 use super::reorder::room_offset;
 use super::scroll::auto_scroll_speed;
-use super::state::update;
+use super::state::{DragState, update};
 use super::tokens::{
     AUTO_SCROLL_MAX, AUTO_SCROLL_ZONE, GAP, LIFT_MS, LIFT_SLOP, STRIP_SCROLL_ID, slide,
 };
@@ -35,23 +35,6 @@ pub const START_Y: f32 = 6.0;
 /// `TAB_CLICK_SLOP` (`heldTabPress.ts:21`): a press that stays within it is a click.
 pub const CLICK_SLOP: f32 = 10.0;
 
-/// The drag of one chip (the refs `drag` and `look` of the hook).
-#[derive(Clone, Debug, PartialEq)]
-pub struct DragState {
-    pub tab_id: String,
-    /// The top slot the chip started in.
-    pub from: usize,
-    /// The travel passed the slop.
-    pub started: bool,
-    /// The travel of the chip, the scroll since the press included, clamped to the row.
-    pub dx: f32,
-    pub lifted: bool,
-    /// The farthest the pointer went from the press.
-    pub far: f32,
-    /// The scroll of the strip at the press.
-    pub scrolled: f32,
-}
-
 impl DragState {
     /// `onPanResponderGrant`.
     pub fn press(tab_id: &str, from: usize, scrolled: f32) -> DragState {
@@ -63,17 +46,6 @@ impl DragState {
             lifted: false,
             far: 0.0,
             scrolled,
-        }
-    }
-
-    /// The launch case `drag`: the tab "t5" held two slots to the left, mid-drag; `lifted` pulls it below the strip.
-    pub fn sample(lifted: bool) -> DragState {
-        DragState {
-            started: true,
-            dx: -150.0,
-            lifted,
-            far: 150.0,
-            ..DragState::press("t5", 3, 0.0)
         }
     }
 
