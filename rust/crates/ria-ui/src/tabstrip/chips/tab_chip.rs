@@ -279,12 +279,18 @@ fn title(f: &ChipFacts, ink: Color, fade: f32, room: f32) -> El {
             label
         }
     };
-    label
+    let label = label
         .h(16.0)
         .ml(CHIP_LABEL_GAP)
         .grow(1.0)
         .shrink()
-        .min_w(0.0)
+        .min_w(0.0);
+    // Rune draws a strike under the whole text, past the fade, so a struck title stops at its own box.
+    if f.struck {
+        label.clip_rounded(0.0)
+    } else {
+        label
+    }
 }
 
 /// `TabChip` inside `DraggableChip`: the chip of one tab, in the window theme `on_tint`.
