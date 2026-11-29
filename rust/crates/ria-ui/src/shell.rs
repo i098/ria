@@ -228,6 +228,7 @@ fn screen_chrome<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -
         Route::SharePicker => crate::media::share::view(state, cx),
         Route::ContextMenus => crate::menus::view(state, cx),
         Route::Toolbar => crate::toolbar::bar::view(state, cx),
+        Route::ToolbarField => crate::toolbar::field::view(state, cx),
         Route::NewTab => crate::ntp::page::view(state, cx),
         Route::Onboarding => crate::onboarding::frame::view(state, cx),
         Route::TopTabStrip => crate::tabstrip::surface::top_strip::view(state, cx),
