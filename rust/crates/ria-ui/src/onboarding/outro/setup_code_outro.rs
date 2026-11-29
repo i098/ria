@@ -13,12 +13,14 @@
 //!   ([`download_requests`]) and makes no network call.
 //! - `copySetupCode` is Rune's clipboard write (`Tx::copy`).
 //! - `SetupLines` (`SetupLines.tsx`) is drawn here, as the source step that owns it is not ported yet.
-//! - The 2400 ms timer is a Rune wake: the button asks Rune to wake when its label goes back.
+//! - The 2400 ms timer runs on the clock of Rune (`Tx::clock`): the press asks Rune for a frame at the deadline, and
+//!   [`poll`] returns `true` at that frame, so the owner runs its view again and the title of the button goes back.
+//!   The button stays the same element; only its title changes.
 
 use std::cell::Cell;
-use std::time::{Duration, Instant};
+use std::time::Duration;
 
-use rune::{Cx, El, Tx, col, el, row, text};
+use rune::{Cx, El, Tx, col, row, text};
 
 use super::finish;
 use super::outro_step::app_icon;
@@ -34,16 +36,18 @@ use crate::ui::theme::{
     RadiusName, TypeSize, font, line_height, radius, space, use_theme, with_mono,
 };
 
-/// `COPIED_FOR_MS` (SetupCodeOutro.tsx:13).
-const COPIED_FOR: Duration = Duration::from_millis(2400);
+/// `COPIED_FOR_MS` (SetupCodeOutro.tsx:13), in seconds on the clock of Rune.
+const COPIED_FOR: f64 = 2.4;
 /// `CARD_WIDTH` (SetupLines.tsx:10).
 const LINES_CARD_WIDTH: f32 = 260.0;
 /// The size of the app icon over the lines (SetupLines.tsx:16).
 const LINES_ICON: f32 = 72.0;
 
 thread_local! {
-    /// When Download & Copy was pressed (`copied`).
-    static COPIED_AT: Cell<Option<Instant>> = const { Cell::new(None) };
+    /// When Download & Copy was pressed (`copied`), in seconds on the clock of Rune.
+    static COPIED_AT: Cell<Option<f64>> = const { Cell::new(None) };
+    /// The clock of the last press or poll, in seconds.
+    static CLOCK: Cell<f64> = const { Cell::new(0.0) };
     /// The download requests of this run.
     static REQUESTS: Cell<u32> = const { Cell::new(0) };
 }
@@ -85,25 +89,36 @@ pub fn download_requests() -> u32 {
     REQUESTS.get()
 }
 
-/// The time left of the "Copied, downloading" label at `now`; `None` once it is over.
-fn copied_left(now: Instant) -> Option<Duration> {
+/// Whether the label is "Copied, downloading" at the clock of the last press or poll.
+fn copied() -> bool {
     COPIED_AT
         .get()
-        .and_then(|at| COPIED_FOR.checked_sub(now.duration_since(at)))
-        .filter(|left| !left.is_zero())
+        .is_some_and(|at| at + COPIED_FOR > CLOCK.get())
+}
+
+/// The poll of the step, for the poll of the owner (`AppSpec::poll`): `now` is the clock of the frame in seconds.
+/// While the label is "Copied, downloading" it asks Rune for the next frame, so the step never waits for a wake that
+/// can come early. It returns `true` once, when the label goes back, so the owner runs its view again.
+pub fn poll(now: f64, tx: &mut Tx) -> bool {
+    let was = copied();
+    CLOCK.set(now);
+    if copied() {
+        tx.wake_after(Duration::ZERO);
+    }
+    was && !copied()
 }
 
 /// `SetupCodeOutro` (SetupCodeOutro.tsx:15-54).
 pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
     let c = colors();
     let SetupCode { code, lines } = outro_code();
-    let left = copied_left(Instant::now());
+    let copied = copied();
 
     let mut actions = StepActions::<S>::new(|s: &mut S| finish(s, false));
     actions.icon = Some("arrow.right".into());
     actions.continue_title = "Done".into();
     let mut buttons = actions.build();
-    buttons.push(copy_button::<S>(code.clone(), left));
+    buttons.push(copy_button::<S>(code.clone(), copied));
 
     let card = ChoiceCard::new(radius(RadiusName::Panel))
         .dashed(true)
@@ -138,31 +153,25 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
 }
 
 /// Download & Copy (SetupCodeOutro.tsx:26-30, :39): copies the code, requests the download, and shows "Copied,
-/// downloading" until `left` has passed. The key holds the time left, so a wake that comes early asks again.
-fn copy_button<S: Host>(code: String, left: Option<Duration>) -> El {
-    let title = if left.is_some() {
+/// downloading" until the window of `COPIED_FOR` has passed.
+///
+/// The button is the same element in both states, as the `<button>` of the source: only its title changes. A wrapper
+/// around the copied state would move the button one level down, and Rune would keep the old button for its exit
+/// transition: two buttons, one over the other, at each change of the label.
+fn copy_button<S: Host>(code: String, copied: bool) -> El {
+    let title = if copied {
         "Copied, downloading"
     } else {
         "Download & Copy"
     };
-    let button = secondary_button::<S>("onboarding-download-copy", title, true, |_: &mut S| {})
-        .on_press_tx(move |_: &mut S, tx: &mut Tx| {
+    secondary_button::<S>("onboarding-download-copy", title, true, |_: &mut S| {}).on_press_tx(
+        move |_: &mut S, tx: &mut Tx| {
             tx.copy(code.clone());
             download_request();
-            COPIED_AT.set(Some(Instant::now()));
-            tx.wake_after(COPIED_FOR);
-        });
-    match left {
-        Some(left) => el()
-            .key(format!("onboarding-copied-{}", left.as_micros()))
-            .on_visible(move |_: &mut S, shown, tx: &mut Tx| {
-                if shown {
-                    tx.wake_after(left);
-                }
-            })
-            .child(button),
-        None => button,
-    }
+            CLOCK.set(tx.clock());
+            COPIED_AT.set(Some(tx.clock()));
+        },
+    )
 }
 
 /// `SetupLines` (SetupLines.tsx:12-32): the app icon over a card of checked lines.
@@ -215,15 +224,20 @@ mod tests {
 
     #[test]
     fn the_copied_label_lasts_2400_ms() {
-        let at = Instant::now();
-        COPIED_AT.set(Some(at));
-        assert_eq!(copied_left(at), Some(COPIED_FOR));
-        assert_eq!(
-            copied_left(at + Duration::from_millis(2000)),
-            Some(Duration::from_millis(400))
+        COPIED_AT.set(Some(10.0));
+        CLOCK.set(10.0);
+        let mut tx = Tx::default();
+        assert!(copied());
+        assert!(!poll(11.0, &mut tx), "still inside the window");
+        assert!(copied());
+        assert!(!poll(12.399, &mut tx), "still inside the window");
+        assert!(copied());
+        assert!(
+            poll(12.4, &mut tx),
+            "the deadline runs the view again, for the title to go back"
         );
-        assert_eq!(copied_left(at + COPIED_FOR), None);
+        assert!(!copied());
+        assert!(!poll(13.0, &mut tx), "one run is enough");
         COPIED_AT.set(None);
-        assert_eq!(copied_left(at), None);
     }
 }
