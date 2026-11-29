@@ -245,7 +245,8 @@ pub struct SurfacesFixture {
     pub popup: Option<Popup>,
     /// The measured page size of the popup, by popup key.
     pub popup_size: Option<(String, (f32, f32))>,
-    pub window_width: f32,
+    /// The popup layer's rect in window points: anchors are in window points, the popup in layer points.
+    pub layer: [f32; 4],
     pub install: Option<InstallRequest>,
     /// The Settings window shows its install sheet (`utilitySheetHost`).
     pub utility_sheet: bool,
@@ -367,7 +368,7 @@ pub fn extension_surfaces_fixture() -> SurfacesFixture {
         ],
         popup: None,
         popup_size: None,
-        window_width: 0.0,
+        layer: [0.0; 4],
         install: None,
         utility_sheet: false,
         pin_dialog: None,

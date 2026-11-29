@@ -86,15 +86,16 @@ pub fn view<S: 'static>(f: &SurfacesFixture, popup: &Popup) -> El {
     let scale = interface_scale() as f32;
     let size = f.popup_size_of(&key);
     let a = anchors::anchor(&popup.window, &popup.tab, &popup.slot);
+    let [lx, ly, lw, _] = f.layer;
     let [left, top, width, height] =
-        popup_frame([a.x, a.y, a.width, a.height], size, scale, f.window_width);
+        popup_frame([a.x - lx, a.y - ly, a.width, a.height], size, scale, lw);
     let page = f.page(&popup.url);
     let (doc_w, doc_h) = page.map_or((0.0, 0.0), |p| p.size);
     let controls = vec![
-        page_button::<S>("Open in Background", |_: &mut S, _| {
+        page_button::<S>("Background Tab", |_: &mut S, _| {
             update(|f| f.popup_open_window(true))
         }),
-        page_button::<S>("Open in New Tab", |_: &mut S, _| {
+        page_button::<S>("New Tab", |_: &mut S, _| {
             update(|f| f.popup_open_window(false))
         }),
         page_button::<S>("Close", |_: &mut S, _| update(|f| f.close_popup())),
@@ -138,7 +139,7 @@ pub fn view<S: 'static>(f: &SurfacesFixture, popup: &Popup) -> El {
         .key("ardia-extension-popup-dismiss")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .on_background_press(|_: &mut S| update(|f| f.close_popup()))
-        .on_layout(|_: &mut S, [_, _, w, _]| update(|f| f.window_width = w));
+        .on_layout(|_: &mut S, rect| update(|f| f.layer = rect));
     el().key("extension-popup")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .child(dismiss)
