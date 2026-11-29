@@ -17,6 +17,7 @@ ria-engine = { path = "../ria-engine" }
 libc = "0.2"
 ria-surface = { path = "../ria-surface" }
 ria-core = { path = "../ria-core" }
+ria-ui = { path = "../ria-ui" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "5b27303b0f5e7e100747d83f4eb7bf4925cd05f7" }
 
 # The live checks need their own `main` because the engine owns the main thread.

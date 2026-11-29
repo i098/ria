@@ -294,7 +294,15 @@ impl Runtime {
                 eprintln!("[ria] could not save tabs: {error}");
             }
         });
-        match StripLayer::install(&self.host, window.core(), window.tab(), changed, save) {
+        match StripLayer::install(
+            &self.host,
+            window.core(),
+            window.tab(),
+            changed,
+            save,
+            self.config.open.clone(),
+            self.config.background,
+        ) {
             Ok(strip) => *self.strip.borrow_mut() = Some(strip),
             Err(error) => eprintln!("[ria] tab strip layer: {error}"),
         }
