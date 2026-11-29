@@ -283,48 +283,6 @@ pub fn icon_pixels(button: PageBarButton, ink: Color) -> Pixels {
     })
 }
 
-#[cfg(test)]
-mod tests {
-    use super::*;
-    use PageBarButton::*;
-
-    #[test]
-    fn dividers_are_trimmed_after_the_filter() {
-        assert_eq!(
-            trimmed(&[Empty, Empty, CopyLink, Empty, Empty, Console, Empty]),
-            vec![CopyLink, Empty, Console]
-        );
-        assert!(trimmed(&[Empty, Empty]).is_empty());
-    }
-
-    #[test]
-    fn webkit_hides_the_developer_tools_and_the_address_is_never_a_button() {
-        assert!(!usable(Console, true) && !usable(Inspect, true) && !usable(Network, true));
-        assert!(usable(Console, false) && usable(CopyLink, true) && usable(Extensions, true));
-        assert!(!usable(Address, false));
-        assert_eq!(usable(Split, false), split_view_available());
-    }
-
-    #[test]
-    fn every_mask_is_30_by_30_hex() {
-        for b in [
-            SiteControls,
-            CopyLink,
-            Console,
-            Network,
-            Inspect,
-            Split,
-            Extensions,
-        ] {
-            assert!(
-                mask(b)
-                    .iter()
-                    .all(|l| l.len() == 30 && l.chars().all(|c| c == '.' || c.is_ascii_hexdigit()))
-            );
-        }
-    }
-}
-
 const INFO: Mask = [
     "..............................",
     "..............................",
@@ -549,3 +507,44 @@ const SPLIT: Mask = [
     "..............................",
     "..............................",
 ];
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use PageBarButton::*;
+
+    #[test]
+    fn dividers_are_trimmed_after_the_filter() {
+        assert_eq!(
+            trimmed(&[Empty, Empty, CopyLink, Empty, Empty, Console, Empty]),
+            vec![CopyLink, Empty, Console]
+        );
+        assert!(trimmed(&[Empty, Empty]).is_empty());
+    }
+
+    #[test]
+    fn webkit_hides_the_developer_tools_and_the_address_is_never_a_button() {
+        assert!(!usable(Console, true) && !usable(Inspect, true) && !usable(Network, true));
+        assert!(usable(Console, false) && usable(CopyLink, true) && usable(Extensions, true));
+        assert!(!usable(Address, false));
+        assert_eq!(usable(Split, false), split_view_available());
+    }
+
+    #[test]
+    fn every_mask_is_30_by_30_hex() {
+        for b in [
+            SiteControls,
+            CopyLink,
+            Console,
+            Network,
+            Inspect,
+            Split,
+            Extensions,
+        ] {
+            assert!(
+                mask(b)
+                    .iter()
+                    .all(|l| l.len() == 30 && l.chars().all(|c| c == '.' || c.is_ascii_hexdigit()))
+            );
+        }
+    }
+}
