@@ -135,7 +135,8 @@ pub struct PlaceholderChips {
     /// The strip is a floating strip (`FloatingStrip`).
     pub floating: bool,
     pub ui: StripUi,
-    next: usize,
+    /// The count of new tabs, which names the next one.
+    pub next: usize,
 }
 
 impl PlaceholderChips {
