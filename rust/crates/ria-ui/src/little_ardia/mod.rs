@@ -1,11 +1,14 @@
 // Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
 
-use rune::{Cx, El, el};
+//! Little Ardia, the small browser window (issue #292): the window and its gestures ([`window`]), the compact bar
+//! and the page label that the Peek bar reuses ([`small_chrome`]), the bar layout ([`bar_layout`]), the sizes
+//! ([`tokens`]) and the placeholder stores ([`placeholder`]).
 
-use crate::host::Host;
+pub mod bar_layout;
+pub mod placeholder;
+pub mod small_chrome;
+pub mod tokens;
+pub mod window;
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+pub use small_chrome::{SMALL_INSET, SmallBar, SmallBarButton, page_label};
+pub use window::view;
