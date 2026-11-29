@@ -10,8 +10,8 @@ pub mod gallery;
 pub mod site_icons;
 pub mod source;
 
-pub use gallery::gallery;
 pub use favicon::{
     FaviconProps, Look, favicon, favicon_fallback, host_initial, new_tab_icon, site_favicon,
 };
+pub use gallery::gallery;
 pub use source::{FaviconSource, IconTheme, PlaceholderFavicons, ResolvedFavicon};
