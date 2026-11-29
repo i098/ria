@@ -203,6 +203,7 @@ pub struct Ui {
     pub plugins_pane: crate::settings::plugins::PluginsUi, // The fields and notes of the Settings Plugins pane (issue #277).
     pub create_profile: crate::profiles::create::CreateUi, // The Create a Profile sheet and its fields (issue #283).
     pub filter_lists: crate::settings::filter_lists::FilterListsUi, // The Filter lists page field and notes (issue #274).
+    pub tabs_pane: crate::settings::tabs::TabsUi, // The new tab URL draft and the clean-up sheet of the Tabs pane (issue #281).
 }
 
 impl Ui {
