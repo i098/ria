@@ -205,6 +205,7 @@ pub struct Ui {
     pub create_profile: crate::profiles::create::CreateUi, // The Create a Profile sheet and its fields (issue #283).
     pub filter_lists: crate::settings::filter_lists::FilterListsUi, // The Filter lists page field and notes (issue #274).
     pub tabs_pane: crate::settings::tabs::TabsUi, // The new tab URL draft and the clean-up sheet of the Tabs pane (issue #281).
+    pub shortcuts: crate::settings::shortcuts::ShortcutsUi, // The query, filter and recording of the Shortcuts pane (issue #279).
 }
 
 impl Ui {
