@@ -17,8 +17,12 @@ use std::collections::BTreeSet;
 
 use ria_state::browser::HistoryEntry;
 
-use crate::pages::layout::tokens::history_row::{HEADER, HEIGHT};
+use crate::pages::layout::tokens;
 use crate::pages::layout::{LocalClock, day_label, day_start, query_words, search_text};
+
+// Through `tokens`: sentrux resolves a `tokens::history_row` import to `history_row.rs` and reports a cycle.
+const HEADER: f32 = tokens::history_row::HEADER;
+const HEIGHT: f32 = tokens::history_row::HEIGHT;
 
 /// One day of the list: its heading and the offset of the heading.
 #[derive(Clone, Debug, PartialEq)]

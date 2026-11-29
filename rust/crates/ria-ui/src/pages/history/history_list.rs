@@ -16,8 +16,7 @@ use std::rc::Rc;
 use rune::{El, GrowthSpec, KeyEvent, ScrollSpec, Spring, Tx, col};
 
 use super::history_layout::Layout;
-use super::history_page::list_key;
-use super::history_row::{RowContext, list_item, row_key};
+use super::history_row::{Actions, RowContext, list_item, row_key};
 use crate::favicon::source::PlaceholderFavicons;
 use crate::host::Host;
 use crate::pages::layout::tokens::history_row::HEIGHT;
@@ -29,8 +28,13 @@ use crate::ui::theme::scope::with_theme_override;
 /// The key of the focusable list: Arrow Down in the search moves the focus here.
 pub const LIST_KEY: &str = "history-list";
 
-/// `HistoryList`: the rows of `layout` for the engine profile `profile_id`.
-pub fn history_list<S: Host>(layout: Rc<Layout>, theme: Rc<Theme>, profile_id: String) -> El {
+/// `HistoryList`: the rows of `layout` for the engine profile `profile_id`, which act through `actions`.
+pub fn history_list<S: Host>(
+    layout: Rc<Layout>,
+    theme: Rc<Theme>,
+    profile_id: String,
+    actions: Actions<S>,
+) -> El {
     let keys = Rc::clone(&layout);
     let favicons = PlaceholderFavicons::themed(theme.dark);
     let clock = local_clock();
@@ -54,6 +58,7 @@ pub fn history_list<S: Host>(layout: Rc<Layout>, theme: Rc<Theme>, profile_id: S
                     favicons: &favicons,
                     clock: &*clock,
                     profile_id: &profile_id,
+                    actions,
                     selected: selection.selected.contains(url),
                     highlighted: selection.cursor.as_deref() == Some(url),
                     selecting: !selection.selected.is_empty(),
@@ -71,6 +76,6 @@ pub fn history_list<S: Host>(layout: Rc<Layout>, theme: Rc<Theme>, profile_id: S
         })
         .focusable(true)
         .no_focus_ring()
-        .on_key(|s: &mut S, key: &KeyEvent, tx: &mut Tx| list_key(s, key, tx))
+        .on_key(move |s: &mut S, key: &KeyEvent, tx: &mut Tx| (actions.key)(s, key, tx))
         .child(col().w_full().items_center().pb(END_PAD).child(rows))
 }

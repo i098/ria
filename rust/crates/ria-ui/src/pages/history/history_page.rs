@@ -31,7 +31,7 @@ use super::history_layout::{
     toggled_row, without_rows,
 };
 use super::history_list::{LIST_KEY, history_list};
-use super::history_row::row_key;
+use super::history_row::{Actions, row_key};
 use super::source::{HistoryAction, with_source};
 use crate::host::Host;
 use crate::menus::history::{
@@ -244,48 +244,49 @@ pub fn open_row_menu<S: Host>(s: &mut S, url: &str, anchor: PopupAnchor, tx: &mu
     });
 }
 
+/// The open choices of `runLinkChoice` (`OPEN_ONE_MODES`, `OPEN_ALL_MODES`, `linkMenus.ts:38-41`): the mode, and
+/// whether the choice opens every link.
+fn open_choice(choice: &str) -> Option<(OpenMode, bool)> {
+    Some(match choice {
+        "tab" => (OpenMode::Foreground, false),
+        "window" => (OpenMode::Window, false),
+        "incognito" => (OpenMode::Incognito, false),
+        "split" => (OpenMode::Split, false),
+        "openAll" => (OpenMode::Background, true),
+        "openAllWindow" => (OpenMode::Window, true),
+        "openAllIncognito" => (OpenMode::Incognito, true),
+        _ => return None,
+    })
+}
+
+/// `copyLinks` (`linkMenus.ts:61-65`).
+fn copy_text(entries: &[HistoryEntry], markdown: bool) -> String {
+    let lines: Vec<String> = entries
+        .iter()
+        .map(|e| {
+            if !markdown {
+                return clean_url(&e.url);
+            }
+            let title = if e.title.is_empty() { &e.url } else { &e.title };
+            markdown_link(title, &e.url)
+        })
+        .collect();
+    if markdown && lines.len() > 1 {
+        let items: Vec<String> = lines.iter().map(|l| format!("- {l}")).collect();
+        return items.join("\n");
+    }
+    lines.join("\n")
+}
+
 /// `runLinkChoice` (`linkMenus.ts:43-59`), then More from This Site and Remove (`historyMenus.ts:28-32`).
 fn run_choice<S: Host>(s: &mut S, choice: &str, entries: Vec<HistoryEntry>, tx: &mut Tx) {
     let urls: Vec<String> = entries.iter().map(|e| e.url.clone()).collect();
-    let open = match choice {
-        "tab" => Some((OpenMode::Foreground, false)),
-        "window" => Some((OpenMode::Window, false)),
-        "incognito" => Some((OpenMode::Incognito, false)),
-        "split" => Some((OpenMode::Split, false)),
-        "openAll" => Some((OpenMode::Background, true)),
-        "openAllWindow" => Some((OpenMode::Window, true)),
-        "openAllIncognito" => Some((OpenMode::Incognito, true)),
-        _ => None,
-    };
-    if let Some((mode, all)) = open {
+    if let Some((mode, all)) = open_choice(choice) {
         let urls = if all { urls } else { urls[..1].to_vec() };
         return open_urls(s, urls, mode);
     }
     match choice {
-        "copy" | "copyMarkdown" => {
-            let markdown = choice == "copyMarkdown";
-            let lines: Vec<String> = entries
-                .iter()
-                .map(|e| {
-                    if markdown {
-                        let title = if e.title.is_empty() { &e.url } else { &e.title };
-                        markdown_link(title, &e.url)
-                    } else {
-                        clean_url(&e.url)
-                    }
-                })
-                .collect();
-            let text = if markdown && lines.len() > 1 {
-                lines
-                    .iter()
-                    .map(|l| format!("- {l}"))
-                    .collect::<Vec<_>>()
-                    .join("\n")
-            } else {
-                lines.join("\n")
-            };
-            tx.copy(text);
-        }
+        "copy" | "copyMarkdown" => tx.copy(copy_text(&entries, choice == "copyMarkdown")),
         // `moreFromSite` (`HistoryPage.tsx:57`).
         "more" => s.ui_mut().history.query = TextEdit::new(host_label(&urls[0])),
         "remove" if urls.len() > 1 => s.ui_mut().history.confirm = Some(urls),
@@ -329,84 +330,77 @@ fn confirm<S: Host>(count: usize) -> El {
         })
 }
 
-/// `HistoryPage` (`HistoryPage.tsx:21-133`).
-pub fn view<S: Host>(state: &S, _cx: &mut Cx<S>) -> El {
+/// The header actions (`HistoryPage.tsx:88-105`): the selected count with Cancel and Delete, or Clear Browsing
+/// Data….
+fn header_actions<S: Host>(selected: usize) -> Vec<El> {
     let theme = use_theme();
-    let page = page();
-    let ui = &state.ui().history;
-    let layout = Rc::new(layout_of(state, &page.profile_id));
-    let urls = layout.urls();
-    let selected = shown_rows(&urls, &ui.selection).selected.len();
-
-    let actions = if selected > 0 {
-        vec![
-            Text::new(format!("{selected} selected"))
-                .size(TypeSize::Small)
-                .tone(|r| r.text_secondary)
-                .lines(1)
-                .build(),
-            Push::new("Cancel").build(&theme, clear_selection::<S>),
-            Push::new("Delete")
-                .kind(PushKind::Primary)
-                .build(&theme, delete_selected::<S>),
-        ]
-    } else {
-        vec![
+    if selected == 0 {
+        return vec![
             Push::new("Clear Browsing Data…").build(&theme, |s: &mut S| {
                 s.ui_mut().open(Route::ClearDataDialog);
             }),
-        ]
-    };
-    let header = PageHeader::new(TITLE, &ui.query, |s: &mut S| &mut s.ui_mut().history.query)
-        .actions(actions)
-        .on_arrow(enter_list::<S>)
-        .build();
+        ];
+    }
+    vec![
+        Text::new(format!("{selected} selected"))
+            .size(TypeSize::Small)
+            .tone(|r| r.text_secondary)
+            .lines(1)
+            .build(),
+        Push::new("Cancel").build(&theme, clear_selection::<S>),
+        Push::new("Delete")
+            .kind(PushKind::Primary)
+            .build(&theme, delete_selected::<S>),
+    ]
+}
 
-    let body = if layout.rows.is_empty() {
-        let title = if ui.query.text.is_empty() {
+/// The list, or the empty state that tells empty history from an empty search (`HistoryPage.tsx:114-117`).
+fn body<S: Host>(layout: Rc<Layout>, query: &str, profile_id: String) -> El {
+    if layout.rows.is_empty() {
+        let title = if query.is_empty() {
             "Your browsing history appears here"
         } else {
             "No search results found"
         };
-        col()
+        return col()
             .w_full()
             .grow(1.0)
-            .child(empty_state("clock", title, None))
-    } else {
-        history_list::<S>(
-            Rc::clone(&layout),
-            Rc::clone(&theme),
-            page.profile_id.clone(),
-        )
+            .child(empty_state("clock", title, None));
+    }
+    let actions = Actions {
+        toggle: toggle::<S>,
+        open: open_urls::<S>,
+        menu: open_row_menu::<S>,
+        key: list_key::<S>,
     };
+    history_list(layout, use_theme(), profile_id, actions)
+}
 
-    let mut root = col()
-        .key("history-page")
-        .w_full()
-        .h_full()
-        .fill(theme.card)
-        .child(header)
-        .child(body);
-
+/// The effects of the page (`HistoryPage.tsx:30-54`).
+fn effects<S: Host>(page: &Page, urls: &[String]) -> Vec<El> {
     // `useEffect(() => setQuery(initialQuery), [initialQuery])` (`HistoryPage.tsx:49`).
     let initial = page.initial_query.clone();
-    root = root.child(effect(
-        format!("history-initial-{:016x}", hash_of(&initial)),
-        move |s: &mut S, _| s.ui_mut().history.query = TextEdit::new(initial.clone()),
-    ));
-    // `useEffect(() => setSelection(shownRows(urls, prev)), [urls])` (`HistoryPage.tsx:54`).
-    root = root.child(effect(
-        format!("history-shown-{:016x}", hash_of(&urls)),
-        |s: &mut S, _| {
-            let urls = urls_of(s);
-            let history = &mut s.ui_mut().history;
-            history.selection = shown_rows(&urls, &history.selection);
-        },
-    ));
+    let mut out = vec![
+        effect(
+            format!("history-initial-{:016x}", hash_of(&initial)),
+            move |s: &mut S, _| s.ui_mut().history.query = TextEdit::new(initial.clone()),
+        ),
+        // `useEffect(() => setSelection(shownRows(urls, prev)), [urls])` (`HistoryPage.tsx:54`).
+        effect(
+            format!("history-shown-{:016x}", hash_of(urls)),
+            |s: &mut S, _| {
+                let urls = urls_of(s);
+                let history = &mut s.ui_mut().history;
+                history.selection = shown_rows(&urls, &history.selection);
+            },
+        ),
+    ];
+    if !page.active {
+        return out;
+    }
     // The search-focus request of the active tab (`HistoryPage.tsx:39-47`).
-    if page.active && with_source(|h| h.search_focus_request()).as_deref() == Some(PLACEHOLDER_TAB)
-    {
-        root = root.child(effect("history-focus".into(), |s: &mut S, tx| {
+    if with_source(|h| h.search_focus_request()).as_deref() == Some(PLACEHOLDER_TAB) {
+        out.push(effect("history-focus".into(), |s: &mut S, tx| {
             with_source(|h| h.apply(HistoryAction::TakeSearchFocusRequest));
             tx.focus(search_key(TITLE), true);
             let query = &mut s.ui_mut().history.query;
@@ -414,14 +408,40 @@ pub fn view<S: Host>(state: &S, _cx: &mut Cx<S>) -> El {
         }));
     }
     // The clear-data request of the active tab's window (`HistoryPage.tsx:30-38`).
-    if page.active && with_source(|h| h.clear_data_request()) == Some(page.window_id.clone()) {
-        root = root.child(effect("history-clear".into(), |s: &mut S, _| {
+    if with_source(|h| h.clear_data_request()).as_deref() == Some(page.window_id.as_str()) {
+        out.push(effect("history-clear".into(), |s: &mut S, _| {
             with_source(|h| h.apply(HistoryAction::RequestClearData(None)));
             s.ui_mut().open(Route::ClearDataDialog);
         }));
     }
-    if let Some(urls) = &ui.confirm {
-        root = root.child(confirm::<S>(urls.len()));
+    out
+}
+
+/// `HistoryPage` (`HistoryPage.tsx:21-133`).
+pub fn view<S: Host>(state: &S, _cx: &mut Cx<S>) -> El {
+    let page = page();
+    let ui = &state.ui().history;
+    let layout = Rc::new(layout_of(state, &page.profile_id));
+    let urls = layout.urls();
+    let selected = shown_rows(&urls, &ui.selection).selected.len();
+    let header = PageHeader::new(TITLE, &ui.query, |s: &mut S| &mut s.ui_mut().history.query)
+        .actions(header_actions::<S>(selected))
+        .on_arrow(enter_list::<S>)
+        .build();
+    let root = col()
+        .key("history-page")
+        .w_full()
+        .h_full()
+        .fill(use_theme().card)
+        .child(header)
+        .child(body::<S>(
+            Rc::clone(&layout),
+            &ui.query.text,
+            page.profile_id.clone(),
+        ))
+        .children(effects::<S>(&page, &urls));
+    match &ui.confirm {
+        Some(urls) => root.child(confirm::<S>(urls.len())),
+        None => root,
     }
-    root
 }

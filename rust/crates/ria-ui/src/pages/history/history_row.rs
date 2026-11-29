@@ -15,10 +15,9 @@
 //! - A row is one element of the virtual list: the first row of a day carries the day's header above it.
 
 use ria_state::bookmarks::OpenMode;
-use rune::{El, PopupAnchor, Tx, col, el, row};
+use rune::{Color, El, KeyEvent, PopupAnchor, Tx, col, el, row};
 
 use super::history_layout::{Layout, Row};
-use super::history_page::{open_row_menu, open_urls, toggle};
 use crate::bookmarks::bar::source::open_mode_for;
 use crate::favicon::favicon::{FaviconProps, favicon};
 use crate::favicon::source::PlaceholderFavicons;
@@ -60,21 +59,43 @@ pub fn row_key(url: &str) -> String {
     format!("history-row-{:016x}", hasher.finish())
 }
 
+/// What the page does for the list and its rows. The page draws the list, so the list takes its actions from the
+/// page instead of importing it.
+pub struct Actions<S> {
+    /// `toggle` (`HistoryPage.tsx:56`): flip the row, or extend from the anchor with Shift.
+    pub toggle: fn(&mut S, &str, bool),
+    /// Open the URLs from the page's window.
+    pub open: fn(&mut S, Vec<String>, OpenMode),
+    /// Open the menu of the row of the URL.
+    pub menu: fn(&mut S, &str, PopupAnchor, &mut Tx),
+    /// The list keys.
+    pub key: fn(&mut S, &KeyEvent, &mut Tx) -> bool,
+}
+
+impl<S> Clone for Actions<S> {
+    fn clone(&self) -> Self {
+        *self
+    }
+}
+
+impl<S> Copy for Actions<S> {}
+
 /// What a row reads from the page when the list builds it.
-pub struct RowContext<'a> {
+pub struct RowContext<'a, S> {
     pub theme: &'a Theme,
     pub favicons: &'a PlaceholderFavicons,
     pub clock: &'a dyn LocalClock,
     pub profile_id: &'a str,
+    pub actions: Actions<S>,
     pub selected: bool,
     pub highlighted: bool,
     pub selecting: bool,
 }
 
 /// Row `i` of `layout`, with the day header above it when it opens a day.
-pub fn list_item<S: Host>(layout: &Layout, i: usize, cx: &RowContext) -> El {
+pub fn list_item<S: Host>(layout: &Layout, i: usize, cx: &RowContext<S>) -> El {
     let item = &layout.rows[i];
-    let visit = history_row::<S>(item, cx);
+    let visit = history_row(item, cx);
     if item.first {
         col()
             .w_full()
@@ -85,8 +106,22 @@ pub fn list_item<S: Host>(layout: &Layout, i: usize, cx: &RowContext) -> El {
     }
 }
 
+/// The fill of a row: selected, under the keyboard cursor, or at rest (`HistoryRow.tsx:106-112`).
+fn row_fill<S>(cx: &RowContext<S>) -> Color {
+    if cx.selected {
+        pages_colors(cx.theme).row_selected
+    } else if cx.highlighted {
+        cx.theme.row_hover
+    } else {
+        cx.theme.group_fill
+    }
+}
+
 /// `HistoryRow` (`HistoryRow.tsx:33-156`).
-pub fn history_row<S: Host>(visit: &Row, cx: &RowContext) -> El {
+pub fn history_row<S: Host>(visit: &Row, cx: &RowContext<S>) -> El {
+    let Actions {
+        toggle, open, menu, ..
+    } = cx.actions;
     let theme = cx.theme;
     let entry = &visit.entry;
     let url = entry.url.clone();
@@ -139,13 +174,13 @@ pub fn history_row<S: Host>(visit: &Row, cx: &RowContext) -> El {
         .on_press_tx(move |s: &mut S, tx: &mut Tx| {
             let mods = tx.mods();
             if s.ui().history.selection.selected.is_empty() {
-                open_urls(s, vec![press_url.clone()], open_mode_for(mods, false));
+                open(s, vec![press_url.clone()], open_mode_for(mods, false));
             } else {
                 toggle(s, &press_url, mods.shift);
             }
         })
         .on_middle_press(move |s: &mut S, _: &mut Tx| {
-            open_urls(s, vec![middle_url.clone()], OpenMode::Background)
+            open(s, vec![middle_url.clone()], OpenMode::Background)
         });
 
     let menu_key = format!("{}-more", row_key(&url));
@@ -156,7 +191,7 @@ pub fn history_row<S: Host>(visit: &Row, cx: &RowContext) -> El {
         .build(theme, &Lit::new(false), |_: &mut S, _| {}, None)
         .key(menu_key)
         .on_press_tx(move |s: &mut S, tx: &mut Tx| {
-            open_row_menu(s, &button_url, PopupAnchor::Key(button_key.clone()), tx)
+            menu(s, &button_url, PopupAnchor::Key(button_key.clone()), tx)
         });
     let menu_slot = el()
         .w(MENU_BOX)
@@ -168,13 +203,7 @@ pub fn history_row<S: Host>(visit: &Row, cx: &RowContext) -> El {
     let r = radius(RadiusName::Panel);
     let top = if visit.first { r } else { 0.0 };
     let bottom = if visit.last { r } else { 0.0 };
-    let fill = if cx.selected {
-        pages_colors(theme).row_selected
-    } else if cx.highlighted {
-        theme.row_hover
-    } else {
-        theme.group_fill
-    };
+    let fill = row_fill(cx);
     let menu_url = url.clone();
     let mut body = row()
         .grow(1.0)
@@ -185,7 +214,7 @@ pub fn history_row<S: Host>(visit: &Row, cx: &RowContext) -> El {
         .corners([top, top, bottom, bottom])
         .hover_group()
         .on_secondary_press(move |s: &mut S, at, tx: &mut Tx| {
-            open_row_menu(s, &menu_url, PopupAnchor::from(at), tx)
+            menu(s, &menu_url, PopupAnchor::from(at), tx)
         })
         .child(check_slot)
         .child(time)
