@@ -131,7 +131,7 @@ pub fn source_tiles(
             !hidden.contains(&group[0].id) && !(keeps_app_paths && group[0].listed_only)
         })
         .filter_map(|group| {
-            if let Some(found) = group.iter().find(|c| is_found(*c)) {
+            if let Some(found) = group.iter().find(|c| is_found(c)) {
                 return Some(SourceTile {
                     id: found.id,
                     name: found.name.to_owned(),
