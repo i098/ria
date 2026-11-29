@@ -163,6 +163,113 @@ The work list is [milestone 1](https://github.com/i098/ria/milestone/1). Each is
 
 Surfaces that no component folder holds: the macOS main menu and its shortcuts (issue `app-menu-shortcuts`), right-click context menus (`context-menus`), the window root and overlay order (`App.tsx`, scaffold #217), and the secondary windows (`state/settings/settingsWindows.ts`, scaffold #217).
 
+## Mac proof
+
+#444 ran every route of `ria-ui` (`rust/crates/ria-ui/src/route.rs`) in the Mac bundle of `main` at e31a789 (2026-11-29). Each route ran with `RIA_BACKGROUND=1`, a fresh `RIA_DATA_DIR` and `RIA_OPEN=<route>`, and the window was shot after 9 seconds (`onboarding-intro` after 4 seconds, before its curtain ends). A route that takes an argument ran with no argument, so it opens the first placeholder row. `home` is the tab's page and is not a `RIA_OPEN` route. The shots are in `proof-444/` of the #444 PR.
+
+`Opens` is `yes` when the app stayed alive and showed a Ria window. `Matches` compares the shot with the screenshot in the screen PR; `no PR shot` means that the screen PR has no image.
+
+| Route | Issue | Opens | Matches its PR proof | Defect |
+|---|---|---|---|---|
+| `app-menu` | #249 | yes | yes |  |
+| `bookmark-dialog` | #263 | yes | yes |  |
+| `bookmark-folder-menus` | #264 | yes | yes |  |
+| `bookmarks-bar` | #250 | yes | yes |  |
+| `bookmarks-page` | #288 | yes | yes |  |
+| `clear-data-dialog` | #289 | yes | yes |  |
+| `command-bar` | #268 | yes | yes |  |
+| `context-menus` | #251 | yes | no | draws over the strip and the page with no backdrop (#445); placeholder glyphs (#448) |
+| `create-profile` | #283 | yes | yes |  |
+| `dev-tools` | #225 | yes | no PR shot |  |
+| `downloads-page` | #290 | yes | yes |  |
+| `downloads-popover` | #265 | yes | yes |  |
+| `extension-surfaces` | #260 | yes | yes |  |
+| `find` | #238 | yes | no PR shot | placeholder glyphs (#448) |
+| `history-page` | #266 | yes | yes |  |
+| `icon-picker` | #217, #231 | yes | yes | placeholder glyphs (#448) |
+| `import` | #241, #258 | yes | yes |  |
+| `kit-gallery` | #217 | yes | no PR shot | draws over the strip and the page with no backdrop (#445); placeholder glyphs (#448) |
+| `little-ardia` | #292 | yes | yes |  |
+| `media-players` | #246 | yes | yes | placeholder glyphs (#448) |
+| `meeting-alert` | #245 | yes | no PR shot | draws over the strip and the page with no backdrop (#445) |
+| `new-tab` | #293, #305 | yes | yes |  |
+| `onboarding` | #282 | yes | yes | placeholder glyphs (#448) |
+| `onboarding-home` | #297 | yes | yes |  |
+| `onboarding-intro` | #298 | yes | yes |  |
+| `onboarding-layout` | #299 | yes | yes | placeholder glyphs (#448) |
+| `onboarding-look` | #308 | yes | yes | placeholder glyphs (#448) |
+| `onboarding-outro` | #309 | yes | yes |  |
+| `onboarding-pins` | #300 | yes | yes |  |
+| `onboarding-plugins` | #301 | yes | yes |  |
+| `onboarding-preview-gallery` | #259 | yes | no | draws over the strip and the page with no backdrop (#445); placeholder glyphs (#448) |
+| `onboarding-privacy` | #310 | yes | yes | placeholder glyphs (#448) |
+| `onboarding-setup-code` | #302 | yes | yes | title clipped, also in the PR proof (#449) |
+| `onboarding-setup-code-outro` | #309 | yes | yes |  |
+| `onboarding-source` | #302 | yes | yes |  |
+| `onboarding-tabs` | #299 | yes | yes | placeholder glyphs (#448) |
+| `peek` | #306 | yes | no PR shot |  |
+| `plugin-chrome` | #284 | yes | yes |  |
+| `plugin-consent` | #247 | yes | yes |  |
+| `plugin-page` | #286 | yes | no | draws over the strip and the page with no backdrop (#445) |
+| `plugin-quick-pick` | #285 | yes | yes |  |
+| `plugin-side-panel` | #287 | yes | yes | placeholder glyphs (#448) |
+| `plugin-surface-actions` | #248 | yes | no PR shot | draws over the strip and the page with no backdrop (#445) |
+| `plugin-surface-gallery` | #262 | yes | yes |  |
+| `profile-icon-picker` | #283 | yes | no | panel at the top-left corner over the strip and the toolbar (#445); placeholder glyphs (#448) |
+| `report-sheet` | #252 | yes | yes | placeholder glyphs (#448) |
+| `search-tabs` | #232 | yes | yes |  |
+| `settings` | #257 | yes | no | Install Vault prompt covers the General pane (#446); placeholder glyphs (#448) |
+| `settings-addresses` | #271 | yes | yes |  |
+| `settings-advanced` | #307 | yes | yes |  |
+| `settings-air-traffic` | #269 | yes | yes |  |
+| `settings-appearance` | #270 | yes | yes |  |
+| `settings-automations` | #294 | yes | yes |  |
+| `settings-cards` | #271 | yes | yes |  |
+| `settings-connect-account` | #272 | yes | yes |  |
+| `settings-crash-details` | #273 | yes | yes |  |
+| `settings-filter-lists` | #274 | yes | yes |  |
+| `settings-form-gallery` | #217 | yes | no PR shot | panel at the top-left corner over the strip and the toolbar (#445) |
+| `settings-general` | #295 | yes | no PR shot |  |
+| `settings-other-engines` | #275 | yes | yes |  |
+| `settings-passwords` | #276 | yes | yes |  |
+| `settings-plugins` | #277 | yes | yes |  |
+| `settings-profiles` | #296 | yes | yes | placeholder glyphs (#448) |
+| `settings-shortcuts` | #279 | yes | yes |  |
+| `settings-sites` | #280 | yes | yes |  |
+| `settings-tabs` | #281 | yes | yes |  |
+| `settings-theme-gallery` | #217, #256 | yes | no | panel at the top-left corner over the strip and the toolbar (#445) |
+| `share-picker` | #261 | yes | yes |  |
+| `sidebar` | #291 | yes | no | panel at the top-left corner over the strip and the toolbar (#445); placeholder glyphs (#448) |
+| `sidebar-address-bar` | #227 | yes | no | panel at the top-left corner over the strip and the toolbar (#445) |
+| `sidebar-hover-card` | #233 | yes | no PR shot | draws over the strip and the page with no backdrop (#445) |
+| `sidebar-icon-picker` | #253 | yes | yes | placeholder glyphs (#448) |
+| `sidebar-live-folders` | #254 | yes | no | panel at the top-left corner over the strip and the toolbar (#445) |
+| `sidebar-pinned` | #234 | yes | no PR shot | panel at the top-left corner over the strip and the toolbar (#445) |
+| `sidebar-tab-list` | #267 | yes | no | panel at the top-left corner over the strip and the toolbar (#445) |
+| `sidebar-tab-rows` | #235 | yes | no PR shot | draws over the strip and the page with no backdrop (#445) |
+| `site-controls` | #304 | yes | no | panel at the top-left corner over the strip and the toolbar (#445); placeholder glyphs (#448) |
+| `site-page-overlays` | #311 | yes | no PR shot | draws over the strip and the page with no backdrop (#445) |
+| `site-prompts` | #312 | yes | no | draws over the strip and the page with no backdrop (#445); placeholder glyphs (#448) |
+| `split-view` | #236 | yes | no | draws over the strip and the page with no backdrop (#445) |
+| `tab-switcher` | #237 | yes | yes | placeholder glyphs (#448) |
+| `tool-tour` | #303 | yes | yes |  |
+| `toolbar-extensions` | #244 | yes | no | draws over the strip and the page with no backdrop (#445) |
+| `page-overlays` | #314 | yes | yes |  |
+| `swipe-overlays` | #317 | yes | yes |  |
+| `tab-pane` | #324 | yes | yes |  |
+| `tab-strip-chips` | #318 | yes | yes | placeholder glyphs (#448) |
+| `tab-strip-groups` | #320 | yes | yes | placeholder glyphs (#448) |
+| `tab-strip-pinned` | #321 | yes | yes |  |
+| `toolbar` | #319 | yes | yes |  |
+| `toolbar-field` | #322 | yes | yes |  |
+| `top-tab-strip` | #316 | yes | yes |  |
+| `window-card` | #313 | yes | yes |  |
+| `window-controls` | #323 | yes | yes |  |
+| `window-dock` | #315 | yes | yes | placeholder glyphs (#448) |
+| `settings-extension` | #278 | yes | yes |  |
+| `settings-plugin` | #277 | yes | no | "This plugin isn't installed any more." with no argument (#447) |
+| `settings-site` | #280 | yes | yes |  |
+
 ## How a screen worker proves its screen
 
 1. `blaze check -p ria-ui` and `cargo clippy -p ria-ui --all-targets -- -D warnings` on Linux.
