@@ -123,7 +123,8 @@ fn name_draft<'a>(ui: &'a mut ProfilesUi, id: &str, saved: &str) -> &'a mut Text
 pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     seed();
     if scene_has("drag") && !DRAG_SCENE.with(|d| d.replace(true)) {
-        profile_switcher::drag_scene("p-2", 70.0);
+        // Work, short of School's midpoint: no neighbour moves on the guessed widths of the first frame.
+        profile_switcher::drag_scene("p-1", 30.0);
     }
     let dark = match placeholder_settings().appearance {
         SettingsAppearance::Auto => cx.system_dark(),
