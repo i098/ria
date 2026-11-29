@@ -123,6 +123,74 @@ fn refresh_button<S: Host>(
         )
 }
 
+/// The error mark of the header (`LiveFolderBlock.tsx:166-172`): a press fixes the error.
+fn error_mark<S: Host>(
+    cx: &LiveCx,
+    folder_id: &str,
+    error: &ria_state::live::FolderStatusError,
+) -> El {
+    let message = error.message.clone();
+    el().size(18.0, 18.0)
+        .center()
+        .mr(space::XXS)
+        .key(format!("live-error-{folder_id}"))
+        .role("button")
+        .label(error_text(error.kind, error.source))
+        .help(error_text(error.kind, error.source))
+        .child(symbol(
+            "exclamationmark.triangle.fill",
+            10.0,
+            WeightName::Regular,
+            cx.colors.pending,
+        ))
+        .on_press(move |s: &mut S| fix_error(s, Some(&message)))
+}
+
+/// The right slot of the header (`LiveFolderBlock.tsx:173-187`): the spinner while the folder updates, else the
+/// unread dot and the count of a collapsed folder under the refresh button that shows on hover.
+fn right_slot<S: Host>(
+    cx: &LiveCx,
+    live: &mut LiveUi,
+    folder_id: &str,
+    collapsed: bool,
+    updating: bool,
+    refresh_shown: bool,
+    tooltip: &str,
+) -> El {
+    let slot = row()
+        .min_w(icon_button::S.box_)
+        .h_full()
+        .items_center()
+        .justify_end();
+    if updating {
+        return slot.child(refresh_button::<S>(cx, live, folder_id, true, tooltip));
+    }
+    let rest = collapsed.then(|| {
+        row()
+            .items_center()
+            .mr(space::XXS)
+            .gap(space::XS)
+            .opacity(if refresh_shown { 0.0 } else { 1.0 })
+            .opacity_motion(hover_card_fade())
+            .children(
+                (!live.unread(folder_id).is_empty()).then(|| dot(7.0, cx.theme.accent, None, None)),
+            )
+            .child(
+                Badge::new(live.items(folder_id).len())
+                    .size(BadgeSize::M)
+                    .build(),
+            )
+    });
+    let over = row()
+        .pin(None, Some(0.0), Some(0.0), Some(0.0))
+        .items_center()
+        .opacity(if refresh_shown { 1.0 } else { 0.0 })
+        .opacity_motion(hover_card_fade())
+        .child(refresh_button::<S>(cx, live, folder_id, false, tooltip));
+    slot.children(rest)
+        .child(if refresh_shown { over } else { over.inert() })
+}
+
 /// The header of the folder `folder_id`.
 pub fn folder_header<S: Host>(
     cx: &LiveCx,
@@ -131,8 +199,6 @@ pub fn folder_header<S: Host>(
     collapsed: bool,
 ) -> Option<El> {
     let folder = live.folders.iter().find(|f| f.id == folder_id)?.clone();
-    let count = live.items(folder_id).len();
-    let unread = !live.unread(folder_id).is_empty();
     let status = live.status(folder_id).cloned();
     let hover_key = format!("header:{folder_id}");
     let hovered = live.hovered(&hover_key);
@@ -143,7 +209,6 @@ pub fn folder_header<S: Host>(
                 | ria_state::live::FolderStatusState::Initializing
         )
     });
-    let refresh_shown = hovered && !updating;
     let tooltip = status_text(
         status.as_ref(),
         live.hidden(folder_id).len(),
@@ -172,51 +237,19 @@ pub fn folder_header<S: Host>(
     );
     let title = folder_header_title(&folder.name, cx.tokens.group_title, []);
 
-    let error_mark = status.as_ref().and_then(|s| s.error.clone()).map(|error| {
-        let message = error.message.clone();
-        el().size(18.0, 18.0)
-            .center()
-            .mr(space::XXS)
-            .key(format!("live-error-{folder_id}"))
-            .role("button")
-            .label(error_text(error.kind, error.source))
-            .help(error_text(error.kind, error.source))
-            .child(symbol(
-                "exclamationmark.triangle.fill",
-                10.0,
-                WeightName::Regular,
-                cx.colors.pending,
-            ))
-            .on_press(move |s: &mut S| fix_error(s, Some(&message)))
-    });
-
-    let mut slot = row()
-        .min_w(icon_button::S.box_)
-        .h_full()
-        .items_center()
-        .justify_end();
-    if updating {
-        slot = slot.child(refresh_button::<S>(cx, live, folder_id, true, &tooltip));
-    } else {
-        if collapsed {
-            let rest = row()
-                .items_center()
-                .mr(space::XXS)
-                .gap(space::XS)
-                .opacity(if refresh_shown { 0.0 } else { 1.0 })
-                .opacity_motion(hover_card_fade())
-                .children(unread.then(|| dot(7.0, theme.accent, None, None)))
-                .child(Badge::new(count).size(BadgeSize::M).build());
-            slot = slot.child(rest);
-        }
-        let over = row()
-            .pin(None, Some(0.0), Some(0.0), Some(0.0))
-            .items_center()
-            .opacity(if refresh_shown { 1.0 } else { 0.0 })
-            .opacity_motion(hover_card_fade())
-            .child(refresh_button::<S>(cx, live, folder_id, false, &tooltip));
-        slot = slot.child(if refresh_shown { over } else { over.inert() });
-    }
+    let error_mark = status
+        .as_ref()
+        .and_then(|s| s.error.clone())
+        .map(|error| error_mark::<S>(cx, folder_id, &error));
+    let slot = right_slot::<S>(
+        cx,
+        live,
+        folder_id,
+        collapsed,
+        updating,
+        hovered && !updating,
+        &tooltip,
+    );
 
     let surface = RowSurface {
         fill: Color::TRANSPARENT,

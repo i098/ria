@@ -167,6 +167,242 @@ fn trailing(cx: &LiveCx, item: &LiveItem, completion: Option<CompletionState>) -
     )
 }
 
+/// The colour of the title: secondary for a completed row, else the tab ink of the look.
+fn title_color(cx: &LiveCx, completed: bool, active: bool) -> Color {
+    let (theme, tokens) = (&cx.theme, &cx.tokens);
+    if completed {
+        theme.text_secondary
+    } else if cx.look.quiet {
+        with_alpha(
+            theme.text_tab,
+            if active {
+                tokens.quiet_active_text
+            } else {
+                tokens.quiet_text
+            },
+        )
+    } else if active {
+        theme.row_selected_text
+    } else {
+        theme.text_tab
+    }
+}
+
+/// The icon slot: the item icon, or the back-to-pin arrow while the pointer is on the icon of an away tab.
+#[allow(clippy::too_many_arguments)]
+fn leading_icon<S: Host>(
+    cx: &LiveCx,
+    item: &LiveItem,
+    completion: Option<CompletionState>,
+    tab_id: Option<&str>,
+    pin_key: &str,
+    active: bool,
+    resettable: bool,
+    resetting: bool,
+) -> El {
+    let icon = if resetting {
+        let color = if active {
+            cx.theme.row_selected_text
+        } else {
+            cx.theme.text_tab
+        };
+        glyph(
+            "arrow.uturn.backward",
+            11.0,
+            WeightName::Semibold,
+            color,
+            16.0,
+        )
+    } else {
+        item_icon(cx, item, completion)
+    };
+    let icon = if resettable {
+        let tab = tab_id.unwrap_or_default().to_owned();
+        el().role("button")
+            .label("Back to Pinned URL")
+            .help(with_shortcut(
+                "Back to Pinned URL",
+                cx.look.back_to_pin_hint.as_deref(),
+            ))
+            .child(icon)
+            .on_press(move |_: &mut S| with_live(|l| l.return_tab(&tab)))
+    } else {
+        el().child(icon)
+    };
+    let pin_key = pin_key.to_owned();
+    icon.on_hover_change(move |_: &mut S, on, _: &mut Tx| {
+        with_live(|l| l.set_hovered(&pin_key, on))
+    })
+}
+
+/// The hover button of the row: close the tab of the item, else hide the item until refresh.
+fn control_button<S: Host>(
+    cx: &LiveCx,
+    live: &mut LiveUi,
+    key: &str,
+    item_id: &str,
+    control: RowControl,
+) -> El {
+    let lit = live.lit(&format!("control:{key}"));
+    let (icon, tip) = match &control {
+        RowControl::CloseTab(_) => (
+            "minus",
+            with_shortcut("Close Tab", cx.look.close_tab_hint.as_deref()),
+        ),
+        RowControl::Hide => ("xmark", "Hide Until Refresh".to_owned()),
+    };
+    let item_id = item_id.to_owned();
+    IconButton::new(icon).size(IconSize::S).tooltip(tip).build(
+        &cx.theme,
+        &lit,
+        move |_: &mut S, _| {
+            with_live(|l| match &control {
+                RowControl::CloseTab(tab) => l.close_tab(tab),
+                RowControl::Hide => l.hide_items(std::slice::from_ref(&item_id)),
+            })
+        },
+        None,
+    )
+}
+
+/// The selection, hover and unread facts that the surface of a row draws.
+struct RowLook {
+    active: bool,
+    hovered: bool,
+    unread: bool,
+}
+
+/// The surface of the row with its hover fill and unread dot under `children`.
+fn row_body(
+    cx: &LiveCx,
+    key: &str,
+    indent: f32,
+    look: RowLook,
+    children: impl IntoIterator<Item = El>,
+) -> El {
+    let (theme, tokens, quiet) = (&cx.theme, &cx.tokens, cx.look.quiet);
+    let fill = match (look.active, quiet) {
+        (true, true) => tokens.quiet_wash,
+        (true, false) => theme.tab_selected,
+        _ => Color::TRANSPARENT,
+    };
+    let hover_fill = if quiet {
+        tokens.quiet_hover
+    } else {
+        theme.tab_hover
+    };
+    let selected = look.active && !quiet;
+    let surface = RowSurface {
+        fill,
+        selected,
+        border: if selected { 0.5 } else { 0.0 },
+        ..RowSurface::default()
+    };
+    let glow = cx.look.selected_glow(theme);
+    let hover_layer = (!look.active && look.hovered).then(|| {
+        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .radius(radius(RadiusName::Chrome))
+            .fill(hover_fill)
+            .inert()
+            .transition(Transition::none())
+    });
+    let unread_dot = look.unread.then(|| {
+        dot(5.0, theme.accent, None, None)
+            .absolute(UNREAD_DOT_LEFT + indent, (layout::row_height() - 5.0) / 2.0)
+    });
+    row_surface_frame(tab_row::CONTENT_LEFT + indent, tab_row::TRAILING)
+        .w_full()
+        .children(hover_layer)
+        .child(
+            row_surface_layer(format!("live-surface-{key}"), theme, &glow, &surface).pin(
+                Some(0.0),
+                Some(0.0),
+                Some(0.0),
+                Some(0.0),
+            ),
+        )
+        .children(unread_dot)
+        .children(children)
+}
+
+/// The press, menu, hover and layout handlers of a row; a completed row takes no hover and no hover card.
+fn row_handlers<S: Host>(row_el: El, key: &str, item: &LiveItem, live_row: bool) -> El {
+    let (open_id, menu_item) = (item.id.clone(), item.clone());
+    let row_el = row_el
+        .key(format!("live-row-{}", item.id))
+        .role("button")
+        .label(item.title.clone())
+        .on_press_tx(move |_: &mut S, tx: &mut Tx| {
+            super::header::dismiss_hover();
+            let background = tx.mods().cmd;
+            with_live(|l| l.open_item(&open_id, background));
+        })
+        .on_secondary_press(move |_: &mut S, at: PointerPress, tx: &mut Tx| {
+            super::header::dismiss_hover();
+            open_item_menu::<S>(&menu_item, at, tx);
+        });
+    if !live_row {
+        return row_el;
+    }
+    let (row_id, hover_key) = (key.to_owned(), key.to_owned());
+    row_el
+        .on_hover_change(move |_: &mut S, on, _: &mut Tx| {
+            with_live(|l| l.set_hovered(&hover_key, on))
+        })
+        .on_layout(move |_: &mut S, [x, y, w, h]| {
+            with_card(|st| {
+                st.store.register_row(
+                    WINDOW,
+                    &row_id,
+                    anchor(x as f64, y as f64, w as f64, h as f64),
+                )
+            });
+        })
+}
+
+/// The stack position chip and the trailing hover slot of the row: the control button over the badge.
+#[allow(clippy::too_many_arguments)]
+fn row_tail<S: Host>(
+    cx: &LiveCx,
+    live: &mut LiveUi,
+    key: &str,
+    item: &LiveItem,
+    in_stack: bool,
+    tab: (Option<&str>, bool),
+    hovered: bool,
+    completion: Option<CompletionState>,
+) -> Vec<El> {
+    let stack = item
+        .pr
+        .as_ref()
+        .and_then(|pr| pr.stack.as_ref())
+        .filter(|_| in_stack);
+    let chip = stack.map(|s| {
+        Badge::new(s.position.0)
+            .tone(BadgeTone::Chip)
+            .size(BadgeSize::M)
+            .build()
+            .ml(space::XS)
+    });
+    let button = row_control(item, tab.0, tab.1)
+        .map(|control| control_button::<S>(cx, live, key, &item.id, control));
+    let slot_state = live.slot(key, hovered && button.is_some() && completion.is_none());
+    let reserve = if stack.is_some() {
+        Reserve::Always
+    } else {
+        Reserve::Hover
+    };
+    let trailing_slot = slot(
+        &slot_state,
+        Width::Fixed(HOVER_SLOT_WIDTH),
+        reserve,
+        Align::End,
+        button,
+        trailing(cx, item, completion),
+    );
+    chip.into_iter().chain(trailing_slot).collect()
+}
+
 /// The row of `item` in the folder `folder_id`; `in_stack` indents a stack member and shows its position.
 pub fn live_item_row<S: Host>(
     cx: &LiveCx,
@@ -175,9 +411,6 @@ pub fn live_item_row<S: Host>(
     item: &LiveItem,
     in_stack: bool,
 ) -> El {
-    let theme = &cx.theme;
-    let tokens = &cx.tokens;
-    let quiet = cx.look.quiet;
     let indent = if in_stack { STACK_INDENT } else { 0.0 };
     let key = live_row_key(folder_id, &item.id);
     let tab = live.item_tab(&item.id).cloned();
@@ -196,74 +429,23 @@ pub fn live_item_row<S: Host>(
     let resettable = away && completion.is_none();
     let resetting = resettable && live.hovered(&pin_key);
 
-    let fill = match (active, quiet) {
-        (true, true) => tokens.quiet_wash,
-        (true, false) => theme.tab_selected,
-        _ => Color::TRANSPARENT,
-    };
-    let hover_fill = if quiet {
-        tokens.quiet_hover
-    } else {
-        theme.tab_hover
-    };
-    let title_color = if completion.is_some() {
-        theme.text_secondary
-    } else if quiet {
-        with_alpha(
-            theme.text_tab,
-            if active {
-                tokens.quiet_active_text
-            } else {
-                tokens.quiet_text
-            },
-        )
-    } else if active {
-        theme.row_selected_text
-    } else {
-        theme.text_tab
-    };
-
-    let icon = if resetting {
-        let color = if active {
-            theme.row_selected_text
-        } else {
-            theme.text_tab
-        };
-        glyph(
-            "arrow.uturn.backward",
-            11.0,
-            WeightName::Semibold,
-            color,
-            16.0,
-        )
-    } else {
-        item_icon(cx, item, completion)
-    };
-    let icon = if resettable {
-        let tab = tab_id.clone().unwrap_or_default();
-        el().role("button")
-            .label("Back to Pinned URL")
-            .help(with_shortcut(
-                "Back to Pinned URL",
-                cx.look.back_to_pin_hint.as_deref(),
-            ))
-            .child(icon)
-            .on_press(move |_: &mut S| with_live(|l| l.return_tab(&tab)))
-    } else {
-        el().child(icon)
-    }
-    .on_hover_change({
-        let pin_key = pin_key.clone();
-        move |_: &mut S, on, _: &mut Tx| with_live(|l| l.set_hovered(&pin_key, on))
-    });
-
+    let icon = leading_icon::<S>(
+        cx,
+        item,
+        completion,
+        tab_id.as_deref(),
+        &pin_key,
+        active,
+        resettable,
+        resetting,
+    );
     let label = sidebar_row_label(
         if resetting {
             "Back to Pinned URL"
         } else {
             &item.title
         },
-        title_color,
+        title_color(cx, completion.is_some(), active),
         if unread {
             WeightName::Medium
         } else {
@@ -272,126 +454,45 @@ pub fn live_item_row<S: Host>(
         false,
         false,
     );
-    let stack = item
-        .pr
-        .as_ref()
-        .and_then(|pr| pr.stack.as_ref())
-        .filter(|_| in_stack);
-    let chip = stack.map(|s| {
-        Badge::new(s.position.0)
-            .tone(BadgeTone::Chip)
-            .size(BadgeSize::M)
-            .build()
-            .ml(space::XS)
-    });
-    let control = row_control(item, tab_id.as_deref(), tab_open);
-    let button = control.clone().map(|control| {
-        let lit = live.lit(&format!("control:{key}"));
-        let (icon, tip) = match &control {
-            RowControl::CloseTab(_) => (
-                "minus",
-                with_shortcut("Close Tab", cx.look.close_tab_hint.as_deref()),
-            ),
-            RowControl::Hide => ("xmark", "Hide Until Refresh".to_owned()),
-        };
-        let item_id = item.id.clone();
-        IconButton::new(icon).size(IconSize::S).tooltip(tip).build(
-            theme,
-            &lit,
-            move |_: &mut S, _| {
-                with_live(|l| match &control {
-                    RowControl::CloseTab(tab) => l.close_tab(tab),
-                    RowControl::Hide => l.hide_items(std::slice::from_ref(&item_id)),
-                })
-            },
-            None,
-        )
-    });
-    let slot_state = live.slot(&key, hovered && button.is_some() && completion.is_none());
-    let trailing_slot = slot(
-        &slot_state,
-        Width::Fixed(HOVER_SLOT_WIDTH),
-        if stack.is_some() {
-            Reserve::Always
-        } else {
-            Reserve::Hover
-        },
-        Align::End,
-        button,
-        trailing(cx, item, completion),
+    let tail = row_tail::<S>(
+        cx,
+        live,
+        &key,
+        item,
+        in_stack,
+        (tab_id.as_deref(), tab_open),
+        hovered,
+        completion,
     );
 
-    let surface = RowSurface {
-        fill,
-        selected: active && !quiet,
-        border: if active && !quiet { 0.5 } else { 0.0 },
-        ..RowSurface::default()
-    };
-    let glow = cx.look.selected_glow(theme);
-    let hover_layer = (!active && hovered).then(|| {
-        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .radius(radius(RadiusName::Chrome))
-            .fill(hover_fill)
-            .inert()
-            .transition(Transition::none())
-    });
-    let unread_dot = unread.then(|| {
-        dot(5.0, theme.accent, None, None)
-            .absolute(UNREAD_DOT_LEFT + indent, (layout::row_height() - 5.0) / 2.0)
-    });
-    let body = row_surface_frame(tab_row::CONTENT_LEFT + indent, tab_row::TRAILING)
-        .w_full()
-        .children(hover_layer)
-        .child(
-            row_surface_layer(format!("live-surface-{key}"), theme, &glow, &surface).pin(
-                Some(0.0),
-                Some(0.0),
-                Some(0.0),
-                Some(0.0),
-            ),
-        )
-        .children(unread_dot)
-        .child(icon)
-        .child(label)
-        .children(chip)
-        .children(trailing_slot);
+    let body = row_body(
+        cx,
+        &key,
+        indent,
+        RowLook {
+            active,
+            hovered,
+            unread,
+        },
+        [icon, label].into_iter().chain(tail),
+    );
 
-    let press = live.press(&key);
-    let (open_id, menu_item) = (item.id.clone(), item.clone());
-    let row_id = key.clone();
-    let hover_key = key.clone();
-    let mut row_el = squish(body, Some(SquishKind::Row), &press)
-        .key(format!("live-row-{}", item.id))
-        .role("button")
-        .label(item.title.clone())
-        .on_press_tx(move |_: &mut S, tx: &mut Tx| {
-            super::header::dismiss_hover();
-            let background = tx.mods().cmd;
-            with_live(|l| l.open_item(&open_id, background));
-        })
-        .on_secondary_press(move |_: &mut S, at: PointerPress, tx: &mut Tx| {
-            super::header::dismiss_hover();
-            open_item_menu::<S>(&menu_item, at, tx);
-        });
-    if completion.is_none() {
-        row_el = row_el
-            .on_hover_change(move |_: &mut S, on, _: &mut Tx| {
-                with_live(|l| l.set_hovered(&hover_key, on))
-            })
-            .on_layout(move |_: &mut S, [x, y, w, h]| {
-                with_card(|st| {
-                    st.store.register_row(
-                        WINDOW,
-                        &row_id,
-                        anchor(x as f64, y as f64, w as f64, h as f64),
-                    )
-                });
-            });
-    }
+    let row_el = row_handlers::<S>(
+        squish(body, Some(SquishKind::Row), &live.press(&key)),
+        &key,
+        item,
+        completion.is_none(),
+    );
     let wrap = el().w_full().child(row_el);
-    if !(completion.is_some() && live.folding) {
-        return wrap;
+    if completion.is_some() && live.folding {
+        fold_away(wrap)
+    } else {
+        wrap
     }
+}
+
+/// A completed row folds to no height and no opacity over the last `FOLD_MS` (A-127).
+fn fold_away(wrap: El) -> El {
     let ms = FOLD_MS as f32;
     wrap.h(0.0)
         .opacity(0.0)
@@ -402,58 +503,58 @@ pub fn live_item_row<S: Host>(
 
 /// `openLiveItemMenu` (`liveMenus.ts:204-217`) for the items that this port runs.
 fn open_item_menu<S: Host>(item: &LiveItem, at: PointerPress, tx: &mut Tx) {
-    let menu = with_live(|live| {
-        let tab = live.item_tab(&item.id).cloned();
-        let unread = live.unread.contains(&item.id);
-        let mut menu = PopupMenu::new()
-            .item(
-                PopupItem::new("open", if tab.is_some() { "Show Tab" } else { "Open" })
-                    .symbol("arrow.up.forward.square"),
-            )
-            .item(PopupItem::new("background", "Open in Background").enabled(tab.is_none()));
-        if let Some(tab) = &tab {
-            menu = menu.item(
-                PopupItem::new("backToPin", "Back to Pinned URL")
-                    .symbol("arrow.uturn.backward")
-                    .enabled(tab.away),
-            );
-        }
-        menu = menu.separator().item(
-            PopupItem::new(
-                "unread",
-                if unread {
-                    "Mark as Read"
-                } else {
-                    "Mark as Unread"
-                },
-            )
-            .symbol(if unread { "circle" } else { "circle.fill" }),
-        );
-        if tab.is_some() {
-            menu = menu
-                .separator()
-                .item(PopupItem::new("close", "Close").symbol("xmark"));
-        }
-        menu
-    });
+    let menu = with_live(|live| item_menu(live, item));
     let item_id = item.id.clone();
     tx.popup_menu(menu, at, move |_: &mut S, picked, _| {
-        with_live(|live| {
-            let tab = live.item_tab(&item_id).map(|t| t.tab_id.clone());
-            match picked {
-                Some("open") => live.open_item(&item_id, false),
-                Some("background") => live.open_item(&item_id, true),
-                Some("backToPin") => tab.iter().for_each(|t| live.return_tab(t)),
-                Some("close") => tab.iter().for_each(|t| live.close_tab(t)),
-                Some("unread") => {
-                    if live.unread.contains(&item_id) {
-                        live.unread.retain(|id| id != &item_id);
-                    } else {
-                        live.unread.push(item_id.clone());
-                    }
-                }
-                _ => {}
-            }
-        });
+        with_live(|live| run_item_choice(live, &item_id, picked))
     });
+}
+
+/// The menu of `item`: open, open in background, back to pin, unread and close.
+fn item_menu(live: &LiveUi, item: &LiveItem) -> PopupMenu {
+    let tab = live.item_tab(&item.id);
+    let unread = live.unread.contains(&item.id);
+    let mut menu = PopupMenu::new()
+        .item(
+            PopupItem::new("open", if tab.is_some() { "Show Tab" } else { "Open" })
+                .symbol("arrow.up.forward.square"),
+        )
+        .item(PopupItem::new("background", "Open in Background").enabled(tab.is_none()));
+    if let Some(tab) = tab {
+        menu = menu.item(
+            PopupItem::new("backToPin", "Back to Pinned URL")
+                .symbol("arrow.uturn.backward")
+                .enabled(tab.away),
+        );
+    }
+    let (unread_title, unread_symbol) = if unread {
+        ("Mark as Read", "circle")
+    } else {
+        ("Mark as Unread", "circle.fill")
+    };
+    menu = menu
+        .separator()
+        .item(PopupItem::new("unread", unread_title).symbol(unread_symbol));
+    if tab.is_some() {
+        menu = menu
+            .separator()
+            .item(PopupItem::new("close", "Close").symbol("xmark"));
+    }
+    menu
+}
+
+/// `runLiveItemMenu`: run the `picked` choice of the menu of `item_id`.
+fn run_item_choice(live: &mut LiveUi, item_id: &str, picked: Option<&str>) {
+    let tab = live.item_tab(item_id).map(|t| t.tab_id.clone());
+    match picked {
+        Some("open") => live.open_item(item_id, false),
+        Some("background") => live.open_item(item_id, true),
+        Some("backToPin") => tab.iter().for_each(|t| live.return_tab(t)),
+        Some("close") => tab.iter().for_each(|t| live.close_tab(t)),
+        Some("unread") if live.unread.iter().any(|id| id == item_id) => {
+            live.unread.retain(|id| id != item_id)
+        }
+        Some("unread") => live.unread.push(item_id.to_owned()),
+        _ => {}
+    }
 }
