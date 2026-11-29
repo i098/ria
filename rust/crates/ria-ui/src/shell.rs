@@ -313,6 +313,7 @@ fn screen_site<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> 
         Route::PageOverlays => crate::window::overlays::view(state, cx),
         Route::WindowDock => crate::window::dock::view(state, cx),
         Route::WindowCard => crate::window::card::view(state, cx),
+        Route::TabStripChips => crate::tabstrip::chips::view(state, cx),
         // The parts of the chrome of issues #313 to #324 own their files; the shell draws them when they land.
         _ => pending(route, dark),
     }
