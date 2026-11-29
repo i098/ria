@@ -319,6 +319,7 @@ fn screen_site<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> 
         Route::TabStripChips => crate::tabstrip::chips::view(state, cx),
         Route::TabStripPinned => crate::tabstrip::pinned::view(state, cx),
         Route::WindowControls => crate::window::controls::view(state, cx),
+        Route::SwipeOverlays => crate::window::swipe::view(state, cx),
         // The parts of the chrome of issues #313 to #324 own their files; the shell draws them when they land.
         _ => pending(route, dark),
     }
