@@ -232,7 +232,7 @@ fn page_field<S: Host>(theme: &Rc<Theme>, tab: &ActiveTab, hovered: bool, width:
             .min_w(0.0)
             .h_full()
             .pl(space::S)
-            .justify_center()
+            .items_center()
             .child(host),
     );
     row()
@@ -267,7 +267,7 @@ fn empty_field<S: Host>(
             .min_w(0.0)
             .h_full()
             .pl(space::L)
-            .justify_center()
+            .items_center()
             .label("Search or enter address")
             .child(placeholder.ml(-space::XXS)),
     );
