@@ -16,7 +16,7 @@
 //!   images) until the bundle carries the images. The intro is an entrance of each layer: a smooth spring from
 //!   its hidden offset after its delay. Reduce Motion and a tab that played it already start at rest.
 //! - The rest shows in the bar's first layout, not one animation frame later.
-//! - `NewTabExtras` belongs to the cards issue and is not drawn here.
+//! - `NewTabExtras` ([`crate::ntp::cards::view`]) draws once the rest shows, over the bar.
 
 use std::cell::RefCell;
 use std::collections::{HashMap, HashSet};
@@ -253,7 +253,18 @@ pub fn new_tab_page<S: Host>(
             top - MARK_ABOVE_BAR,
         ));
     }
-    page.child(bar_box(state, &tab, &mark, x, top, width, onboarding))
+    page = page.child(bar_box(state, &tab, &mark, x, top, width, onboarding));
+    if mark.rest_shown {
+        let bar = [x, top, width, BAR_HEIGHT];
+        page = page.child(crate::ntp::cards::view(
+            state,
+            cx,
+            [size.width, size.height],
+            bar,
+            window.incognito(),
+        ));
+    }
+    page
 }
 
 /// The bar box (`NewTabPage.tsx:142-159`): the two shadow levels, the solid surface with the hero bar, and the
