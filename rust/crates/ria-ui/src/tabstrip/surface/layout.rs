@@ -16,7 +16,7 @@ use ria_state::shared::window_chrome::caption_room;
 
 use super::state::{
     MemberKind, StripDock, StripEntry, StripGroupEntry, StripMeasures, StripMember, StripOverflow,
-    TabWidths,
+    TabWidths, Wide,
 };
 use super::tokens::{
     COMPACT_CHIP, DOCK_GAP, GAP, GROUP_OVERFLOW_CHAR, GROUP_OVERFLOW_GAP, GROUP_TITLE_MAX,
