@@ -681,33 +681,7 @@ pub fn run_tab(s: &mut ContextMenuSource, id: &str, choice: &str) -> String {
     let Some(i) = s.tabs.iter().position(|t| t.id == id) else {
         return String::new();
     };
-    let tab = &mut s.tabs[i];
-    match choice {
-        "pin" => {
-            tab.pin = if tab.pin == Pin::None {
-                Pin::Tile
-            } else {
-                Pin::None
-            }
-        }
-        "pinRow" => tab.pin = Pin::Row,
-        "pinTile" => tab.pin = Pin::Tile,
-        "unpinMember" => tab.housed = false,
-        "mute" => {
-            tab.mute = if tab.mute == Mute::None {
-                Mute::Tab
-            } else {
-                Mute::None
-            }
-        }
-        "muteSite" => tab.mute = Mute::Site,
-        "resetName" => tab.custom_title = false,
-        "resetIcon" => tab.custom_icon = false,
-        "exitPip" => tab.pip = false,
-        "unsplit" => tab.split = false,
-        "ungroupTab" => tab.group = None,
-        _ => {}
-    }
+    set_tab_field(&mut s.tabs[i], choice);
     if let Some(group) = choice.strip_prefix("group:") {
         s.tabs[i].group = Some(group.to_owned());
     }
@@ -716,6 +690,26 @@ pub fn run_tab(s: &mut ContextMenuSource, id: &str, choice: &str) -> String {
         s.bookmarked.retain(|u| *u != url);
     }
     format!("Tab menu: {choice} on “{title}”")
+}
+
+/// The choices of `runTabChoice` that change one field of the tab.
+fn set_tab_field(tab: &mut MenuTab, choice: &str) {
+    match choice {
+        "pin" if tab.pin == Pin::None => tab.pin = Pin::Tile,
+        "pin" => tab.pin = Pin::None,
+        "pinRow" => tab.pin = Pin::Row,
+        "pinTile" => tab.pin = Pin::Tile,
+        "unpinMember" => tab.housed = false,
+        "mute" if tab.mute == Mute::None => tab.mute = Mute::Tab,
+        "mute" => tab.mute = Mute::None,
+        "muteSite" => tab.mute = Mute::Site,
+        "resetName" => tab.custom_title = false,
+        "resetIcon" => tab.custom_icon = false,
+        "exitPip" => tab.pip = false,
+        "unsplit" => tab.split = false,
+        "ungroupTab" => tab.group = None,
+        _ => {}
+    }
 }
 
 /// `openMultiMenu` (`multiTabMenu.ts:50-67`) on the fixture. Every pick but a copy clears the selection.

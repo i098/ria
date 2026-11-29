@@ -15,9 +15,10 @@
 use rune::{El, KeyEvent, PointerPress, ScrollSpec, Tx, col, el, row, text};
 
 use super::geometry::{PAD, ROW, menu_size, place_child, place_root, row_tops};
-use super::keyboard::nav_of;
+use super::keyboard::{nav_of, step};
 use super::source::{
-    MenuAction, MenuItem, MenuKind, OpenMenu, level_items, read, shown, submenu, write,
+    ContextMenuSource, MenuAction, MenuBookmark, MenuItem, MenuKind, Nav, OpenMenu, items_by_id,
+    level_items, read, shown, submenu, update_by_id, write,
 };
 use crate::host::{Host, TabAction};
 use crate::ui::floating::{MenuRow, menu_separator, popover_surface};
@@ -224,4 +225,269 @@ fn menu_row<S: Host>(
             })
         })
         .build()
+}
+
+/// The cascade and the choices, above the menu files so that [`super::source`] imports none of them.
+impl ContextMenuSource {
+    /// The rows of a menu, from the current data.
+    pub fn items_for(&self, kind: &MenuKind) -> Vec<MenuItem> {
+        match kind {
+            MenuKind::Page(hit) => {
+                super::page::page_menu_items(hit, self.can_go_back, self.can_go_forward)
+            }
+            MenuKind::Tab(id) => super::tabs::tab_menu_items(self, id),
+            MenuKind::Tabs(ids) => super::tabs::multi_tab_menu_items(self, ids),
+            MenuKind::Group(id) => super::tabs::group_menu_items(self, id),
+            MenuKind::Sidebar => super::sidebar::sidebar_menu_items(self),
+            MenuKind::LiveFolder => super::sidebar::live_folder_menu_items(&self.live),
+            MenuKind::BarBackground => {
+                super::bookmarks::bar_menu_items(None, self.settings.bar_shown)
+            }
+            MenuKind::BarNode(id) => super::bookmarks::bar_menu_items(
+                self.bar.iter().find(|b| &b.id == id),
+                self.settings.bar_shown,
+            ),
+            MenuKind::ImportButton => super::bookmarks::import_button_menu_items(),
+            MenuKind::Organize => super::bookmarks::organize_menu_items(),
+            MenuKind::BookmarkRows { ids, show_path } => {
+                let nodes: Vec<&MenuBookmark> = ids
+                    .iter()
+                    .filter_map(|id| self.rows.iter().find(|r| &r.id == id))
+                    .collect();
+                super::bookmarks::bookmark_row_menu_items(&nodes, *show_path)
+            }
+            MenuKind::Download(id) => self
+                .downloads
+                .iter()
+                .find(|d| &d.id == id)
+                .map_or_else(Vec::new, super::downloads::download_menu_items),
+            MenuKind::History(rows) => super::history::history_row_menu_items(rows.len()),
+        }
+    }
+
+    /// Run `action`. Returns the chosen row's id and the menu's target when a pick closes the menu, so the caller
+    /// can route it to the window.
+    pub fn apply(&mut self, action: MenuAction) -> Option<(MenuKind, String)> {
+        match action {
+            MenuAction::Open { kind, at } => {
+                self.open_menu(kind, at);
+                None
+            }
+            MenuAction::Hover { level, index } => {
+                self.hover(level, index);
+                None
+            }
+            MenuAction::Modifiers { alt } => {
+                self.set_alt(alt);
+                None
+            }
+            MenuAction::Key(nav) => self.key(nav),
+            MenuAction::Pick { level, index, alt } => {
+                self.set_alt(alt);
+                let index = self.alternate_of(level, index, alt);
+                self.pick(level, index)
+            }
+            MenuAction::Cancel => {
+                if self.open.take().is_some() {
+                    self.last = "Dismissed: nothing chosen".into();
+                }
+                None
+            }
+            MenuAction::Confirm(yes) => {
+                if let Some(rows) = self.confirm.take() {
+                    self.last = if yes {
+                        super::history::remove(self, &rows)
+                    } else {
+                        "Kept the pages in History".into()
+                    };
+                }
+                None
+            }
+        }
+    }
+
+    fn open_menu(&mut self, kind: MenuKind, at: [f32; 2]) {
+        // `openTabMenu`: a tab in a selection of two or more opens the menu of the selection; any other tab
+        // clears the selection.
+        let kind = match kind {
+            MenuKind::Tab(id) if self.selection.len() > 1 && self.selection.contains(&id) => {
+                MenuKind::Tabs(self.selection.clone())
+            }
+            MenuKind::Tab(id) => {
+                self.selection.clear();
+                MenuKind::Tab(id)
+            }
+            other => other,
+        };
+        let items = self.items_for(&kind);
+        if items.is_empty() {
+            return;
+        }
+        self.open = Some(OpenMenu {
+            kind,
+            items,
+            at,
+            path: Vec::new(),
+            highlight: vec![None],
+            alt: false,
+        });
+    }
+
+    /// The pointer on a row closes the submenus deeper than its menu, and a parent row opens its own. Hover draws
+    /// its own fill and leaves the keyboard highlight, except on the parent of the submenu it opens.
+    fn hover(&mut self, level: usize, index: usize) {
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
+        if level > open.path.len() || open.path.get(level) == Some(&index) {
+            return;
+        }
+        let items = level_items(&open.items, &open.path[..level]);
+        let Some(item) = items.get(index) else { return };
+        open.path.truncate(level);
+        open.highlight.truncate(level + 1);
+        if item.selectable() && item.is_parent() {
+            open.highlight[level] = Some(index);
+            open.path.push(index);
+            open.highlight.push(None);
+        }
+    }
+
+    fn set_alt(&mut self, alt: bool) {
+        let Some(open) = self.open.as_mut() else {
+            return;
+        };
+        if open.alt == alt {
+            return;
+        }
+        open.alt = alt;
+        // A highlighted row stays highlighted as its alternate, and back.
+        for level in 0..open.highlight.len() {
+            let items = level_items(&open.items, &open.path[..level]);
+            if let Some(i) = open.highlight[level] {
+                open.highlight[level] =
+                    Some(if alt && items.get(i + 1).is_some_and(|n| n.alternate) {
+                        i + 1
+                    } else if !alt && items[i].alternate {
+                        i - 1
+                    } else {
+                        i
+                    });
+            }
+        }
+    }
+
+    /// The row a press at `index` picks: its alternate while Option is held.
+    fn alternate_of(&self, level: usize, index: usize, alt: bool) -> usize {
+        let Some(open) = &self.open else { return index };
+        let items = level_items(&open.items, &open.path[..level.min(open.path.len())]);
+        if alt && items.get(index + 1).is_some_and(|n| n.alternate) {
+            index + 1
+        } else {
+            index
+        }
+    }
+
+    fn key(&mut self, nav: Nav) -> Option<(MenuKind, String)> {
+        let open = self.open.as_mut()?;
+        let level = open.path.len();
+        let items = level_items(&open.items, &open.path);
+        let visible = shown(&items, open.alt);
+        let current = open.highlight[level];
+        match nav {
+            Nav::Up | Nav::Down | Nav::First | Nav::Last => {
+                open.highlight[level] = step(&items, &visible, current, nav);
+                None
+            }
+            Nav::Enter => {
+                let i = current?;
+                let item = &items[i];
+                if item.selectable() && item.is_parent() {
+                    let sub = submenu(item).unwrap_or_default();
+                    let first =
+                        step(&sub, &shown(&sub, open.alt), None, Nav::First);
+                    open.path.push(i);
+                    open.highlight.push(first);
+                }
+                None
+            }
+            Nav::Leave => {
+                if level > 0 {
+                    open.path.pop();
+                    open.highlight.pop();
+                }
+                None
+            }
+            Nav::Escape => {
+                if level > 0 {
+                    open.path.pop();
+                    open.highlight.pop();
+                    None
+                } else {
+                    self.apply(MenuAction::Cancel)
+                }
+            }
+            Nav::Choose => {
+                let i = current?;
+                if items[i].is_parent() {
+                    return self.key(Nav::Enter);
+                }
+                self.pick(level, i)
+            }
+        }
+    }
+
+    /// `MenuChoice.choose`: a parent row opens its submenu; a keep-open row runs in place and the menu refreshes
+    /// by id; any other row closes the menu and returns its id.
+    fn pick(&mut self, level: usize, index: usize) -> Option<(MenuKind, String)> {
+        let open = self.open.as_ref()?;
+        if level > open.path.len() {
+            return None;
+        }
+        let items = level_items(&open.items, &open.path[..level]);
+        let item = items.get(index)?.clone();
+        if !item.selectable() || (item.alternate && !open.alt) {
+            return None;
+        }
+        if item.is_parent() {
+            let open = self.open.as_mut()?;
+            open.path.truncate(level);
+            open.highlight.truncate(level + 1);
+            open.highlight[level] = Some(index);
+            open.path.push(index);
+            open.highlight.push(None);
+            return None;
+        }
+        let kind = open.kind.clone();
+        if item.keep_open {
+            self.last = self.run(&kind, &item.id);
+            let fresh = items_by_id(&self.items_for(&kind));
+            if let Some(open) = self.open.as_mut() {
+                update_by_id(&mut open.items, &fresh);
+            }
+            return None;
+        }
+        self.open = None;
+        self.last = self.run(&kind, &item.id);
+        Some((kind, item.id))
+    }
+
+    /// Run a choice on the fixture. Returns what it did.
+    pub fn run(&mut self, kind: &MenuKind, id: &str) -> String {
+        match kind {
+            MenuKind::Page(hit) => super::page::run(hit, id),
+            MenuKind::Tab(tab) => super::tabs::run_tab(self, tab, id),
+            MenuKind::Tabs(ids) => super::tabs::run_tabs(self, ids, id),
+            MenuKind::Group(group) => super::tabs::run_group(self, group, id),
+            MenuKind::Sidebar => super::sidebar::run(self, id),
+            MenuKind::LiveFolder => super::sidebar::run_live(&mut self.live, id),
+            MenuKind::BarBackground
+            | MenuKind::BarNode(_)
+            | MenuKind::ImportButton
+            | MenuKind::Organize
+            | MenuKind::BookmarkRows { .. } => super::bookmarks::run(self, kind, id),
+            MenuKind::Download(download) => super::downloads::run(self, download, id),
+            MenuKind::History(rows) => super::history::run(self, rows, id),
+        }
+    }
 }
