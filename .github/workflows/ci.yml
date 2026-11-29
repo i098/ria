@@ -58,6 +58,8 @@ jobs:
       - uses: Swatinem/rust-cache@v2
         with:
           workspaces: rust
+      # Rune (ria-ui) links libxkbcommon when it builds the test binaries.
+      - run: sudo apt-get update && sudo apt-get install -y libxkbcommon-dev
       # The jail escape tests (crates/ria-plugin-broker/crates/jail/tests/escape.rs) need a bwrap
       # built by scripts/build-bwrap.sh (ARDIA_BWRAP) and a sandbox-capable host; only the jail unit tests run here.
       - run: cargo test --manifest-path rust/Cargo.toml --workspace --exclude ardia-plugin-jail
