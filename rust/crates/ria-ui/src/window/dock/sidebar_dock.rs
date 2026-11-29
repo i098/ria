@@ -295,25 +295,13 @@ fn side_pin(e: El, right: bool, at: f32, top: f32, bottom: f32) -> El {
     }
 }
 
-/// The window of the route `WindowDock`: the card in the dock edge and the dock over it.
-pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
-    let theme = use_theme();
-    let i = inputs();
-    let [window_width, _] = cx.layout_size(KEY).unwrap_or([1000.0, 700.0]);
-    let frame = page_frame_of(f64::from(i.inset), WINDOW_RADIUS, None);
-    let peek_at = frame.peek;
-    let (peek_left, peek_top, peek_bottom, peek_radius) = (
-        peek_at.left as f32,
-        peek_at.top as f32,
-        peek_at.bottom as f32,
-        peek_at.radius as f32,
-    );
-    let now = Instant::now();
+/// The effects of the dock that Ardia runs in `useEffect`: the empty-window peek (`useEmptyWindowPeek`) when the
+/// empty window or the enabled flag changes, and the launch peek of `RIA_DOCK=peek`. Returns the dock state after them.
+fn effects(i: &Inputs, now: Instant) -> DockUi {
     let (ui, noted) = with_ui(|ui| {
         let moving = ui.moving(now);
         let enabled = !i.open && !moving && !i.fullscreen;
         let mut noted = false;
-        // `useEmptyWindowPeek`: the effect runs when the empty window or the enabled flag changes.
         if ui.empty_seen != Some((i.empty, enabled)) {
             ui.empty_seen = Some((i.empty, enabled));
             ui.empty.enabled(enabled);
@@ -328,47 +316,18 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         }
         if i.peek_at_launch && !ui.launched {
             ui.launched = true;
-            ui.peek.show(peek_enabled(&i, moving), i.arc);
+            ui.peek.show(peek_enabled(i, moving), i.arc);
         }
         (*ui, noted)
     });
     if noted {
         with_store_mut(|s| s.note_empty_window_peek());
     }
-    let moving = ui.moving(now);
-    let closing = ui.closing(now);
-    let state = dock_state(DockInput {
-        open: i.open,
-        fullscreen: i.fullscreen,
-        moving,
-        peek_live: ui.peek.live || closing,
-        peek_leaving: closing && !ui.peek.live,
-    });
-    let peeking = peek_on_screen(state);
-    let holding = state == DockState::Peeking;
-    let resting = peeking && (i.fullscreen || (!i.open && !moving));
-    let outward = if i.right { -1.0 } else { 1.0 };
-    let dock = if i.open && !i.fullscreen { 1.0 } else { 0.0 };
+    ui
+}
 
-    set_lights(
-        cx,
-        sliding_center(
-            &SidebarLights {
-                width: i.width,
-                peeking,
-                fullscreen: i.fullscreen,
-                lights: i.lights,
-                right: i.right,
-                peek_left,
-                peek_top,
-            },
-            dock,
-            ui.peek.slide,
-        ),
-        window_width,
-    );
-
-    // `DockedLayout`: the card edge is the card inset with the dock closed, the sidebar width and gap with it open.
+/// `DockedLayout`: the card edge is the card inset with the dock closed, the sidebar width and gap with it open.
+fn card(i: &Inputs, dock: f32, radius: f32, caption: rune::Color) -> El {
     let edge = card_inset_at(dock, i.width, i.inset);
     let (left, right) = if i.right {
         (i.inset, edge)
@@ -380,16 +339,128 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     } else {
         el().pin(Some(left), Some(i.inset), Some(right), Some(i.inset))
     };
-    let card = card.key("dock-card").child(
-        Panel::new(frame.radius as f32)
+    card.key("dock-card").child(
+        Panel::new(radius)
             .build()
             .w_full()
             .h_full()
             .center()
-            .child(
-                text("View > Auto-Hide Tabs (⌘S) shows or hides the sidebar.")
-                    .color(theme.roles.text_secondary),
-            ),
+            .child(text("View > Auto-Hide Tabs (⌘S) shows or hides the sidebar.").color(caption)),
+    )
+}
+
+/// The peek panel: the window tint with its vibrancy, in the rounded frame of the peek (`SidebarDock.tsx:352-372`).
+/// A negative peek left bleeds the panel past the window edge.
+fn peek_panel(right: bool, peeking: bool, radius: f32, bleed: f32, tint: [rune::Color; 2]) -> El {
+    let (left, right) = if right { (0.0, -bleed) } else { (-bleed, 0.0) };
+    let fill = el()
+        .pin(Some(left), Some(0.0), Some(right), Some(0.0))
+        .inert()
+        .opacity(if peeking { 1.0 } else { 0.0 })
+        .child(
+            Panel::new(radius)
+                .fill(tint[0])
+                .shadow(shadow::PEEK)
+                .build()
+                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)),
+        );
+    if !peeking {
+        return fill;
+    }
+    fill.child(
+        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .clip_rounded(radius)
+            .system_material(rune::SystemMaterial::Popover)
+            .linear_gradient(PI, [(0.0, tint[0]), (1.0, tint[1])]),
+    )
+}
+
+/// What the dock shows in one build: the dock state and the values that follow from it.
+#[derive(Clone, Copy, Debug)]
+struct Shown {
+    moving: bool,
+    peeking: bool,
+    holding: bool,
+    /// A peek over a closed or full-screen dock that does not move (`restingPeek`).
+    resting: bool,
+    /// The dock value the slide ends at: 1 open, 0 closed.
+    dock: f32,
+    outward: f32,
+}
+
+fn shown(i: &Inputs, ui: &DockUi, now: Instant) -> Shown {
+    let moving = ui.moving(now);
+    let closing = ui.closing(now);
+    let at = dock_state(DockInput {
+        open: i.open,
+        fullscreen: i.fullscreen,
+        moving,
+        peek_live: ui.peek.live || closing,
+        peek_leaving: closing && !ui.peek.live,
+    });
+    let peeking = peek_on_screen(at);
+    Shown {
+        moving,
+        peeking,
+        holding: at == DockState::Peeking,
+        resting: peeking && (i.fullscreen || (!i.open && !moving)),
+        dock: if i.open && !i.fullscreen { 1.0 } else { 0.0 },
+        outward: if i.right { -1.0 } else { 1.0 },
+    }
+}
+
+/// `SidebarDock`: the sidebar sits at the window edge, or at the peek frame while it peeks, and slides out by its
+/// width as the dock closes. `layer` is the peek layer inside it.
+fn sidebar_box<S: Host>(i: &Inputs, s: &Shown, peek_at: [f32; 3], anim: Anim, layer: El) -> El {
+    let [from_edge, top, bottom] = if s.peeking { peek_at } else { [0.0; 3] };
+    let slide_out = if s.resting {
+        0.0
+    } else {
+        -i.width * s.outward * (1.0 - s.dock)
+    };
+    let sidebar = side_pin(el().key("sidebar-dock"), i.right, from_edge, top, bottom)
+        .w(i.width)
+        .offset(slide_out, 0.0)
+        .offset_motion(anim)
+        .on_hover_change(|_: &mut S, over, _: &mut Tx| peek_hover(over))
+        .child(layer);
+    if s.moving || ((i.fullscreen || !i.open) && !s.holding) {
+        sidebar.inert()
+    } else {
+        sidebar
+    }
+}
+
+/// The window of the route `WindowDock`: the card in the dock edge and the dock over it.
+pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
+    let theme = use_theme();
+    let tint = theme.window_tint;
+    let i = inputs();
+    let [window_width, _] = cx.layout_size(KEY).unwrap_or([1000.0, 700.0]);
+    let frame = page_frame_of(f64::from(i.inset), WINDOW_RADIUS, None);
+    let peek_at = frame.peek;
+    let (peek_left, peek_top, peek_radius) = (
+        peek_at.left as f32,
+        peek_at.top as f32,
+        peek_at.radius as f32,
+    );
+    let now = Instant::now();
+    let ui = effects(&i, now);
+    let s = shown(&i, &ui, now);
+
+    let lights = SidebarLights {
+        width: i.width,
+        peeking: s.peeking,
+        fullscreen: i.fullscreen,
+        lights: i.lights,
+        right: i.right,
+        peek_left,
+        peek_top,
+    };
+    set_lights(
+        cx,
+        sliding_center(&lights, s.dock, ui.peek.slide),
+        window_width,
     );
 
     // The edge strip: a closed dock reveals its peek when the pointer reaches the window edge.
@@ -399,11 +470,18 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
             .on_hover_change(|_: &mut S, over, _: &mut Tx| edge_strip(over))
     });
 
-    let (opacity, shift) = peek_layer(ui.peek.slide, peeking, resting, i.arc, i.width, outward);
+    let (opacity, shift) = peek_layer(
+        ui.peek.slide,
+        s.peeking,
+        s.resting,
+        i.arc,
+        i.width,
+        s.outward,
+    );
     check::note(Probe {
         peek: ui.peek,
         open: i.open,
-        moving,
+        moving: s.moving,
         fullscreen: i.fullscreen,
         layer: Layer {
             opacity,
@@ -411,43 +489,10 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         },
     });
 
-    // The peek panel: the window tint with its vibrancy, in the rounded frame of the peek (`SidebarDock.tsx:352-372`).
-    let bleed = peek_bleed(peek_left);
-    let tint = theme.window_tint;
-    let panel = {
-        let (left, right) = if i.right {
-            (0.0, -bleed)
-        } else {
-            (-bleed, 0.0)
-        };
-        let fill = el()
-            .pin(Some(left), Some(0.0), Some(right), Some(0.0))
-            .inert()
-            .opacity(if peeking { 1.0 } else { 0.0 })
-            .child(
-                Panel::new(peek_radius)
-                    .fill(tint[0])
-                    .shadow(shadow::PEEK)
-                    .build()
-                    .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)),
-            );
-        if peeking {
-            fill.child(
-                el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                    .clip_rounded(peek_radius)
-                    .system_material(rune::SystemMaterial::Popover)
-                    .linear_gradient(PI, [(0.0, tint[0]), (1.0, tint[1])]),
-            )
-        } else {
-            fill
-        }
-    };
-    let mut content = el()
+    let content = el()
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .clip_rounded(if s.peeking { peek_radius } else { 0.0 })
         .child(crate::sidebar::frame::view(state, cx));
-    if peeking {
-        content = content.clip_rounded(peek_radius);
-    }
     let layer = el()
         .key("dock-layer")
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
@@ -455,30 +500,16 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         .opacity_motion(ui.peek.anim)
         .offset(shift, 0.0)
         .offset_motion(ui.peek.anim)
-        .child(panel)
+        .child(peek_panel(
+            i.right,
+            s.peeking,
+            peek_radius,
+            peek_bleed(peek_left),
+            tint,
+        ))
         .child(content);
-
-    // `SidebarDock`: the sidebar sits at the window edge, or at the peek frame while it peeks, and slides out by its
-    // width as the dock closes.
-    let (top, bottom, at) = if peeking {
-        (peek_top, peek_bottom, peek_left)
-    } else {
-        (0.0, 0.0, 0.0)
-    };
-    let slide_out = if resting {
-        0.0
-    } else {
-        -i.width * outward * (1.0 - dock)
-    };
-    let mut sidebar = side_pin(el().key("sidebar-dock"), i.right, at, top, bottom)
-        .w(i.width)
-        .offset(slide_out, 0.0)
-        .offset_motion(ui.dock_anim)
-        .on_hover_change(|_: &mut S, over, _: &mut Tx| peek_hover(over))
-        .child(layer);
-    if moving || ((i.fullscreen || !i.open) && !holding) {
-        sidebar = sidebar.inert();
-    }
+    let sides = [peek_left, peek_top, peek_at.bottom as f32];
+    let sidebar = sidebar_box::<S>(&i, &s, sides, ui.dock_anim, layer);
 
     // The column cursor while the user drags the width of the sidebar.
     let resizing = i.dragging.then(|| {
@@ -493,17 +524,22 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         .linear_gradient(PI, [(0.0, tint[0]), (1.0, tint[1])])
         .label("Sidebar dock")
         .focusable(true)
-        .on_key(|_: &mut S, key, tx| {
-            let hit = is_toggle_key(key);
-            if hit {
-                toggle(tx);
-            }
-            hit
-        })
-        .child(card)
+        .on_key(|_: &mut S, key, tx| is_toggle_key(key) && toggle_hit(tx))
+        .child(card(
+            &i,
+            s.dock,
+            frame.radius as f32,
+            theme.roles.text_secondary,
+        ))
         .children(strip)
         .child(sidebar)
         .children(resizing)
+}
+
+/// [`toggle`] for a key handler that took the key.
+fn toggle_hit(tx: &mut Tx) -> bool {
+    toggle(tx);
+    true
 }
 
 #[cfg(test)]
