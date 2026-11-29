@@ -130,6 +130,7 @@ pub fn view<S: Host>(d: &DialogUi) -> El {
     .keys(keys::<S>())
     .build(&theme);
     let mut content = col()
+        .w_full()
         .child(dialog_title(heading, None, None))
         .child(form_field("Name", false, name));
     if !folder {

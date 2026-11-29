@@ -112,6 +112,7 @@ pub fn view<S: Host>(d: &DialogUi, form: &Form, active: bool) -> El {
     let new_folder =
         Push::new("New Folder").build(&theme, |s: &mut S| act(s, DialogAction::NewFolder));
     let content = col()
+        .w_full()
         .child(Text::new(heading).weight(WeightName::Semibold).build())
         .child(form_field(label, false, field.build(&theme)))
         .child(form_field(
@@ -160,6 +161,7 @@ pub fn new_folder_prompt<S: Host>(edit: &TextEdit) -> El {
     .keys(keys)
     .build(&theme);
     let content = col()
+        .w_full()
         .child(dialog_title("New Folder", None, None))
         .child(field.mt(space::L))
         .child(dialog_actions(
