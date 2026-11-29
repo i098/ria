@@ -284,8 +284,8 @@ pub fn place_card(
     side: SidebarSide,
 ) -> [f32; 2] {
     let [w, h] = size;
-    let clamp_x = |x: f32| x.max(MARGIN).min((w - CARD_WIDTH - MARGIN).max(MARGIN));
-    let clamp_y = |y: f32| y.max(MARGIN).min((h - height - MARGIN).max(MARGIN));
+    let clamp_x = |x: f32| clamp(x, w - CARD_WIDTH);
+    let clamp_y = |y: f32| clamp(y, h - height);
     if stop.anchor.is_none() || spot.width == 0.0 {
         return [
             clamp_x(w / 2.0 - CARD_WIDTH / 2.0),
@@ -293,28 +293,7 @@ pub fn place_card(
         ];
     }
     match stop.placement {
-        Some(TourStopPlacement::BesideSidebar) => {
-            let beside_y = clamp_y(spot.y + spot.height / 2.0 - 36.0);
-            let under_y = clamp_y(spot.y + spot.height + GAP);
-            match side {
-                SidebarSide::Right => {
-                    let x = spot.x - GAP - CARD_WIDTH;
-                    if x < MARGIN {
-                        [clamp_x(spot.x + spot.width - CARD_WIDTH), under_y]
-                    } else {
-                        [x, beside_y]
-                    }
-                }
-                SidebarSide::Left => {
-                    let x = spot.x + spot.width + GAP;
-                    if x + CARD_WIDTH > w - MARGIN {
-                        [clamp_x(spot.x), under_y]
-                    } else {
-                        [x, beside_y]
-                    }
-                }
-            }
-        }
+        Some(TourStopPlacement::BesideSidebar) => beside_sidebar(spot, size, height, side),
         Some(TourStopPlacement::Inside) => [
             clamp_x(spot.x + spot.width / 2.0 - CARD_WIDTH / 2.0),
             clamp_y(spot.y + spot.height * 0.7 - height / 2.0),
@@ -333,6 +312,35 @@ pub fn place_card(
             };
             [clamp_x(x), clamp_y(y)]
         }
+    }
+}
+
+/// `clampX` and `clampY` of `placeCard`: `v` kept `MARGIN` inside a layer whose far edge for the card is `end`.
+fn clamp(v: f32, end: f32) -> f32 {
+    v.max(MARGIN).min((end - MARGIN).max(MARGIN))
+}
+
+/// The `besideSidebar` case of `placeCard` (ToolTour.tsx:199-207): beside the hole towards the page, or under it
+/// when that side has no room.
+fn beside_sidebar(spot: Hole, size: [f32; 2], height: f32, side: SidebarSide) -> [f32; 2] {
+    let (x, fits, under_x) = match side {
+        SidebarSide::Right => {
+            let x = spot.x - GAP - CARD_WIDTH;
+            (x, x >= MARGIN, spot.x + spot.width - CARD_WIDTH)
+        }
+        SidebarSide::Left => {
+            let x = spot.x + spot.width + GAP;
+            (x, x + CARD_WIDTH <= size[0] - MARGIN, spot.x)
+        }
+    };
+    let end_y = size[1] - height;
+    if fits {
+        [x, clamp(spot.y + spot.height / 2.0 - 36.0, end_y)]
+    } else {
+        [
+            clamp(under_x, size[0] - CARD_WIDTH),
+            clamp(spot.y + spot.height + GAP, end_y),
+        ]
     }
 }
 
