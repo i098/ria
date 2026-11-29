@@ -14,7 +14,7 @@ use super::fixture::ConsentOwner;
 use super::{sheet, with_consent};
 use crate::host::Host;
 
-/// `SettingsConsentSheet` (SettingsConsentSheet.tsx:6-23): the sheet only for a request that Settings owns, keyed
+/// `SettingsConsentSheet` (SettingsConsentSheet.tsx:6-24): the sheet only for a request that Settings owns, keyed
 /// on its ID and hash by [`sheet::view`].
 pub fn view<S: Host>() -> El {
     let asked = with_consent(|c| {

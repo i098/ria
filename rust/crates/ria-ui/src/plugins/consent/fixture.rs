@@ -11,7 +11,7 @@
 //!
 //! Changes from Ardia:
 //! - The manifest keeps its permission lines ready to show; only the lines that depend on the context
-//!   (`consent.ts:89-104`) are made here.
+//!   (`consent.ts:65-78`) are made here.
 
 /// `ConsentVerb` (consentWords.ts:3).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -63,9 +63,9 @@ pub struct Manifest {
     pub title: String,
     pub description: String,
     pub icon: Option<&'static str>,
-    /// The runtime and permission lines (`consent.ts:89`).
+    /// The runtime and permission lines (`consent.ts:67`).
     pub lines: Vec<ConsentLine>,
-    /// The settings, page, command and tool lines (`consent.ts:91-100`).
+    /// The settings, page, command and tool lines (`consent.ts:69-74`).
     pub more: Vec<ConsentLine>,
     /// `permissions.control`.
     pub control: bool,
@@ -96,7 +96,7 @@ pub enum ConsentOwner {
     Onboarding,
 }
 
-/// `ConsentContext` (consent.ts:85).
+/// `ConsentContext` (consent.ts:61).
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 pub struct ConsentContext {
     pub control_off: bool,
@@ -104,10 +104,10 @@ pub struct ConsentContext {
     pub moves_profiles: u32,
 }
 
-/// `CONTROL_OFF_LINE` (consent.ts:87).
+/// `CONTROL_OFF_LINE` (consent.ts:63).
 pub const CONTROL_OFF_LINE: &str = "Control is off, as you set it, and installing this leaves it off. To let programs drive Ardia, turn on \u{201c}Let programs control Ardia\u{201d} in Settings \u{203a} Advanced";
 
-/// `consentLines` (consent.ts:89-104) over the ready lines of the manifest.
+/// `consentLines` (consent.ts:65-78) over the ready lines of the manifest.
 pub fn consent_lines(m: &Manifest, context: ConsentContext) -> Vec<ConsentLine> {
     let mut lines = m.lines.clone();
     if m.control && context.control_off {

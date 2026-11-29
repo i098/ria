@@ -55,7 +55,7 @@ pub fn with_consent<R>(f: impl FnOnce(&mut Consent) -> R) -> R {
     CONSENT.with(|c| f(&mut c.borrow_mut()))
 }
 
-/// The plugin approval trigger of Settings and onboarding (SettingsConsentSheet.tsx:6-21, PluginsStep.tsx:8):
+/// The plugin approval trigger of Settings and onboarding (SettingsConsentSheet.tsx:6-24, PluginsStep.tsx:8):
 /// `owner` asks for approval and the sheet opens.
 pub fn ask<S: Host>(state: &mut S, owner: ConsentOwner) {
     with_consent(|c| c.fixture.request(owner));

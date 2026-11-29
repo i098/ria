@@ -36,7 +36,7 @@ pub struct ConsentKeyState {
     pub space_down: bool,
 }
 
-/// `consentKeyDown` (consentKeys.ts:13-30): the next state and the button to press.
+/// `consentKeyDown` (consentKeys.ts:13-28): the next state and the button to press.
 pub fn consent_key_down(
     state: ConsentKeyState,
     e: &KeyEvent,
@@ -106,7 +106,7 @@ fn takes_key(e: &KeyEvent) -> bool {
     matches!(&e.key, Key::Escape | Key::Tab) || matches!(&e.key, Key::Text(t) if t == " ")
 }
 
-/// `consentKeyUp` (consentKeys.ts:32).
+/// `consentKeyUp` (consentKeys.ts:30).
 pub fn consent_key_up(state: ConsentKeyState, e: &KeyEvent) -> ConsentKeyState {
     match &e.key {
         Key::Text(t) if t == " " => ConsentKeyState {
@@ -126,14 +126,14 @@ pub fn sheet_key(request: &ConsentRequest) -> String {
     format!("plugin-consent-{}:{}", request.id, request.hash)
 }
 
-/// `close` (PluginConsentSheet.tsx:27-29): the sheet goes only when the owner accepts the request ID.
+/// `close` (PluginConsentSheet.tsx:28-30): the sheet goes only when the owner accepts the request ID.
 fn close<S: Host>(s: &mut S, owner: ConsentOwner, id: u64) {
     if with_consent(|c| c.fixture.dismiss_as(owner, id)) {
         closed(s);
     }
 }
 
-/// `confirm` (PluginConsentSheet.tsx:30-32).
+/// `confirm` (PluginConsentSheet.tsx:31-33).
 fn confirm<S: Host>(s: &mut S, owner: ConsentOwner, id: u64) {
     if with_consent(|c| c.fixture.confirm_as(owner, id)) {
         closed(s);
@@ -154,7 +154,7 @@ fn press<S: Host>(s: &mut S, owner: ConsentOwner, id: u64, button: ConsentButton
     }
 }
 
-/// `PluginConsentSheet` (PluginConsentSheet.tsx:16-81) for `request`, answered as `owner`.
+/// `PluginConsentSheet` (PluginConsentSheet.tsx:16-83) for `request`, answered as `owner`.
 pub fn view<S: Host>(request: &ConsentRequest, owner: ConsentOwner) -> El {
     let theme = use_theme();
     let key = sheet_key(request);
@@ -281,7 +281,7 @@ pub fn view<S: Host>(request: &ConsentRequest, owner: ConsentOwner) -> El {
     )
 }
 
-/// `Ring` (PluginConsentSheet.tsx:83-85): the accent ring of the selected action, clear when it is not selected.
+/// `Ring` (PluginConsentSheet.tsx:85-87): the accent ring of the selected action, clear when it is not selected.
 fn ring(key: &'static str, on: bool, child: El) -> El {
     let theme = use_theme();
     el().key(key)
