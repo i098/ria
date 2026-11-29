@@ -53,7 +53,7 @@ fn loading_field(pane: &Pane) -> El {
         .w(FIELD_WIDTH)
         .h(height)
         .mx(space::M)
-        .corners(radius)
+        .corners([radius; 4])
         .fill(palette.pill)
         .child(load_fill::load_fill(
             &pane.tab,
