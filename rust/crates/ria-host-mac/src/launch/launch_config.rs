@@ -126,6 +126,8 @@ pub struct LaunchConfig {
     data_handle: File,
     config_handle: Option<File>,
     pub background: bool,
+    /// The route of `RIA_OPEN` (`ria-ui` kebab name), or None when it is absent or names no screen.
+    pub open: Option<ria_ui::route::Route>,
     pub remote_debugging_port: Option<u16>,
     pub isolated: bool,
     pub test_instance: bool,
@@ -147,6 +149,7 @@ impl LaunchConfig {
     ) -> io::Result<Self> {
         let mut data_dir = None;
         let mut background = false;
+        let mut open = None;
         let mut remote_debugging_port = None;
         let mut instance = BTreeMap::new();
         let mut switches = BTreeMap::new();
@@ -157,6 +160,10 @@ impl LaunchConfig {
             match name {
                 "RIA_DATA_DIR" => data_dir = present(value),
                 "RIA_BACKGROUND" => background = !matches!(value, "" | "0"),
+                "RIA_OPEN" => {
+                    open = Some(ria_ui::env::route_from(value))
+                        .filter(|route| *route != ria_ui::route::Route::home());
+                }
                 "RIA_REMOTE_DEBUGGING_PORT" => remote_debugging_port = port(value),
                 "RIA_INSTANCE" => instance = keyed_entries(value, INSTANCE_KEYS, &[], name),
                 "RIA_SWITCHES" => {
@@ -217,6 +224,7 @@ impl LaunchConfig {
             data_handle,
             config_handle,
             background,
+            open,
             remote_debugging_port,
             isolated,
             test_instance,

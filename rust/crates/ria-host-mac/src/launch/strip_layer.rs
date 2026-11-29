@@ -37,13 +37,20 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use objc2::rc::Retained;
-use objc2_foundation::NSString;
+use objc2::{MainThreadMarker, MainThreadOnly};
+use objc2_app_kit::{NSBackingStoreType, NSWindow, NSWindowStyleMask};
+use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use ria_core::omnibox::omnibox::resolve_input;
 use ria_engine::call::{ActionQueue, main_queue};
 use ria_engine::types::{Number, TabStripCommand};
 use ria_surface::{WindowHost as Surface, WindowSpec};
-use rune::tok::{self, type_};
-use rune::{AppSpec, Color, Cx, El, TextEdit, col, edit_access, el, row, text, text_input};
+use ria_ui::host::{
+    CLOSE_W, GAP, Host, INNER_GAP, NAV_W, PAD, PAGE_SLOT, PIN_W, Router, STRIP_HEIGHT, StripAction,
+    TAB_W, TOOLBAR_HEIGHT, TabAction, Ui,
+};
+use ria_ui::route::Route;
+use ria_ui::windows::{Kind, WindowKind};
+use rune::{AppSpec, Cx, El, TextEdit, col};
 
 use crate::core::bindings::{Tab, Window};
 use crate::tabs::ardia_tab_strip::StripCommandResult;
@@ -58,18 +65,7 @@ pub const LAUNCH_KEY: &str = "launch";
 /// How often the layer reads the tab list of the window.
 const POLL: Duration = Duration::from_millis(500);
 
-const HEIGHT: f32 = 44.0;
 const TITLE_BAR: f64 = 40.0;
-const PAD: f64 = 12.0;
-const GAP: f64 = 8.0;
-const INNER_GAP: f64 = 4.0;
-const TAB_W: f64 = 112.0;
-const PIN_W: f64 = 40.0;
-const CLOSE_W: f64 = 28.0;
-const BUTTON_H: f64 = 28.0;
-const TITLE_CHARS: usize = 12;
-const TOOLBAR_H: f32 = 40.0;
-const NAV_W: f64 = 32.0;
 // shortcut: the default search engine is fixed to Google, upgrade when the settings store (slice 2.x) is wired in.
 const SEARCH: &str = "https://www.google.com/search?q=%s";
 
@@ -91,7 +87,7 @@ pub fn button_center(index: usize, button: Button) -> (f64, f64) {
     };
     (
         group + offset + width / 2.0,
-        TITLE_BAR + f64::from(HEIGHT) / 2.0,
+        TITLE_BAR + f64::from(STRIP_HEIGHT) / 2.0,
     )
 }
 
@@ -117,7 +113,7 @@ pub fn toolbar_center(tool: Tool) -> (f64, f64) {
     };
     (
         x,
-        TITLE_BAR + f64::from(HEIGHT) + f64::from(TOOLBAR_H) / 2.0,
+        TITLE_BAR + f64::from(STRIP_HEIGHT) + f64::from(TOOLBAR_HEIGHT) / 2.0,
     )
 }
 
@@ -142,18 +138,11 @@ impl Row {
     }
 }
 
-/// A press in the strip or the toolbar.
+/// A press in the strip or the toolbar, as the shell of `ria-ui` sends it.
 #[derive(Clone)]
 enum Action {
-    Select(String),
-    TogglePin(String),
-    Close(String),
-    Back,
-    Forward,
-    Reload,
-    NewTab,
-    /// The text of the address field, as the user typed it.
-    Go(String),
+    Strip(StripAction),
+    Tab(TabAction),
 }
 
 /// What the active tab shows in the toolbar.
@@ -184,12 +173,13 @@ pub struct StripState {
 type ChangedFn = Rc<dyn Fn(&[Row])>;
 type Shared = Rc<RefCell<StripState>>;
 
-/// The state of each Rune layer. The strip state is shared by both layers; the address text belongs to the chrome
-/// layer (`WindowHost::edit_chrome`).
+/// The state of each Rune layer. The strip state is shared by both layers; the address text and the routes of the
+/// `ria-ui` shell belong to the chrome layer (`WindowHost::edit_chrome`).
 #[derive(Clone, Default)]
 struct ChromeState {
     strip: Shared,
     address: TextEdit,
+    ui: Ui,
 }
 
 impl ChromeState {
@@ -200,196 +190,145 @@ impl ChromeState {
     }
 }
 
-fn chrome(state: &ChromeState, cx: &mut Cx<ChromeState>) -> El {
-    let dark = cx.system_dark();
-    let strip = state.strip.borrow();
-    let tabs = strip.rows.iter().fold(row().gap(GAP as f32), |tabs, tab| {
-        tabs.child(tab_group(tab, dark))
-    });
-    col()
-        .w_full()
-        .h_full()
-        .fill(Color::TRANSPARENT)
-        .child(tabs.w_full().h(HEIGHT).px(PAD as f32).center_y())
-        .child(toolbar(state, &strip.nav, dark))
-        .child(el().key("page").w_full().grow(1.0))
-}
-
-/// Back, forward, reload and new tab, then the address field. A key such as `back` is the name a test finds the
-/// control by.
-fn toolbar(state: &ChromeState, nav: &Nav, dark: bool) -> El {
-    let theme = tok::theme(dark);
-    let tool = |key: &str, label: &str, caption: &str, enabled: bool, action: Action| {
-        let tool = button(
-            dark,
-            key.into(),
-            "button",
-            label.into(),
-            NAV_W,
-            false,
-            caption.into(),
-        );
-        if enabled {
-            tool.on_press(move |state: &mut ChromeState| state.send(action.clone()))
-        } else {
-            tool.disabled(true).opacity(0.4)
-        }
-    };
-    let field = text_input(&state.address, type_::BODY)
-        .single_line()
-        .key("address")
-        .label("Address")
-        .grow(1.0)
-        .min_w(0.0)
-        .color(theme.text)
-        .placeholder("Search or enter address", theme.text_secondary)
-        .caret(theme.text, tok::accent(0, dark).alpha(0.4))
-        .on_edit(edit_access(|state: &mut ChromeState| &mut state.address))
-        .on_submit(|state: &mut ChromeState, _| {
-            let text = state.address.text.clone();
-            state.send(Action::Go(text));
-        });
-    row()
-        .w_full()
-        .h(TOOLBAR_H)
-        .px(PAD as f32)
-        .gap(GAP as f32)
-        .center_y()
-        .child(tool("back", "Back", "\u{2190}", nav.back, Action::Back))
-        .child(tool(
-            "forward",
-            "Forward",
-            "\u{2192}",
-            nav.forward,
-            Action::Forward,
-        ))
-        .child(tool("reload", "Reload", "\u{21bb}", true, Action::Reload))
-        .child(tool("new-tab", "New tab", "+", true, Action::NewTab))
-        .child(
-            row()
-                .h(BUTTON_H as f32)
-                .grow(1.0)
-                .min_w(0.0)
-                .px(10.0)
-                .radius(8.0)
-                .fill(theme.control_off)
-                .center_y()
-                .child(field)
-                // A key event needs the key window, so an assistive client cannot press Return while Ria runs in the
-                // background. This control takes the same action and draws nothing: zero size, no gap, no padding.
-                .child(
-                    el().key("go")
-                        .role("button")
-                        .label("Go")
-                        .size(0.0, 0.0)
-                        .on_press(|state: &mut ChromeState| {
-                            let text = state.address.text.clone();
-                            state.send(Action::Go(text));
-                        }),
-                ),
-        )
-}
-
-/// One rounded control of the strip or the toolbar; `on` fills it with the accent.
-fn button(
-    dark: bool,
-    key: String,
-    role: &'static str,
-    label: String,
-    width: f64,
-    on: bool,
-    caption: String,
-) -> El {
-    let theme = tok::theme(dark);
-    let fill = if on {
-        tok::accent(0, dark)
-    } else {
-        theme.control_off
-    };
-    el().key(key)
-        .role(role)
-        .label(label)
-        .focusable(true)
-        .h(BUTTON_H as f32)
-        .w(width as f32)
-        .radius(8.0)
-        .fill(fill)
-        .center()
-        .child(text(caption).font(type_::LABEL).color(theme.text))
-}
-
-fn tab_group(tab: &Row, dark: bool) -> El {
-    let button = |name: &str, role: &'static str, label: String, width, on, caption: String| {
-        button(
-            dark,
-            format!("{name}:{}", tab.key),
-            role,
-            label,
-            width,
-            on,
-            caption,
-        )
-    };
-    let (select, pin, close) = (
-        action_key(&tab.key, Action::Select),
-        action_key(&tab.key, Action::TogglePin),
-        action_key(&tab.key, Action::Close),
-    );
-    row()
-        .gap(INNER_GAP as f32)
-        .child(
-            button(
-                "select",
-                "tab",
-                tab.title.clone(),
-                TAB_W,
-                tab.active,
-                short(&tab.title),
-            )
-            .focus_selected(tab.active)
-            .checked(tab.active)
-            .on_press(select),
-        )
-        .child(
-            button(
-                "pin",
-                "button",
-                format!("{} {}", if tab.pinned { "Unpin" } else { "Pin" }, tab.title),
-                PIN_W,
-                tab.pinned,
-                if tab.pinned { "Pinned" } else { "Pin" }.into(),
-            )
-            .on_press(pin),
-        )
-        .child(
-            button(
-                "close",
-                "button",
-                format!("Close {}", tab.title),
-                CLOSE_W,
-                false,
-                "x".into(),
-            )
-            .on_press(close),
-        )
-}
-
-/// The press handler that sends `make(key)` through the layer.
-fn action_key(key: &str, make: fn(String) -> Action) -> impl Fn(&mut ChromeState) + 'static {
-    let key = key.to_owned();
-    move |state: &mut ChromeState| state.send(make(key.clone()))
-}
-
-fn short(title: &str) -> String {
-    if title.chars().count() <= TITLE_CHARS {
-        return title.to_owned();
+impl Host for ChromeState {
+    fn ui(&self) -> &Ui {
+        &self.ui
     }
-    let head: String = title.chars().take(TITLE_CHARS - 1).collect();
-    format!("{head}\u{2026}")
+
+    fn ui_mut(&mut self) -> &mut Ui {
+        &mut self.ui
+    }
+
+    fn address(&self) -> &TextEdit {
+        &self.address
+    }
+
+    fn address_mut(&mut self) -> &mut TextEdit {
+        &mut self.address
+    }
+
+    fn can_go_back(&self) -> bool {
+        self.strip.borrow().nav.back
+    }
+
+    fn can_go_forward(&self) -> bool {
+        self.strip.borrow().nav.forward
+    }
+
+    fn tabs(&self) -> Vec<ria_ui::host::StripTab> {
+        self.strip
+            .borrow()
+            .rows
+            .iter()
+            .map(|row| ria_ui::host::StripTab {
+                key: row.key.clone(),
+                title: row.title.clone(),
+                active: row.active,
+                pinned: row.pinned,
+            })
+            .collect()
+    }
+
+    fn strip(&mut self, action: StripAction) {
+        // A selected tab shows its page; the next read shows the New Tab page again when that tab is blank.
+        if matches!(action, StripAction::Select(_)) && self.ui.router.current() != Route::NewTab {
+            self.ui.router.home();
+        }
+        self.send(Action::Strip(action));
+    }
+
+    fn tab(&mut self, action: TabAction) {
+        // A typed address loads in the tab's page, so the page shows in place of the route's screen.
+        if matches!(action, TabAction::Go(_)) {
+            self.ui.router.home();
+        }
+        self.send(Action::Tab(action));
+    }
+}
+
+/// Ardia shows the New Tab page in place of a blank tab's page; a tab that loads a URL shows its page again. Another
+/// route, such as the one `RIA_OPEN` names, stays until the user leaves it.
+fn show_new_tab(router: &mut Router, url: &str) {
+    match router.current() {
+        Route::Home if url == BLANK_URL => router.replace(Route::NewTab),
+        Route::NewTab if url != BLANK_URL => router.home(),
+        _ => {}
+    }
 }
 
 fn overlay(_: &ChromeState, _: &mut Cx<ChromeState>) -> El {
     col().w_full().h_full()
+}
+
+/// The Rune layers of a window: the `ria-ui` shell over the page slot, and an empty overlay layer.
+// shortcut: overlay routes draw in the shell's column, under a loaded page; move them to the overlay layer when a
+// user path opens an overlay over a page.
+fn spec() -> WindowSpec<ChromeState> {
+    WindowSpec {
+        chrome: AppSpec::new(
+            "Ria strip",
+            (1360.0, 860.0),
+            ChromeState::default,
+            ria_ui::shell::view,
+        ),
+        overlay: AppSpec::new(
+            "Ria overlay",
+            (1360.0, 860.0),
+            ChromeState::default,
+            overlay,
+        ),
+        page_slot: PAGE_SLOT,
+        // shortcut: no IME reconversion in the address field, upgrade with the Rune UI text fields (phase 4).
+        text_snapshot: |_| None,
+    }
+}
+
+/// A window of its own for a route such as Settings (`settingsWindows.ts:72-90`): the `ria-ui` root of its kind,
+/// with no tab and no page. With `background`, the window shows behind the others and takes no focus.
+fn utility_window(
+    mtm: MainThreadMarker,
+    kind: Kind,
+    background: bool,
+    queue: Rc<ActionQueue>,
+) -> Result<(Retained<NSWindow>, Surface<ChromeState>), String> {
+    // SAFETY: a new titled window on the main thread; the caller keeps it, so it is not released when closed.
+    let window = unsafe {
+        let window = NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(mtm),
+            NSRect::new(NSPoint::new(200.0, 200.0), NSSize::new(860.0, 640.0)),
+            NSWindowStyleMask::Titled
+                | NSWindowStyleMask::Closable
+                | NSWindowStyleMask::Miniaturizable
+                | NSWindowStyleMask::Resizable,
+            NSBackingStoreType::Buffered,
+            false,
+        );
+        window.setReleasedWhenClosed(false);
+        window
+    };
+    let title = match kind {
+        Kind::Settings => "Settings",
+        Kind::Import => "Import from Another Browser",
+        Kind::LittleArdia => "Ria",
+    };
+    window.setTitle(&NSString::from_str(title));
+    let content = window
+        .contentView()
+        .ok_or("the window has no content view")?;
+    let state = ChromeState {
+        ui: Ui {
+            kind: WindowKind::Utility(kind),
+            ..Ui::default()
+        },
+        ..ChromeState::default()
+    };
+    let surface = Surface::new(&content, state, spec(), queue)?;
+    if background {
+        window.orderBack(None);
+    } else {
+        window.makeKeyAndOrderFront(None);
+    }
+    Ok((window, surface))
 }
 
 /// The keys in the order Ardia's strip sends with `arrange` after a pin press (`chromeTabs.ts:143-159`):
@@ -486,17 +425,22 @@ fn read_rows(host: &WindowHost, previous: &[Row]) -> Option<Vec<Row>> {
 pub struct StripLayer {
     /// Keeps the surface alive until drop.
     _surface: Rc<Surface<ChromeState>>,
+    /// The window of its own that `RIA_OPEN` opened, such as Settings.
+    _utility: Option<(Retained<NSWindow>, Surface<ChromeState>)>,
     state: Shared,
 }
 
 impl StripLayer {
-    /// Key the launch tab, host the Rune layers in the window, and show the page inside them.
+    /// Key the launch tab, host the Rune layers in the window, and show the page inside them. `open` is the route of
+    /// `RIA_OPEN`: it shows over the page, or in a window of its own.
     pub(super) fn install(
         host: &Rc<WindowHost>,
         core: &Window,
         tab: &Tab,
         changed: ChangedFn,
         save: ChangedFn,
+        open: Option<Route>,
+        background: bool,
     ) -> Result<Self, String> {
         let profile = core.active_profile().ok_or("the window has no profile")?;
         let page = host
@@ -519,23 +463,20 @@ impl StripLayer {
                 }
             }));
         });
-        let spec = WindowSpec {
-            chrome: AppSpec::new("Ria strip", (1360.0, 860.0), ChromeState::default, chrome),
-            overlay: AppSpec::new(
-                "Ria overlay",
-                (1360.0, 860.0),
-                ChromeState::default,
-                overlay,
-            ),
-            page_slot: "page",
-            // shortcut: no IME reconversion in the address field, upgrade with the Rune UI text fields (phase 4).
-            text_snapshot: |_| None,
-        };
+        let mut ui = Ui::default();
+        let kind = open.and_then(|route| ui.open(route));
         let chrome_state = ChromeState {
             strip: state.clone(),
             address: TextEdit::default(),
+            ui,
         };
-        let surface = Rc::new(Surface::new(&core.host_view(), chrome_state, spec, queue)?);
+        let view = core.host_view();
+        let surface = Rc::new(Surface::new(&view, chrome_state, spec(), queue.clone())?);
+        let utility = kind.and_then(|kind| {
+            utility_window(view.mtm(), kind, background, queue)
+                .inspect_err(|error| eprintln!("[ria] RIA_OPEN window: {error}"))
+                .ok()
+        });
         surface.set_page(Some(&page));
         refresh(host, &surface, &state);
         let (host, surface_weak, state_weak) = (
@@ -551,6 +492,7 @@ impl StripLayer {
         poll(host, surface_weak, state_weak);
         Ok(Self {
             _surface: surface,
+            _utility: utility,
             state,
         })
     }
@@ -714,9 +656,9 @@ fn address_text(url: &str) -> &str {
     if url == BLANK_URL { "" } else { url }
 }
 
-/// Show the active tab's URL and history in the toolbar. The address text changes only when the tab or its URL
-/// changed since the last read, so a read does not overwrite what the user is typing. When the chrome layer is busy
-/// the change waits for the next read.
+/// Show the active tab's URL and history in the toolbar, and the New Tab page for a blank tab. The address text changes
+/// only when the tab or its URL changed since the last read, so a read does not overwrite what the user is typing.
+/// When the chrome layer is busy the change waits for the next read.
 fn sync_nav(
     surface: &Surface<ChromeState>,
     state: &Shared,
@@ -740,7 +682,10 @@ fn sync_nav(
     };
     if moved
         && surface
-            .edit_chrome(|chrome| chrome.address.replace_text(address_text(&nav.url)))
+            .edit_chrome(|chrome| {
+                chrome.address.replace_text(address_text(&nav.url));
+                show_new_tab(&mut chrome.ui.router, &nav.url);
+            })
             .is_none()
     {
         return;
@@ -755,7 +700,7 @@ fn run(host: &WindowHost, state: &Shared, action: Action) {
         (Number(f64::from(state.strip)), state.rows.clone())
     };
     match action {
-        Action::Select(key) => {
+        Action::Strip(StripAction::Select(key)) => {
             // `state/tabs/tabReveal.ts:106` calls `revealTab` when the selection changes, before the page switch settles.
             host.hooks().reveal_tab(&key, None);
             if let StripCommandResult::Done(_) = host.strip_command(
@@ -768,7 +713,7 @@ fn run(host: &WindowHost, state: &Shared, action: Action) {
                 set_active(state, &key);
             }
         }
-        Action::TogglePin(key) => {
+        Action::Strip(StripAction::TogglePin(key)) => {
             if let Some((keys, count)) = arrange_toggle(&rows, &key) {
                 host.strip_command(
                     Number(1.0),
@@ -780,7 +725,7 @@ fn run(host: &WindowHost, state: &Shared, action: Action) {
                 );
             }
         }
-        Action::Close(key) => {
+        Action::Strip(StripAction::Close(key)) => {
             if rows.len() < 2 {
                 return;
             }
@@ -801,7 +746,7 @@ fn run(host: &WindowHost, state: &Shared, action: Action) {
             }
             tab.close();
         }
-        Action::NewTab => {
+        Action::Tab(TabAction::NewTab) => {
             let Some(window) = host.main() else {
                 return;
             };
@@ -813,7 +758,7 @@ fn run(host: &WindowHost, state: &Shared, action: Action) {
             let id = host.chrome().tab_registry().borrow_mut().browser_id(&tab);
             state.borrow_mut().want_active = Some(format!("tab:{id}"));
         }
-        action @ (Action::Back | Action::Forward | Action::Reload | Action::Go(_)) => {
+        Action::Tab(action) => {
             if let Some((_, tab)) = active_tab(host, &rows) {
                 navigate_tab(&tab, action);
             }
@@ -821,12 +766,12 @@ fn run(host: &WindowHost, state: &Shared, action: Action) {
     }
 }
 
-fn navigate_tab(tab: &Tab, action: Action) {
+fn navigate_tab(tab: &Tab, action: TabAction) {
     match action {
-        Action::Back if tab.can_go_back() => tab.go_back(),
-        Action::Forward if tab.can_go_forward() => tab.go_forward(),
-        Action::Reload => tab.reload(),
-        Action::Go(text) => {
+        TabAction::Back if tab.can_go_back() => tab.go_back(),
+        TabAction::Forward if tab.can_go_forward() => tab.go_forward(),
+        TabAction::Reload => tab.reload(),
+        TabAction::Go(text) => {
             let url = resolve_input(&text, SEARCH);
             if !url.is_empty() {
                 tab.load_url(&NSString::from_str(&url), true);
@@ -929,6 +874,19 @@ mod tests {
         assert_eq!(address_text("https://example.com/"), "https://example.com/");
     }
 
+    #[test]
+    fn a_blank_tab_shows_the_new_tab_page_until_it_loads() {
+        let mut router = Router::default();
+        show_new_tab(&mut router, BLANK_URL);
+        assert_eq!(router.current(), Route::NewTab);
+        show_new_tab(&mut router, "https://example.com/");
+        assert_eq!(router.current(), Route::home());
+        // A route that `RIA_OPEN` opened stays over a blank tab.
+        router.push(Route::HistoryPage);
+        show_new_tab(&mut router, BLANK_URL);
+        assert_eq!(router.current(), Route::HistoryPage);
+    }
+
     /// The background route of issue #206: an assistive client sets the address value and presses Go; no key event or
     /// key window is involved. The selected tab reports its state to the same client.
     #[test]
@@ -943,15 +901,23 @@ mod tests {
         }));
         let log = sent.clone();
         strip.borrow_mut().send = Some(Box::new(move |action| {
-            if let Action::Go(text) = action {
+            if let Action::Tab(TabAction::Go(text)) = action {
                 log.borrow_mut().push(text);
             }
         }));
+        let mut ui = Ui::default();
+        ui.router.replace(Route::NewTab);
         let state = ChromeState {
             strip,
             address: TextEdit::default(),
+            ui,
         };
-        let mut rt = Runtime::new(state, chrome, (900.0, 200.0), Env::new(true, 1.0));
+        let mut rt = Runtime::new(
+            state,
+            ria_ui::shell::view,
+            (900.0, 200.0),
+            Env::new(true, 1.0),
+        );
         rt.frame(0.0);
         assert!(rt.accessibility_action(
             "address",
@@ -963,6 +929,11 @@ mod tests {
         assert!(rt.accessibility_action("go", Ak::Click, None));
         rt.frame(0.0);
         assert_eq!(*sent.borrow(), ["example.com"]);
+        assert_eq!(
+            rt.state.ui.router.current(),
+            Route::home(),
+            "the page shows"
+        );
 
         let tree = rt.accessibility_tree();
         let toggled = |key: &str| {

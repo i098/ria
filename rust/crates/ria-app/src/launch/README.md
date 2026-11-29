@@ -71,6 +71,9 @@ Ria filters reserved engine switches from both inputs, including the profile, pr
 Ria accepts `RIA_REMOTE_DEBUGGING_PORT` only with an isolated profile and a build without a distribution signature.
 The same restriction applies to `RIA_TEST` and `RIA_TRACE`.
 Set `RIA_BACKGROUND=1` to start without bringing Ria to the front.
+Set `RIA_OPEN` to the kebab name of a `ria-ui` route to open that screen at launch, for example `RIA_OPEN=settings` or `RIA_OPEN=history-page`. `rust/UI-STATUS.md` lists the routes.
+A Settings, Import or Little Ardia route opens a window of its own; a page route shows in place of the page; an overlay route shows over it.
+An unknown name opens the normal browser window.
 
 ## Run the app binary
 
@@ -89,7 +92,8 @@ RIA_DATA_DIR="$scratch/profile" "$app/MacOS/ria-app"
 
 ## Use the app
 
-Ria opens one window with a tab strip and one `about:blank` tab.
+Ria opens one window with a tab strip and one `about:blank` tab, which shows the New Tab page.
+A blank tab shows the New Tab page in place of its page; when the tab loads a URL, its page shows again.
 Click the address field, type `https://example.com`, and press Return.
 Use Back and Forward to move through the tab's history.
 Use Reload to load the current page again.
@@ -110,5 +114,6 @@ On the next launch, Ria restores the saved tabs, or shows `about:blank` if the p
 `host_launch::run` builds one `WindowHost` (`ria-host-mac/src/launch/window_host.rs`): the `ChromeWindowHost`, its shared `TabStrips`, and the `Popups` built on them.
 The engine hooks for popup permissions and for popup windows that Chromium makes go to it, and `WindowHost::strip_command` routes `tabs.stripCommand` into the shared `TabStrips`.
 The browser window also hosts a Rune tab strip layer around the page (`strip_layer.rs`, through `ria-surface`). The strip shows every tab of the window: a tab button, a pin button and a close button for each. A press selects, pins (the pinned tab moves first, by an Arrange command through `WindowHost::strip_command`) or closes the tab. The strip reads the tab list every 500 ms. A toolbar row under the strip has back, forward, reload, new tab and an address field for the active tab: Return in the field loads a URL, or a Google search for other text (`ria_core::omnibox::resolve_input`); a new tab opens `about:blank` with an empty field. Back and forward are dimmed when the tab has no history in that direction. Check L covers three tabs, the three presses, the toolbar and the restored-layout relaunch.
+The layer draws the `ria-ui` shell (`ria_ui::shell::view`) over placeholder data: the strip, the toolbar, the bookmarks bar, then the page slot or the screen of the current route, and the overlay routes. No store is wired to it yet.
 `WindowHost::page_for` makes one `ArdiaWebView` per tab and shows it in the Rune page slot, where every tab's page stays mounted and only the active one is visible. The host starts the paint probe over those views, and the system-signals host switches `ACFieldTiming` on and off.
 `blaze test -p ria-host-mac --test live_windows` checks, through this host, that an Arrange command pins a popup tab and that moving the tab out of the popup clears the pin.
