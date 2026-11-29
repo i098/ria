@@ -187,6 +187,7 @@ pub struct Ui {
     pub report: crate::report::ReportSource, // The Report a Problem sheet of the window (issue #252).
     pub split: crate::split_view::SplitState, // Split view source, dividers and empty-pane field (issue #236).
     pub hover_card: crate::sidebar::hover_card::card::CardUi, // The query of the hover card's group panel (issue #233).
+    pub rows: crate::sidebar::rows::placeholder::RowsUi, // The placeholder store of the sidebar rows (issue #235).
 }
 
 impl Ui {
