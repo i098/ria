@@ -17,8 +17,8 @@
 //! - [`window_buttons_choosable`] and [`has_menu_bar`]: lib/windowChrome and lib/platformFeatures.
 //! - [`use_sidebar_high_contrast`]: state/sidebar/textLook, with the system "Increase contrast" off.
 //!
-//! `RIA_APPEARANCE_STATE` seeds the placeholders once, for a proof render: a comma list of `dark`, `ctrl-tab-custom`,
-//! `minimalism`, `scale-<percent>` and `corners-<points>`.
+//! `RIA_APPEARANCE_STATE` seeds the placeholders once, for a proof render: a comma list of `light`, `dark`,
+//! `ctrl-tab-custom`, `minimalism`, `scale-<percent>` and `corners-<points>`.
 
 use std::cell::{Cell, RefCell};
 
@@ -120,6 +120,7 @@ fn seed_once() {
         update_placeholder_settings(|s| {
             match token {
                 "dark" => s.appearance = SettingsAppearance::Dark,
+                "light" => s.appearance = SettingsAppearance::Light,
                 "minimalism" => s.minimalism_mode = true,
                 _ => {}
             }
