@@ -646,8 +646,7 @@ mod engine {
     fn a_drag_outside_the_window_has_no_drop() {
         let m = mixed_scene(false, false);
         let mut c = mount_mixed(&m);
-        // The window reports the pointer outside it (`tabDragOutside`).
-        c.store.outside = true;
+        // `windowUnder`: the placeholder window ends at y 0, so -3000 is outside it.
         let t = Trace::record(&mut c, &tab("c"), (26.0, 450.0), &[(60.0, -3000.0)]);
         assert_eq!(t.at("move 60,-3000").drop.drop, Drop::None);
         c.end(false);
@@ -1046,6 +1045,138 @@ mod engine {
             "row into the pinned rows"
         );
         assert_eq!(case(at(a, 0.5, 0.1), false), (true, true), "row cancelled");
+    }
+
+    /// `listScene` (`dragSession.test.mjs:16-29`): two tiles, the pinned row `p1`, and `a` to `d` in the list.
+    fn list_scene() -> (Scene, Controller) {
+        let mut l = Scene::new(60.0);
+        let grid = l.tiles(&["t1", "t2"], false);
+        l.skip(20.0);
+        let pinned_top = l.y;
+        l.row("p1", &Place::section(Section::PinnedRows))
+            .tail(Section::PinnedGroups)
+            .skip(10.0);
+        let list_top = l.y;
+        let d = Place::default();
+        l.row("a", &d)
+            .row("b", &d)
+            .row("c", &d)
+            .row("d", &d)
+            .tail(Section::List);
+        let mut regions = vec![("tiles", grid)];
+        regions.extend(regions_of(&[
+            ("pinnedGroups", pinned_top, list_top),
+            ("list", list_top, l.y),
+        ]));
+        let mut store = SampleStore {
+            home: None,
+            ..SampleStore::default()
+        };
+        store.settings.balanced_top_apps = false;
+        store.tile_tabs = ["t1".to_owned(), "t2".to_owned()].into();
+        let c = mount(
+            &l.entries,
+            Mount {
+                regions,
+                store,
+                ..Mount::default()
+            },
+        );
+        (l, c)
+    }
+
+    /// A landing case: the label, the dragged tab, the pointer, the commit, the drop type and the landed ghost.
+    type Landing = (
+        &'static str,
+        &'static str,
+        (f32, f32),
+        bool,
+        &'static str,
+        Option<(&'static str, f32, f32)>,
+    );
+
+    #[test]
+    fn the_recorded_landing_cases_land_where_ardia_lands() {
+        // `landing cases` in `fixtures/dragSession.json`: the drop, the landing row, and where its ghost lands.
+        let cases: [Landing; 7] = [
+            (
+                "row to the list",
+                "a",
+                (60.0, 272.0),
+                true,
+                "tabs",
+                Some(("t:a", 6.0, 242.0)),
+            ),
+            (
+                "row on a row's right half",
+                "a",
+                (96.0, 259.0),
+                true,
+                "split",
+                None,
+            ),
+            (
+                "row into the pinned rows",
+                "c",
+                (60.0, 124.0),
+                true,
+                "tabs",
+                Some(("t:c", 6.0, 84.0)),
+            ),
+            ("row into the tiles", "c", (139.0, 80.5), true, "tabs", None),
+            (
+                "tile along the grid",
+                "t1",
+                (166.0, 80.0),
+                true,
+                "tabs",
+                None,
+            ),
+            (
+                "row to its own place",
+                "b",
+                (84.0, 222.0),
+                true,
+                "tabs",
+                Some(("t:b", 6.0, 205.0)),
+            ),
+            (
+                "row cancelled",
+                "b",
+                (60.0, 309.0),
+                false,
+                "tabs",
+                Some(("t:b", 6.0, 205.0)),
+            ),
+        ];
+        for (label, id, to, commit, drop, landed) in cases {
+            let (l, mut c) = list_scene();
+            let key = tab(id);
+            let f = l.frame(&key);
+            c.begin(&key, f.x + 20.0, f.y + 10.0);
+            c.move_to(to.0, to.1);
+            c.move_to(to.0, to.1 + 0.5);
+            // Ardia's fake springs finish at once; these come to rest first, short of the folder hold.
+            c.advance(FOLDER_HOLD_MS - 50.0);
+            assert_eq!(
+                super::golden::drop_type(&read(&c).drop.drop),
+                drop,
+                "{label}"
+            );
+            c.end(commit);
+            assert_eq!(
+                c.marks.landing.as_deref(),
+                landed.map(|l| l.0),
+                "{label}: landing"
+            );
+            c.advance(10_000.0);
+            let got = c.landed.clone();
+            assert_eq!(
+                got.as_ref().map(|(k, x, y)| (k.as_str(), *x, *y)),
+                landed,
+                "{label}: landed"
+            );
+        }
     }
 
     #[test]
@@ -1543,4 +1674,2582 @@ mod engine {
         assert!(read(&c).marks.split.is_none());
         c.end(false);
     }
+}
+
+// The recorded paths of `fixtures/dragZones.json`, ported as data at 551d3c13c. Each step keeps the drop type,
+// the gap key and the split mark that the recorder carried forward. Ardia's labels map to the scene's keys:
+// `G(G)` is `G`, `S(s1+s2)` is `SP`, `LF(Pull Requests)` is `L1` and `LF(Documents)` is `L2`.
+mod golden {
+    use ria_state::drag::Drop;
+    use ria_state::sidebar::SplitHalfMarkSide;
+
+    use super::super::model::{Frame, SampleStore, Section};
+    use super::super::test_scene::*;
+
+    type Built = (Scene, Vec<(&'static str, Frame)>, SampleStore);
+
+    struct Golden {
+        title: &'static str,
+        scene: fn() -> Built,
+        /// The viewport, when the trace measures a sidebar that is not at x 0.
+        viewport: Option<Frame>,
+        key: &'static str,
+        from: (f32, f32),
+        path: &'static [(f32, f32)],
+        commit: bool,
+        steps: &'static [Step],
+    }
+
+    type Step = (
+        &'static str,
+        &'static str,
+        Option<&'static str>,
+        Option<(&'static str, &'static str)>,
+    );
+
+    fn mixed_of(collapsed_h: bool, pinned_group_collapsed: bool) -> Built {
+        let m = mixed_scene(collapsed_h, pinned_group_collapsed);
+        (m.scene, m.regions, mixed_store())
+    }
+
+    fn mixed() -> Built {
+        mixed_of(false, false)
+    }
+
+    fn mixed_collapsed_h() -> Built {
+        mixed_of(true, false)
+    }
+
+    fn mixed_collapsed_pinned() -> Built {
+        mixed_of(false, true)
+    }
+
+    /// `selection sweep`: `a`, `b` and `c` are selected, so a drag of `c` moves all three.
+    fn selection() -> Built {
+        let (l, regions, mut store) = mixed();
+        store
+            .selections
+            .insert("c".into(), vec!["a".into(), "b".into(), "c".into()]);
+        (l, regions, store)
+    }
+
+    fn list_regions(l: &Scene) -> Vec<(&'static str, Frame)> {
+        regions_of(&[("list", 200.0, l.y)])
+    }
+
+    fn plain_store() -> SampleStore {
+        SampleStore {
+            home: None,
+            ..SampleStore::default()
+        }
+    }
+
+    /// `tie order`: `c` and `d` share one y, `d` to the left.
+    fn ties() -> Built {
+        let mut l = Scene::new(200.0);
+        l.row("a", &Place::default()).row("b", &Place::default());
+        let y = l.y;
+        l.row("c", &Place::default());
+        l.entries.last_mut().expect("c").frame = Frame::new(100.0, y, 86.0, row_h());
+        l.skip(-pitch()).row("d", &Place::default());
+        l.entries.last_mut().expect("d").frame = Frame::new(6.0, y, 86.0, row_h());
+        l.tail(Section::List);
+        let regions = list_regions(&l);
+        (l, regions, plain_store())
+    }
+
+    /// `Outer` holds `Inner`, which holds `tabs`.
+    fn nested_of(tabs: &[&str], after: Option<&str>) -> Built {
+        let mut l = Scene::new(200.0);
+        l.row("a", &Place::default());
+        l.group("Outer", tabs, &Place::default(), false, |l, m| {
+            let inner = Place {
+                depth: 1,
+                ..m.clone()
+            };
+            l.group("Inner", tabs, &inner, false, |l, n| {
+                for id in tabs {
+                    l.row(id, n);
+                }
+            });
+        });
+        if let Some(id) = after {
+            l.row(id, &Place::default());
+        }
+        l.tail(Section::List);
+        let regions = list_regions(&l);
+        let mut store = plain_store();
+        store.groups.insert("Inner".into(), vec!["Outer".into()]);
+        for group in ["Outer", "Inner"] {
+            store
+                .group_tabs
+                .insert(group.into(), tabs.iter().map(|t| (*t).to_owned()).collect());
+        }
+        (l, regions, store)
+    }
+
+    fn nested() -> Built {
+        nested_of(&["x", "y"], Some("z"))
+    }
+
+    /// `equal heights`: `Inner` shows as tall as `Outer`.
+    fn nested_equal() -> Built {
+        let (mut l, regions, store) = nested();
+        let outer = l.frame("g:Outer");
+        l.entries
+            .iter_mut()
+            .find(|e| e.key == "g:Inner")
+            .expect("Inner")
+            .frame = outer;
+        (l, regions, store)
+    }
+
+    fn emptied() -> Built {
+        nested_of(&["x"], None)
+    }
+
+    /// `split overlap`: `b` sits 4 points under `a`.
+    fn overlap() -> Built {
+        let mut l = Scene::new(200.0);
+        l.row("a", &Place::default()).row("b", &Place::default());
+        let a = l.frame("t:a");
+        l.entries.last_mut().expect("b").frame = Frame { y: a.y + 4.0, ..a };
+        l.row("c", &Place::default()).tail(Section::List);
+        let regions = list_regions(&l);
+        (l, regions, plain_store())
+    }
+
+    /// `liveScene`: the live folders `L1` (Pull Requests) and `L2` (Documents) among the pinned rows.
+    fn live() -> Built {
+        let mut l = Scene::new(150.0);
+        let pinned = Place::section(Section::PinnedRows);
+        l.row("p1", &pinned)
+            .live("L1", true, 2)
+            .row("p2", &pinned)
+            .live("L2", true, 0);
+        l.tail(Section::PinnedGroups).skip(10.0);
+        let list_top = l.y;
+        l.row("a", &Place::default())
+            .row("b", &Place::default())
+            .tail(Section::List);
+        let regions = regions_of(&[("pinnedGroups", 150.0, list_top), ("list", list_top, l.y)]);
+        (l, regions, plain_store())
+    }
+
+    /// `tilesScene` (`dragTiles.test.mjs:16-44`): five or six tiles over the rows `a`, `b` and `c`.
+    #[derive(Default)]
+    struct Tiles {
+        tiles: usize,
+        balanced: bool,
+        /// The first `folder` tiles make the folder `TF9` when there are two or more.
+        folder: usize,
+        panel: bool,
+        empty_panel: bool,
+        room: Option<f32>,
+        scrolls: bool,
+    }
+
+    fn tiles_of(o: Tiles) -> (Scene, Mount) {
+        let names: Vec<String> = (1..=o.tiles).map(|i| format!("t{i}")).collect();
+        let folder = format!("folder:TF9={}", names[..o.folder].join(","));
+        let loose = if o.folder > 1 { o.folder } else { 0 };
+        let cells: Vec<&str> = (o.folder > 1)
+            .then_some(folder.as_str())
+            .into_iter()
+            .chain(names[loose..].iter().map(String::as_str))
+            .collect();
+        let mut l = Scene::new(60.0);
+        let grid = l.tiles(&cells, o.balanced);
+        l.skip(20.0);
+        let list_top = l.y;
+        let d = Place::default();
+        l.row("a", &d).row("b", &d).row("c", &d).tail(Section::List);
+        let mut regions = vec![("tiles", grid)];
+        regions.extend(regions_of(&[("list", list_top, l.y)]));
+        let mut store = plain_store();
+        store.settings.balanced_top_apps = o.balanced;
+        store.tile_tabs = names.iter().cloned().collect();
+        if o.panel {
+            store.panel_open = true;
+            let mut p = Scene::new(120.0);
+            p.x = 26.0;
+            p.width = 150.0;
+            if !o.empty_panel {
+                p.folder_members(&names[..o.folder]);
+            }
+            let h = if o.empty_panel { 120.0 } else { p.y - 100.0 };
+            l.entries.extend(p.entries);
+            regions.push(("folder", Frame::new(20.0, 110.0, 162.0, h)));
+        }
+        let m = Mount {
+            regions,
+            store,
+            viewport: Frame::new(0.0, list_top - 4.0, 200.0, 600.0),
+            tiles_room: o.room.unwrap_or(f32::INFINITY),
+            tiles_fixed: !o.scrolls,
+            ..Mount::default()
+        };
+        (l, m)
+    }
+
+    fn tiles5() -> (Scene, Mount) {
+        tiles_of(Tiles {
+            tiles: 5,
+            ..Tiles::default()
+        })
+    }
+
+    fn balanced5() -> (Scene, Mount) {
+        tiles_of(Tiles {
+            tiles: 5,
+            balanced: true,
+            ..Tiles::default()
+        })
+    }
+
+    fn tiles6() -> (Scene, Mount) {
+        tiles_of(Tiles {
+            tiles: 6,
+            ..Tiles::default()
+        })
+    }
+
+    fn room_clip() -> (Scene, Mount) {
+        tiles_of(Tiles {
+            tiles: 3,
+            room: Some(tile_h() + 10.0),
+            ..Tiles::default()
+        })
+    }
+
+    fn scrolling() -> (Scene, Mount) {
+        tiles_of(Tiles {
+            tiles: 5,
+            scrolls: true,
+            ..Tiles::default()
+        })
+    }
+
+    fn empty_grid() -> (Scene, Mount) {
+        tiles_of(Tiles::default())
+    }
+
+    fn folder6_3() -> (Scene, Mount) {
+        tiles_of(Tiles {
+            tiles: 6,
+            folder: 3,
+            ..Tiles::default()
+        })
+    }
+
+    fn folder6_2() -> (Scene, Mount) {
+        tiles_of(Tiles {
+            tiles: 6,
+            folder: 2,
+            ..Tiles::default()
+        })
+    }
+
+    fn panel() -> (Scene, Mount) {
+        tiles_of(Tiles {
+            tiles: 5,
+            folder: 3,
+            panel: true,
+            ..Tiles::default()
+        })
+    }
+
+    fn empty_panel() -> (Scene, Mount) {
+        tiles_of(Tiles {
+            tiles: 5,
+            folder: 3,
+            panel: true,
+            empty_panel: true,
+            ..Tiles::default()
+        })
+    }
+
+    /// A step of a recorded tile path: a move, a tick of the clock in milliseconds, or a scroll of the list.
+    enum Pt {
+        Move(f32, f32),
+        Tick(f64),
+        Scroll(f32),
+    }
+
+    struct TileGolden {
+        title: &'static str,
+        scene: fn() -> (Scene, Mount),
+        key: &'static str,
+        from: (f32, f32),
+        path: &'static [Pt],
+        commit: bool,
+        /// The label, the drop type, the gap key and the folder target after each step.
+        steps: &'static [(
+            &'static str,
+            &'static str,
+            Option<&'static str>,
+            Option<&'static str>,
+        )],
+    }
+
+    #[test]
+    fn the_recorded_tile_paths_resolve_the_same_drops() {
+        let mut failed = Vec::new();
+        for g in TILES {
+            let (l, m) = (g.scene)();
+            let mut c = mount(&l.entries, m);
+            let step = |label: String, c: &Controller| {
+                let r = read(c);
+                (
+                    label,
+                    drop_type(&r.drop.drop),
+                    r.gap_key.clone(),
+                    r.marks.folder_target.clone(),
+                )
+            };
+            c.begin(g.key, g.from.0, g.from.1);
+            let mut got = vec![step("begin".into(), &c)];
+            let mut now = 0.0;
+            for p in g.path {
+                match *p {
+                    Pt::Move(x, y) => {
+                        c.move_to(x, y);
+                        got.push(step(format!("move {x},{y}"), &c));
+                    }
+                    Pt::Tick(ms) => {
+                        now += ms;
+                        c.advance(now);
+                    }
+                    Pt::Scroll(y) => c.scroll_y = y,
+                }
+            }
+            c.end(g.commit);
+            assert_eq!(got.len(), g.steps.len(), "{}", g.title);
+            let want = g.steps.iter().map(|w| {
+                (
+                    w.0.to_owned(),
+                    w.1.to_owned(),
+                    w.2.map(str::to_owned),
+                    w.3.map(str::to_owned),
+                )
+            });
+            if let Some((got, want)) = got.into_iter().zip(want).find(|(a, b)| a != b) {
+                failed.push(format!("{}: {:?} != {:?}", g.title, got, want));
+            }
+        }
+        assert!(
+            failed.is_empty(),
+            "{} traces differ:\n{}",
+            failed.len(),
+            failed.join("\n")
+        );
+    }
+
+    /// The recorded paths of `fixtures/dragTiles.json` at 551d3c13c. Ardia names the folder `TF9`.
+    const TILES: &[TileGolden] = &[
+        TileGolden {
+            title: "tile reorder",
+            scene: tiles5,
+            key: "t:t1",
+            from: (26.0, 70.0),
+            path: &[
+                Pt::Move(178.0, 80.5),
+                Pt::Move(76.0, 127.5),
+                Pt::Move(54.0, 127.5),
+                Pt::Move(24.0, 80.5),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:t2"), None),
+                ("move 178,80.5", "tabs", Some("t:t4"), None),
+                ("move 76,127.5", "tabs", Some("t:t5"), None),
+                ("move 54,127.5", "tabs", Some("t:t5"), None),
+                ("move 24,80.5", "tabs", Some("t:t5"), None),
+            ],
+        },
+        TileGolden {
+            title: "tile sweep",
+            scene: tiles5,
+            key: "t:t3",
+            from: (150.0, 70.0),
+            path: &[
+                Pt::Move(14.0, 80.5),
+                Pt::Move(54.0, 80.5),
+                Pt::Move(76.0, 80.5),
+                Pt::Move(116.0, 80.5),
+                Pt::Move(138.0, 80.5),
+                Pt::Move(178.0, 80.5),
+                Pt::Move(14.0, 127.5),
+                Pt::Move(54.0, 127.5),
+                Pt::Move(76.0, 127.5),
+                Pt::Move(116.0, 127.5),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:t4"), None),
+                ("move 14,80.5", "tabs", Some("t:t1"), None),
+                ("move 54,80.5", "tabs", Some("t:t1"), None),
+                ("move 76,80.5", "tabs", Some("t:t1"), None),
+                ("move 116,80.5", "tabs", Some("t:t2"), None),
+                ("move 138,80.5", "tabs", Some("t:t2"), None),
+                ("move 178,80.5", "tabs", Some("t:t4"), None),
+                ("move 14,127.5", "tabs", Some("t:t4"), None),
+                ("move 54,127.5", "tabs", Some("t:t5"), None),
+                ("move 76,127.5", "tabs", Some("t:t5"), None),
+                ("move 116,127.5", "tabs", Some("tail:tiles"), None),
+            ],
+        },
+        TileGolden {
+            title: "balanced sweep",
+            scene: balanced5,
+            key: "t:t3",
+            from: (150.0, 70.0),
+            path: &[
+                Pt::Move(14.0, 80.5),
+                Pt::Move(54.0, 80.5),
+                Pt::Move(76.0, 80.5),
+                Pt::Move(116.0, 80.5),
+                Pt::Move(138.0, 80.5),
+                Pt::Move(178.0, 80.5),
+                Pt::Move(14.0, 127.5),
+                Pt::Move(54.0, 127.5),
+                Pt::Move(76.0, 127.5),
+                Pt::Move(116.0, 127.5),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:t4"), None),
+                ("move 14,80.5", "tabs", Some("t:t1"), None),
+                ("move 54,80.5", "tabs", Some("t:t1"), None),
+                ("move 76,80.5", "tabs", Some("t:t1"), None),
+                ("move 116,80.5", "tabs", Some("t:t2"), None),
+                ("move 138,80.5", "tabs", Some("t:t2"), None),
+                ("move 178,80.5", "tabs", Some("t:t4"), None),
+                ("move 14,127.5", "tabs", Some("t:t4"), None),
+                ("move 54,127.5", "tabs", Some("t:t5"), None),
+                ("move 76,127.5", "tabs", Some("t:t5"), None),
+                ("move 116,127.5", "tabs", Some("tail:tiles"), None),
+            ],
+        },
+        TileGolden {
+            title: "row into tiles",
+            scene: tiles6,
+            key: "t:c",
+            from: (26.0, 252.0),
+            path: &[
+                Pt::Move(60.0, 260.0),
+                Pt::Move(60.0, 200.0),
+                Pt::Move(14.0, 80.5),
+                Pt::Move(54.0, 80.5),
+                Pt::Move(138.0, 80.5),
+                Pt::Move(178.0, 80.5),
+                Pt::Move(138.0, 127.5),
+                Pt::Move(178.0, 127.5),
+                Pt::Move(150.0, 130.0),
+                Pt::Move(60.0, 200.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                ("move 60,260", "tabs", Some("tail:list"), None),
+                ("move 60,200", "tabs", Some("t:b"), None),
+                ("move 14,80.5", "tabs", Some("t:t1"), None),
+                ("move 54,80.5", "tabs", Some("t:t1"), None),
+                ("move 138,80.5", "tabs", Some("t:t2"), None),
+                ("move 178,80.5", "tabs", Some("t:t3"), None),
+                ("move 138,127.5", "tabs", Some("t:t5"), None),
+                ("move 178,127.5", "tabs", Some("t:t6"), None),
+                ("move 150,130", "tabs", Some("t:t6"), None),
+                ("move 60,200", "tabs", Some("tail:tiles"), None),
+            ],
+        },
+        TileGolden {
+            title: "room clip",
+            scene: room_clip,
+            key: "t:c",
+            from: (26.0, 205.0),
+            path: &[
+                Pt::Move(14.0, 80.5),
+                Pt::Move(178.0, 80.5),
+                Pt::Move(60.0, 300.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                ("move 14,80.5", "tabs", Some("t:t1"), None),
+                ("move 178,80.5", "tabs", Some("t:t3"), None),
+                ("move 60,300", "tabs", Some("tail:list"), None),
+            ],
+        },
+        TileGolden {
+            title: "scrolling grid",
+            scene: scrolling,
+            key: "t:t1",
+            from: (26.0, 70.0),
+            path: &[
+                Pt::Move(178.0, 80.5),
+                Pt::Scroll(30.0),
+                Pt::Move(178.0, 80.5),
+                Pt::Move(178.0, 50.5),
+                Pt::Move(60.0, 300.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:t2"), None),
+                ("move 178,80.5", "tabs", Some("t:t4"), None),
+                ("move 178,80.5", "tabs", Some("tail:tiles"), None),
+                ("move 178,50.5", "tabs", Some("t:t5"), None),
+                ("move 60,300", "tabs", Some("tail:list"), None),
+            ],
+        },
+        TileGolden {
+            title: "empty grid",
+            scene: empty_grid,
+            key: "t:c",
+            from: (26.0, 205.0),
+            path: &[
+                Pt::Move(60.0, 200.0),
+                Pt::Move(60.0, 120.0),
+                Pt::Move(60.0, 80.0),
+                Pt::Move(60.0, 61.0),
+                Pt::Move(60.0, 200.0),
+                Pt::Move(60.0, 70.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                ("move 60,200", "tabs", Some("tail:list"), None),
+                ("move 60,120", "tabs", Some("t:a"), None),
+                ("move 60,80", "tabs", Some("tail:tiles"), None),
+                ("move 60,61", "tabs", Some("tail:tiles"), None),
+                ("move 60,200", "tabs", Some("t:b"), None),
+                ("move 60,70", "tabs", Some("tail:tiles"), None),
+            ],
+        },
+        TileGolden {
+            title: "folder tile reorder",
+            scene: folder6_3,
+            key: "tf:TF9",
+            from: (26.0, 70.0),
+            path: &[
+                Pt::Move(76.0, 80.5),
+                Pt::Move(54.0, 127.5),
+                Pt::Move(158.0, 80.5),
+                Pt::Move(60.0, 300.0),
+                Pt::Move(14.0, 127.5),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:t4"), None),
+                ("move 76,80.5", "tabs", Some("t:t4"), None),
+                ("move 54,127.5", "tabs", Some("tail:tiles"), None),
+                ("move 158,80.5", "tabs", Some("tail:tiles"), None),
+                ("move 60,300", "tabs", Some("tail:list"), None),
+                ("move 14,127.5", "tabs", Some("t:a"), None),
+            ],
+        },
+        TileGolden {
+            title: "hold to fold",
+            scene: tiles5,
+            key: "t:t1",
+            from: (26.0, 70.0),
+            path: &[
+                Pt::Move(158.0, 80.5),
+                Pt::Tick(399.0),
+                Pt::Move(159.0, 80.5),
+                Pt::Tick(1.0),
+                Pt::Move(160.0, 80.5),
+                Pt::Move(180.4, 80.5),
+                Pt::Move(34.0, 127.5),
+                Pt::Tick(200.0),
+                Pt::Move(96.0, 127.5),
+                Pt::Tick(399.0),
+                Pt::Move(97.0, 127.5),
+                Pt::Tick(1.0),
+                Pt::Move(97.0, 127.5),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:t2"), None),
+                ("move 158,80.5", "tabs", Some("t:t2"), None),
+                ("move 159,80.5", "tabs", Some("t:t2"), None),
+                ("move 160,80.5", "folder", Some("t:t2"), Some("t:t3")),
+                ("move 180.4,80.5", "folder", Some("t:t2"), Some("t:t3")),
+                ("move 34,127.5", "tabs", Some("t:t2"), None),
+                ("move 96,127.5", "tabs", Some("t:t2"), None),
+                ("move 97,127.5", "tabs", Some("t:t2"), None),
+                ("move 97,127.5", "folder", Some("t:t2"), Some("t:t5")),
+            ],
+        },
+        TileGolden {
+            title: "hold reach",
+            scene: tiles5,
+            key: "t:t1",
+            from: (26.0, 70.0),
+            path: &[
+                Pt::Move(141.76, 80.5),
+                Pt::Move(140.64, 80.5),
+                Pt::Move(152.4, 80.5),
+                Pt::Tick(400.0),
+                Pt::Move(152.4, 80.5),
+                Pt::Move(135.6, 80.5),
+                Pt::Move(133.36, 80.5),
+                Pt::Move(132.24, 80.5),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:t2"), None),
+                ("move 141.76,80.5", "tabs", Some("t:t2"), None),
+                ("move 140.64,80.5", "tabs", Some("t:t3"), None),
+                ("move 152.4,80.5", "tabs", Some("t:t3"), None),
+                ("move 152.4,80.5", "folder", Some("t:t3"), Some("t:t3")),
+                ("move 135.6,80.5", "folder", Some("t:t3"), Some("t:t3")),
+                ("move 133.36,80.5", "folder", Some("t:t3"), Some("t:t3")),
+                ("move 132.24,80.5", "tabs", Some("t:t3"), None),
+            ],
+        },
+        TileGolden {
+            title: "tile onto folder",
+            scene: folder6_2,
+            key: "t:t4",
+            from: (150.0, 70.0),
+            path: &[Pt::Move(34.0, 80.5), Pt::Move(36.0, 80.5)],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:t5"), None),
+                ("move 34,80.5", "folder", Some("t:t5"), Some("tf:TF9")),
+                ("move 36,80.5", "folder", Some("t:t5"), Some("tf:TF9")),
+            ],
+        },
+        TileGolden {
+            title: "row onto folder",
+            scene: folder6_2,
+            key: "t:a",
+            from: (26.0, 178.0),
+            path: &[Pt::Move(34.0, 80.5), Pt::Move(36.0, 80.5)],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:b"), None),
+                ("move 34,80.5", "folder", Some("t:b"), Some("tf:TF9")),
+                ("move 36,80.5", "folder", Some("t:b"), Some("tf:TF9")),
+            ],
+        },
+        TileGolden {
+            title: "folder over tile",
+            scene: folder6_2,
+            key: "tf:TF9",
+            from: (26.0, 70.0),
+            path: &[
+                Pt::Move(158.0, 80.5),
+                Pt::Tick(500.0),
+                Pt::Move(159.0, 80.5),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:t3"), None),
+                ("move 158,80.5", "tabs", Some("t:t5"), None),
+                ("move 159,80.5", "tabs", Some("t:t5"), None),
+            ],
+        },
+        TileGolden {
+            title: "panel reorder",
+            scene: panel,
+            key: "fm:t1",
+            from: (46.0, 130.0),
+            path: &[
+                Pt::Move(101.0, 184.0),
+                Pt::Move(101.0, 221.0),
+                Pt::Move(101.0, 241.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "folder", Some("fm:t2"), None),
+                ("move 101,184", "folder", Some("fm:t3"), None),
+                ("move 101,221", "folder", Some("tail:folder"), None),
+                ("move 101,241", "folder", Some("tail:folder"), None),
+            ],
+        },
+        TileGolden {
+            title: "panel leave",
+            scene: panel,
+            key: "fm:t1",
+            from: (46.0, 130.0),
+            path: &[
+                Pt::Move(101.0, 184.0),
+                Pt::Move(60.0, 330.0),
+                Pt::Move(101.0, 184.0),
+                Pt::Move(101.0, 241.0),
+                Pt::Move(60.0, 300.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "folder", Some("fm:t2"), None),
+                ("move 101,184", "folder", Some("fm:t3"), None),
+                ("move 60,330", "tabs", Some("tail:list"), None),
+                ("move 101,184", "tabs", Some("t:c"), None),
+                ("move 101,241", "tabs", Some("t:c"), None),
+                ("move 60,300", "tabs", Some("tail:list"), None),
+            ],
+        },
+        TileGolden {
+            title: "panel cancel",
+            scene: panel,
+            key: "fm:t2",
+            from: (46.0, 167.0),
+            path: &[Pt::Move(60.0, 300.0), Pt::Move(101.0, 137.0)],
+            commit: false,
+            steps: &[
+                ("begin", "folder", Some("fm:t3"), None),
+                ("move 60,300", "tabs", Some("tail:list"), None),
+                ("move 101,137", "tabs", Some("t:a"), None),
+            ],
+        },
+        TileGolden {
+            title: "empty panel",
+            scene: empty_panel,
+            key: "t:c",
+            from: (26.0, 205.0),
+            path: &[
+                Pt::Move(60.0, 300.0),
+                Pt::Move(100.0, 150.0),
+                Pt::Move(100.0, 220.0),
+                Pt::Move(100.0, 290.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "none", None, None),
+                ("move 60,300", "tabs", Some("tail:list"), None),
+                ("move 100,150", "none", None, None),
+                ("move 100,220", "none", None, None),
+                ("move 100,290", "tabs", Some("tail:list"), None),
+            ],
+        },
+        TileGolden {
+            title: "row into panel",
+            scene: panel,
+            key: "t:c",
+            from: (26.0, 205.0),
+            path: &[
+                Pt::Move(60.0, 300.0),
+                Pt::Move(100.0, 125.0),
+                Pt::Move(100.0, 175.0),
+                Pt::Move(100.0, 222.0),
+                Pt::Move(100.0, 300.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "folder", Some("fm:t3"), None),
+                ("move 60,300", "tabs", Some("tail:list"), None),
+                ("move 100,125", "folder", Some("fm:t1"), None),
+                ("move 100,175", "folder", Some("fm:t2"), None),
+                ("move 100,222", "folder", Some("fm:t3"), None),
+                ("move 100,300", "tabs", Some("tail:list"), None),
+            ],
+        },
+    ];
+
+    /// The `type` of a drop, as Ardia names it.
+    pub(super) fn drop_type(drop: &Drop) -> String {
+        let debug = format!("{drop:?}");
+        let name = debug.split([' ', '{', '(']).next().unwrap_or_default();
+        let mut chars = name.chars();
+        chars.next().map_or_else(String::new, |c| {
+            c.to_ascii_lowercase().to_string() + chars.as_str()
+        })
+    }
+
+    fn step_of(
+        label: &str,
+        r: &Read,
+    ) -> (String, String, Option<String>, Option<(String, String)>) {
+        let split = r.marks.split.as_ref().map(|s| {
+            let side = if s.side == SplitHalfMarkSide::Left {
+                "left"
+            } else {
+                "right"
+            };
+            (s.key.clone(), side.to_owned())
+        });
+        (
+            label.to_owned(),
+            drop_type(&r.drop.drop),
+            r.gap_key.clone(),
+            split,
+        )
+    }
+
+    #[test]
+    fn the_recorded_zone_paths_resolve_the_same_drops() {
+        let mut failed = Vec::new();
+        for g in GOLDEN {
+            let (l, regions, store) = (g.scene)();
+            let mut c = mount(
+                &l.entries,
+                Mount {
+                    regions,
+                    store,
+                    viewport: g.viewport.unwrap_or(Mount::default().viewport),
+                    ..Mount::default()
+                },
+            );
+            let t = Trace::record(&mut c, g.key, g.from, g.path);
+            c.end(g.commit);
+            assert_eq!(t.steps.len(), g.steps.len(), "{}", g.title);
+            for (i, ((label, r), want)) in t.steps.iter().zip(g.steps).enumerate() {
+                let label = if i == 0 { "begin" } else { label.as_str() };
+                let got = step_of(label, r);
+                let want = (
+                    want.0.to_owned(),
+                    want.1.to_owned(),
+                    want.2.map(str::to_owned),
+                    want.3.map(|(k, s)| (k.to_owned(), s.to_owned())),
+                );
+                if got != want {
+                    failed.push(format!("{}: {:?} != {:?}", g.title, got, want));
+                    break;
+                }
+            }
+        }
+        assert!(
+            failed.is_empty(),
+            "{} traces differ:\n{}",
+            failed.len(),
+            failed.join("\n")
+        );
+    }
+
+    const GOLDEN: &[Golden] = &[
+        Golden {
+            title: "list row sweep",
+            scene: mixed,
+            viewport: None,
+            key: "t:c",
+            from: (26.0, 614.0),
+            path: &[
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+                (60.0, 140.0),
+                (60.0, 160.0),
+                (60.0, 185.0),
+                (60.0, 200.0),
+                (60.0, 215.0),
+                (60.0, 240.0),
+                (60.0, 255.0),
+                (60.0, 270.0),
+                (60.0, 285.0),
+                (60.0, 300.0),
+                (60.0, 315.0),
+                (60.0, 330.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+                ("move 60,620", "tabs", Some("tail:list"), None),
+                (
+                    "move 60,590",
+                    "split",
+                    Some("tail:list"),
+                    Some(("s:SP", "left")),
+                ),
+                ("move 60,560", "tabs", Some("s:SP"), None),
+                ("move 60,530", "tabs", Some("t:b"), None),
+                ("move 60,500", "tabs", Some("t:g2"), None),
+                ("move 60,480", "split", Some("t:g2"), Some(("t:h1", "left"))),
+                ("move 60,460", "tabs", Some("t:h1"), None),
+                ("move 60,440", "tabs", Some("t:h1"), None),
+                ("move 60,420", "tabs", Some("g:H"), None),
+                ("move 60,405", "split", Some("g:H"), Some(("t:g1", "left"))),
+                ("move 60,390", "tabs", Some("t:g1"), None),
+                ("move 60,375", "tabs", Some("t:g1"), None),
+                ("move 60,360", "tabs", Some("g:G"), None),
+                ("move 60,345", "tabs", Some("g:G"), None),
+                ("move 60,330", "split", Some("g:G"), Some(("t:a", "left"))),
+                ("move 60,315", "tabs", Some("t:a"), None),
+                ("move 60,300", "tabs", Some("tail:pinnedGroups"), None),
+                (
+                    "move 60,285",
+                    "split",
+                    Some("tail:pinnedGroups"),
+                    Some(("t:pg1", "left")),
+                ),
+                (
+                    "move 60,270",
+                    "split",
+                    Some("tail:pinnedGroups"),
+                    Some(("t:pg1", "left")),
+                ),
+                ("move 60,255", "tabs", Some("t:pg1"), None),
+                ("move 60,240", "tabs", Some("g:PG"), None),
+                ("move 60,215", "tabs", Some("g:PG"), None),
+                ("move 60,200", "split", Some("g:PG"), Some(("t:p2", "left"))),
+                ("move 60,185", "tabs", Some("t:p2"), None),
+                ("move 60,160", "split", Some("t:p2"), Some(("t:p1", "left"))),
+                ("move 60,140", "tabs", Some("t:p1"), None),
+                ("move 60,140", "tabs", Some("t:p1"), None),
+                ("move 60,160", "tabs", Some("t:p1"), None),
+                ("move 60,185", "tabs", Some("t:p1"), None),
+                ("move 60,200", "split", Some("t:p1"), Some(("t:p1", "left"))),
+                ("move 60,215", "tabs", Some("t:p2"), None),
+                ("move 60,240", "split", Some("t:p2"), Some(("t:p2", "left"))),
+                ("move 60,255", "tabs", Some("g:PG"), None),
+                ("move 60,270", "tabs", Some("g:PG"), None),
+                ("move 60,285", "tabs", Some("t:pg1"), None),
+                ("move 60,300", "tabs", Some("t:pg1"), None),
+                (
+                    "move 60,315",
+                    "split",
+                    Some("t:pg1"),
+                    Some(("t:pg1", "left")),
+                ),
+                ("move 60,330", "tabs", Some("tail:group:PG"), None),
+            ],
+        },
+        Golden {
+            title: "list row cancelled",
+            scene: mixed,
+            viewport: None,
+            key: "t:c",
+            from: (26.0, 614.0),
+            path: &[
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+            ],
+            commit: false,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+                ("move 60,620", "tabs", Some("tail:list"), None),
+                (
+                    "move 60,590",
+                    "split",
+                    Some("tail:list"),
+                    Some(("s:SP", "left")),
+                ),
+                ("move 60,560", "tabs", Some("s:SP"), None),
+                ("move 60,530", "tabs", Some("t:b"), None),
+                ("move 60,500", "tabs", Some("t:g2"), None),
+                ("move 60,480", "split", Some("t:g2"), Some(("t:h1", "left"))),
+                ("move 60,460", "tabs", Some("t:h1"), None),
+                ("move 60,440", "tabs", Some("t:h1"), None),
+                ("move 60,420", "tabs", Some("g:H"), None),
+                ("move 60,405", "split", Some("g:H"), Some(("t:g1", "left"))),
+                ("move 60,390", "tabs", Some("t:g1"), None),
+                ("move 60,375", "tabs", Some("t:g1"), None),
+                ("move 60,360", "tabs", Some("g:G"), None),
+                ("move 60,345", "tabs", Some("g:G"), None),
+            ],
+        },
+        Golden {
+            title: "group sweep",
+            scene: mixed,
+            viewport: None,
+            key: "g:G",
+            from: (26.0, 355.0),
+            path: &[
+                (60.0, 140.0),
+                (60.0, 160.0),
+                (60.0, 185.0),
+                (60.0, 200.0),
+                (60.0, 215.0),
+                (60.0, 240.0),
+                (60.0, 255.0),
+                (60.0, 270.0),
+                (60.0, 285.0),
+                (60.0, 300.0),
+                (60.0, 315.0),
+                (60.0, 330.0),
+                (60.0, 345.0),
+                (60.0, 360.0),
+                (60.0, 375.0),
+                (60.0, 390.0),
+                (60.0, 405.0),
+                (60.0, 420.0),
+                (60.0, 440.0),
+                (60.0, 460.0),
+                (60.0, 480.0),
+                (60.0, 500.0),
+                (60.0, 530.0),
+                (60.0, 560.0),
+                (60.0, 590.0),
+                (60.0, 620.0),
+                (60.0, 650.0),
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "group", Some("t:b"), None),
+                ("move 60,140", "group", Some("t:p1"), None),
+                ("move 60,160", "group", Some("t:p1"), None),
+                ("move 60,185", "group", Some("t:p1"), None),
+                ("move 60,200", "group", Some("t:p1"), None),
+                ("move 60,215", "group", Some("t:p2"), None),
+                ("move 60,240", "group", Some("t:p2"), None),
+                ("move 60,255", "group", Some("g:PG"), None),
+                ("move 60,270", "group", None, None),
+                ("move 60,285", "group", Some("tail:group:PG"), None),
+                ("move 60,300", "group", Some("tail:pinnedGroups"), None),
+                ("move 60,315", "group", Some("t:a"), None),
+                ("move 60,330", "group", Some("t:a"), None),
+                ("move 60,345", "group", Some("t:a"), None),
+                ("move 60,360", "group", Some("t:a"), None),
+                ("move 60,375", "group", Some("t:b"), None),
+                ("move 60,390", "group", Some("t:b"), None),
+                ("move 60,405", "group", Some("s:SP"), None),
+                ("move 60,420", "group", Some("s:SP"), None),
+                ("move 60,440", "group", Some("t:c"), None),
+                ("move 60,460", "group", Some("t:c"), None),
+                ("move 60,480", "group", Some("tail:list"), None),
+                ("move 60,500", "group", Some("tail:list"), None),
+                ("move 60,530", "group", Some("tail:list"), None),
+                ("move 60,560", "group", Some("tail:list"), None),
+                ("move 60,590", "group", Some("tail:list"), None),
+                ("move 60,620", "group", Some("tail:list"), None),
+                ("move 60,650", "group", Some("tail:list"), None),
+                ("move 60,650", "group", Some("tail:list"), None),
+                ("move 60,620", "group", Some("tail:list"), None),
+                ("move 60,590", "group", Some("tail:list"), None),
+                ("move 60,560", "group", Some("tail:list"), None),
+                ("move 60,530", "group", Some("tail:list"), None),
+                ("move 60,500", "group", Some("tail:list"), None),
+                ("move 60,480", "group", Some("tail:list"), None),
+                ("move 60,460", "group", Some("tail:list"), None),
+                ("move 60,440", "group", Some("tail:list"), None),
+                ("move 60,420", "group", Some("t:c"), None),
+                ("move 60,405", "group", Some("t:c"), None),
+                ("move 60,390", "group", Some("s:SP"), None),
+                ("move 60,375", "group", Some("s:SP"), None),
+                ("move 60,360", "group", Some("t:b"), None),
+                ("move 60,345", "group", Some("t:b"), None),
+                ("move 60,330", "group", Some("t:b"), None),
+                ("move 60,315", "group", Some("t:a"), None),
+                ("move 60,300", "group", Some("tail:pinnedGroups"), None),
+                ("move 60,285", "group", Some("tail:group:PG"), None),
+                ("move 60,270", "group", Some("t:pg1"), None),
+                ("move 60,255", "group", Some("t:pg1"), None),
+                ("move 60,240", "group", None, None),
+                ("move 60,215", "group", Some("g:PG"), None),
+                ("move 60,200", "group", Some("t:p2"), None),
+                ("move 60,185", "group", Some("t:p2"), None),
+                ("move 60,160", "group", Some("t:p1"), None),
+                ("move 60,140", "group", Some("t:p1"), None),
+            ],
+        },
+        Golden {
+            title: "nested group sweep",
+            scene: mixed,
+            viewport: None,
+            key: "g:H",
+            from: (42.0, 429.0),
+            path: &[
+                (60.0, 140.0),
+                (60.0, 160.0),
+                (60.0, 185.0),
+                (60.0, 200.0),
+                (60.0, 215.0),
+                (60.0, 240.0),
+                (60.0, 255.0),
+                (60.0, 270.0),
+                (60.0, 285.0),
+                (60.0, 300.0),
+                (60.0, 315.0),
+                (60.0, 330.0),
+                (60.0, 345.0),
+                (60.0, 360.0),
+                (60.0, 375.0),
+                (60.0, 390.0),
+                (60.0, 405.0),
+                (60.0, 420.0),
+                (60.0, 440.0),
+                (60.0, 460.0),
+                (60.0, 480.0),
+                (60.0, 500.0),
+                (60.0, 530.0),
+                (60.0, 560.0),
+                (60.0, 590.0),
+                (60.0, 620.0),
+                (60.0, 650.0),
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "group", Some("t:g2"), None),
+                ("move 60,140", "group", Some("t:p1"), None),
+                ("move 60,160", "group", Some("t:p1"), None),
+                ("move 60,185", "group", Some("t:p1"), None),
+                ("move 60,200", "group", Some("t:p1"), None),
+                ("move 60,215", "group", Some("t:p2"), None),
+                ("move 60,240", "group", Some("t:p2"), None),
+                ("move 60,255", "group", Some("g:PG"), None),
+                ("move 60,270", "group", None, None),
+                ("move 60,285", "group", Some("tail:group:PG"), None),
+                ("move 60,300", "group", Some("tail:pinnedGroups"), None),
+                ("move 60,315", "group", Some("t:a"), None),
+                ("move 60,330", "group", Some("t:a"), None),
+                ("move 60,345", "group", Some("t:a"), None),
+                ("move 60,360", "group", Some("t:a"), None),
+                ("move 60,375", "group", Some("g:G"), None),
+                ("move 60,390", "group", None, None),
+                ("move 60,405", "group", Some("t:g2"), None),
+                ("move 60,420", "group", Some("t:g2"), None),
+                ("move 60,440", "group", Some("t:g2"), None),
+                ("move 60,460", "group", Some("t:g2"), None),
+                ("move 60,480", "group", Some("tail:group:G"), None),
+                ("move 60,500", "group", Some("t:b"), None),
+                ("move 60,530", "group", Some("s:SP"), None),
+                ("move 60,560", "group", Some("t:c"), None),
+                ("move 60,590", "group", Some("tail:list"), None),
+                ("move 60,620", "group", Some("tail:list"), None),
+                ("move 60,650", "group", Some("tail:list"), None),
+                ("move 60,650", "group", Some("tail:list"), None),
+                ("move 60,620", "group", Some("tail:list"), None),
+                ("move 60,590", "group", Some("tail:list"), None),
+                ("move 60,560", "group", Some("tail:list"), None),
+                ("move 60,530", "group", Some("t:c"), None),
+                ("move 60,500", "group", Some("s:SP"), None),
+                ("move 60,480", "group", Some("s:SP"), None),
+                ("move 60,460", "group", Some("t:b"), None),
+                ("move 60,440", "group", Some("tail:group:G"), None),
+                ("move 60,420", "group", Some("t:g2"), None),
+                ("move 60,405", "group", Some("t:g2"), None),
+                ("move 60,390", "group", Some("t:g1"), None),
+                ("move 60,375", "group", Some("t:g1"), None),
+                ("move 60,360", "group", None, None),
+                ("move 60,345", "group", Some("g:G"), None),
+                ("move 60,330", "group", Some("g:G"), None),
+                ("move 60,315", "group", Some("t:a"), None),
+                ("move 60,300", "group", Some("tail:pinnedGroups"), None),
+            ],
+        },
+        Golden {
+            title: "split sweep",
+            scene: mixed,
+            viewport: None,
+            key: "s:SP",
+            from: (26.0, 577.0),
+            path: &[
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+                (60.0, 140.0),
+                (60.0, 160.0),
+                (60.0, 185.0),
+                (60.0, 200.0),
+                (60.0, 215.0),
+                (60.0, 240.0),
+                (60.0, 255.0),
+                (60.0, 270.0),
+                (60.0, 285.0),
+                (60.0, 300.0),
+                (60.0, 315.0),
+                (60.0, 330.0),
+                (60.0, 345.0),
+                (60.0, 360.0),
+                (60.0, 375.0),
+                (60.0, 390.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:c"), None),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+                ("move 60,620", "tabs", Some("tail:list"), None),
+                ("move 60,590", "tabs", Some("tail:list"), None),
+                ("move 60,560", "tabs", Some("t:c"), None),
+                ("move 60,530", "tabs", Some("t:b"), None),
+                ("move 60,500", "tabs", Some("t:g2"), None),
+                ("move 60,480", "tabs", Some("tail:group:H"), None),
+                ("move 60,460", "tabs", Some("t:h1"), None),
+                ("move 60,440", "tabs", Some("t:h1"), None),
+                ("move 60,420", "tabs", Some("g:H"), None),
+                ("move 60,405", "tabs", Some("g:H"), None),
+                ("move 60,390", "tabs", Some("t:g1"), None),
+                ("move 60,375", "tabs", Some("t:g1"), None),
+                ("move 60,360", "tabs", Some("g:G"), None),
+                ("move 60,345", "tabs", Some("g:G"), None),
+                ("move 60,330", "tabs", Some("g:G"), None),
+                ("move 60,315", "tabs", Some("t:a"), None),
+                ("move 60,300", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,285", "tabs", Some("tail:group:PG"), None),
+                ("move 60,270", "tabs", Some("t:pg1"), None),
+                ("move 60,255", "tabs", Some("t:pg1"), None),
+                ("move 60,240", "tabs", Some("g:PG"), None),
+                ("move 60,215", "tabs", Some("g:PG"), None),
+                ("move 60,200", "tabs", Some("t:p2"), None),
+                ("move 60,185", "tabs", Some("t:p2"), None),
+                ("move 60,160", "tabs", Some("t:p1"), None),
+                ("move 60,140", "tabs", Some("t:p1"), None),
+                ("move 60,140", "tabs", Some("t:p1"), None),
+                ("move 60,160", "tabs", Some("t:p1"), None),
+                ("move 60,185", "tabs", Some("t:p1"), None),
+                ("move 60,200", "tabs", Some("t:p1"), None),
+                ("move 60,215", "tabs", Some("t:p2"), None),
+                ("move 60,240", "tabs", Some("t:p2"), None),
+                ("move 60,255", "tabs", Some("g:PG"), None),
+                ("move 60,270", "tabs", Some("g:PG"), None),
+                ("move 60,285", "tabs", Some("t:pg1"), None),
+                ("move 60,300", "tabs", Some("t:pg1"), None),
+                ("move 60,315", "tabs", Some("tail:group:PG"), None),
+                ("move 60,330", "tabs", Some("t:a"), None),
+                ("move 60,345", "tabs", Some("t:a"), None),
+                ("move 60,360", "tabs", Some("t:a"), None),
+                ("move 60,375", "tabs", Some("g:G"), None),
+                ("move 60,390", "tabs", Some("g:G"), None),
+            ],
+        },
+        Golden {
+            title: "pinned row sweep",
+            scene: mixed,
+            viewport: None,
+            key: "t:p1",
+            from: (26.0, 160.0),
+            path: &[
+                (60.0, 140.0),
+                (60.0, 160.0),
+                (60.0, 185.0),
+                (60.0, 200.0),
+                (60.0, 215.0),
+                (60.0, 240.0),
+                (60.0, 255.0),
+                (60.0, 270.0),
+                (60.0, 285.0),
+                (60.0, 300.0),
+                (60.0, 315.0),
+                (60.0, 330.0),
+                (60.0, 345.0),
+                (60.0, 360.0),
+                (60.0, 375.0),
+                (60.0, 390.0),
+                (60.0, 405.0),
+                (60.0, 420.0),
+                (60.0, 440.0),
+                (60.0, 460.0),
+                (60.0, 480.0),
+                (60.0, 500.0),
+                (60.0, 530.0),
+                (60.0, 560.0),
+                (60.0, 590.0),
+                (60.0, 620.0),
+                (60.0, 650.0),
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:p2"), None),
+                ("move 60,140", "tabs", Some("t:p2"), None),
+                ("move 60,160", "tabs", Some("t:p2"), None),
+                ("move 60,185", "tabs", Some("t:p2"), None),
+                ("move 60,200", "split", Some("t:p2"), Some(("t:p2", "left"))),
+                ("move 60,215", "tabs", Some("g:PG"), None),
+                ("move 60,240", "tabs", Some("g:PG"), None),
+                ("move 60,255", "tabs", Some("t:pg1"), None),
+                (
+                    "move 60,270",
+                    "split",
+                    Some("t:pg1"),
+                    Some(("t:pg1", "left")),
+                ),
+                (
+                    "move 60,285",
+                    "split",
+                    Some("t:pg1"),
+                    Some(("t:pg1", "left")),
+                ),
+                ("move 60,300", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,315", "tabs", Some("t:a"), None),
+                ("move 60,330", "split", Some("t:a"), Some(("t:a", "left"))),
+                ("move 60,345", "tabs", Some("g:G"), None),
+                ("move 60,360", "tabs", Some("g:G"), None),
+                ("move 60,375", "tabs", Some("t:g1"), None),
+                ("move 60,390", "tabs", Some("t:g1"), None),
+                ("move 60,405", "split", Some("t:g1"), Some(("t:g1", "left"))),
+                ("move 60,420", "tabs", Some("g:H"), None),
+                ("move 60,440", "tabs", Some("t:h1"), None),
+                ("move 60,460", "tabs", Some("t:h1"), None),
+                ("move 60,480", "split", Some("t:h1"), Some(("t:h1", "left"))),
+                ("move 60,500", "tabs", Some("t:g2"), None),
+                ("move 60,530", "tabs", Some("t:b"), None),
+                ("move 60,560", "tabs", Some("s:SP"), None),
+                ("move 60,590", "split", Some("s:SP"), Some(("s:SP", "left"))),
+                ("move 60,620", "split", Some("s:SP"), Some(("t:c", "left"))),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+                ("move 60,620", "tabs", Some("tail:list"), None),
+                (
+                    "move 60,590",
+                    "split",
+                    Some("tail:list"),
+                    Some(("t:c", "left")),
+                ),
+                ("move 60,560", "tabs", Some("t:c"), None),
+                ("move 60,530", "tabs", Some("s:SP"), None),
+                ("move 60,500", "tabs", Some("t:b"), None),
+                ("move 60,480", "split", Some("t:b"), Some(("t:g2", "left"))),
+                ("move 60,460", "tabs", Some("t:g2"), None),
+                ("move 60,440", "split", Some("t:g2"), Some(("t:h1", "left"))),
+                ("move 60,420", "tabs", Some("t:h1"), None),
+                ("move 60,405", "tabs", Some("t:h1"), None),
+                ("move 60,390", "tabs", Some("g:H"), None),
+                ("move 60,375", "tabs", Some("g:H"), None),
+                ("move 60,360", "split", Some("g:H"), Some(("t:g1", "left"))),
+                ("move 60,345", "tabs", Some("t:g1"), None),
+                ("move 60,330", "tabs", Some("t:g1"), None),
+                ("move 60,315", "tabs", Some("g:G"), None),
+                ("move 60,300", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,285", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,270", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,255", "tabs", Some("tail:group:PG"), None),
+                (
+                    "move 60,240",
+                    "split",
+                    Some("tail:group:PG"),
+                    Some(("t:pg1", "left")),
+                ),
+                ("move 60,215", "tabs", Some("t:pg1"), None),
+                ("move 60,200", "tabs", Some("g:PG"), None),
+                ("move 60,185", "tabs", Some("g:PG"), None),
+                ("move 60,160", "split", Some("g:PG"), Some(("t:p2", "left"))),
+                ("move 60,140", "tabs", Some("t:p2"), None),
+            ],
+        },
+        Golden {
+            title: "member sweep",
+            scene: mixed,
+            viewport: None,
+            key: "t:h1",
+            from: (58.0, 466.0),
+            path: &[
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+                (60.0, 140.0),
+                (60.0, 160.0),
+                (60.0, 185.0),
+                (60.0, 200.0),
+                (60.0, 215.0),
+                (60.0, 240.0),
+                (60.0, 255.0),
+                (60.0, 270.0),
+                (60.0, 285.0),
+                (60.0, 300.0),
+                (60.0, 315.0),
+                (60.0, 330.0),
+                (60.0, 345.0),
+                (60.0, 360.0),
+                (60.0, 375.0),
+                (60.0, 390.0),
+                (60.0, 405.0),
+                (60.0, 420.0),
+                (60.0, 440.0),
+                (60.0, 460.0),
+                (60.0, 480.0),
+                (60.0, 500.0),
+                (60.0, 530.0),
+                (60.0, 560.0),
+                (60.0, 590.0),
+                (60.0, 620.0),
+                (60.0, 650.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:group:H"), None),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+                ("move 60,620", "tabs", Some("tail:list"), None),
+                (
+                    "move 60,590",
+                    "split",
+                    Some("tail:list"),
+                    Some(("t:c", "left")),
+                ),
+                ("move 60,560", "tabs", Some("t:c"), None),
+                ("move 60,530", "tabs", Some("s:SP"), None),
+                ("move 60,500", "tabs", Some("t:b"), None),
+                ("move 60,480", "split", Some("t:b"), Some(("t:g2", "left"))),
+                ("move 60,460", "tabs", Some("t:g2"), None),
+                ("move 60,440", "tabs", Some("tail:group:H"), None),
+                ("move 60,420", "tabs", Some("g:H"), None),
+                ("move 60,405", "split", Some("g:H"), Some(("t:g1", "left"))),
+                ("move 60,390", "tabs", Some("t:g1"), None),
+                ("move 60,375", "tabs", Some("t:g1"), None),
+                ("move 60,360", "tabs", Some("g:G"), None),
+                ("move 60,345", "tabs", Some("g:G"), None),
+                ("move 60,330", "split", Some("g:G"), Some(("t:a", "left"))),
+                ("move 60,315", "tabs", Some("t:a"), None),
+                ("move 60,300", "tabs", Some("tail:pinnedGroups"), None),
+                (
+                    "move 60,285",
+                    "split",
+                    Some("tail:pinnedGroups"),
+                    Some(("t:pg1", "left")),
+                ),
+                (
+                    "move 60,270",
+                    "split",
+                    Some("tail:pinnedGroups"),
+                    Some(("t:pg1", "left")),
+                ),
+                ("move 60,255", "tabs", Some("t:pg1"), None),
+                ("move 60,240", "tabs", Some("g:PG"), None),
+                ("move 60,215", "tabs", Some("g:PG"), None),
+                ("move 60,200", "split", Some("g:PG"), Some(("t:p2", "left"))),
+                ("move 60,185", "tabs", Some("t:p2"), None),
+                ("move 60,160", "split", Some("t:p2"), Some(("t:p1", "left"))),
+                ("move 60,140", "tabs", Some("t:p1"), None),
+                ("move 60,140", "tabs", Some("t:p1"), None),
+                ("move 60,160", "tabs", Some("t:p1"), None),
+                ("move 60,185", "tabs", Some("t:p1"), None),
+                ("move 60,200", "split", Some("t:p1"), Some(("t:p1", "left"))),
+                ("move 60,215", "tabs", Some("t:p2"), None),
+                ("move 60,240", "split", Some("t:p2"), Some(("t:p2", "left"))),
+                ("move 60,255", "tabs", Some("g:PG"), None),
+                ("move 60,270", "tabs", Some("g:PG"), None),
+                ("move 60,285", "tabs", Some("t:pg1"), None),
+                ("move 60,300", "tabs", Some("t:pg1"), None),
+                (
+                    "move 60,315",
+                    "split",
+                    Some("t:pg1"),
+                    Some(("t:pg1", "left")),
+                ),
+                ("move 60,330", "tabs", Some("tail:group:PG"), None),
+                ("move 60,345", "tabs", Some("t:a"), None),
+                ("move 60,360", "split", Some("t:a"), Some(("t:a", "left"))),
+                ("move 60,375", "tabs", Some("g:G"), None),
+                ("move 60,390", "tabs", Some("g:G"), None),
+                ("move 60,405", "tabs", Some("t:g1"), None),
+                ("move 60,420", "tabs", Some("t:g1"), None),
+                ("move 60,440", "split", Some("t:g1"), Some(("t:g1", "left"))),
+                ("move 60,460", "tabs", Some("g:H"), None),
+                ("move 60,480", "tabs", Some("tail:group:H"), None),
+                ("move 60,500", "tabs", Some("t:g2"), None),
+                ("move 60,530", "tabs", Some("t:b"), None),
+                ("move 60,560", "tabs", Some("s:SP"), None),
+                ("move 60,590", "split", Some("s:SP"), Some(("s:SP", "left"))),
+                ("move 60,620", "split", Some("s:SP"), Some(("t:c", "left"))),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+            ],
+        },
+        Golden {
+            title: "collapsed header",
+            scene: mixed_collapsed_h,
+            viewport: None,
+            key: "t:c",
+            from: (26.0, 577.0),
+            path: &[
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+                ("move 60,620", "tabs", Some("tail:list"), None),
+                ("move 60,590", "tabs", Some("tail:list"), None),
+                ("move 60,560", "tabs", Some("tail:list"), None),
+                ("move 60,530", "tabs", Some("s:SP"), None),
+                ("move 60,500", "tabs", Some("t:b"), None),
+                ("move 60,480", "split", Some("t:b"), Some(("t:g2", "left"))),
+                ("move 60,460", "tabs", Some("t:g2"), None),
+                ("move 60,440", "tabs", None, None),
+                ("move 60,420", "tabs", Some("g:H"), None),
+                ("move 60,405", "split", Some("g:H"), Some(("t:g1", "left"))),
+                ("move 60,390", "tabs", Some("t:g1"), None),
+                ("move 60,375", "tabs", Some("t:g1"), None),
+                ("move 60,360", "tabs", Some("g:G"), None),
+                ("move 60,345", "tabs", Some("g:G"), None),
+                ("move 60,330", "split", Some("g:G"), Some(("t:a", "left"))),
+                ("move 60,315", "tabs", Some("t:a"), None),
+                ("move 60,300", "tabs", Some("tail:pinnedGroups"), None),
+                (
+                    "move 60,285",
+                    "split",
+                    Some("tail:pinnedGroups"),
+                    Some(("t:pg1", "left")),
+                ),
+                (
+                    "move 60,270",
+                    "split",
+                    Some("tail:pinnedGroups"),
+                    Some(("t:pg1", "left")),
+                ),
+                ("move 60,255", "tabs", Some("t:pg1"), None),
+                ("move 60,240", "tabs", Some("g:PG"), None),
+                ("move 60,215", "tabs", Some("g:PG"), None),
+                ("move 60,200", "split", Some("g:PG"), Some(("t:p2", "left"))),
+                ("move 60,185", "tabs", Some("t:p2"), None),
+                ("move 60,160", "split", Some("t:p2"), Some(("t:p1", "left"))),
+                ("move 60,140", "tabs", Some("t:p1"), None),
+            ],
+        },
+        Golden {
+            title: "collapsed pinned header",
+            scene: mixed_collapsed_pinned,
+            viewport: None,
+            key: "g:G",
+            from: (26.0, 318.0),
+            path: &[
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+                (60.0, 140.0),
+                (60.0, 160.0),
+                (60.0, 185.0),
+                (60.0, 200.0),
+                (60.0, 215.0),
+                (60.0, 240.0),
+                (60.0, 255.0),
+                (60.0, 270.0),
+                (60.0, 285.0),
+                (60.0, 300.0),
+                (60.0, 315.0),
+                (60.0, 330.0),
+                (60.0, 345.0),
+                (60.0, 360.0),
+                (60.0, 375.0),
+                (60.0, 390.0),
+                (60.0, 405.0),
+                (60.0, 420.0),
+                (60.0, 440.0),
+                (60.0, 460.0),
+                (60.0, 480.0),
+                (60.0, 500.0),
+                (60.0, 530.0),
+                (60.0, 560.0),
+                (60.0, 590.0),
+                (60.0, 620.0),
+                (60.0, 650.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "group", Some("t:b"), None),
+                ("move 60,650", "group", Some("tail:list"), None),
+                ("move 60,620", "group", Some("tail:list"), None),
+                ("move 60,590", "group", Some("tail:list"), None),
+                ("move 60,560", "group", Some("tail:list"), None),
+                ("move 60,530", "group", Some("tail:list"), None),
+                ("move 60,500", "group", Some("tail:list"), None),
+                ("move 60,480", "group", Some("tail:list"), None),
+                ("move 60,460", "group", Some("tail:list"), None),
+                ("move 60,440", "group", Some("tail:list"), None),
+                ("move 60,420", "group", Some("tail:list"), None),
+                ("move 60,405", "group", Some("tail:list"), None),
+                ("move 60,390", "group", Some("t:c"), None),
+                ("move 60,375", "group", Some("t:c"), None),
+                ("move 60,360", "group", Some("s:SP"), None),
+                ("move 60,345", "group", Some("s:SP"), None),
+                ("move 60,330", "group", Some("s:SP"), None),
+                ("move 60,315", "group", Some("t:b"), None),
+                ("move 60,300", "group", Some("t:b"), None),
+                ("move 60,285", "group", Some("t:a"), None),
+                ("move 60,270", "group", Some("tail:pinnedGroups"), None),
+                ("move 60,255", "group", Some("tail:pinnedGroups"), None),
+                ("move 60,240", "group", None, None),
+                ("move 60,215", "group", Some("g:PG"), None),
+                ("move 60,200", "group", Some("t:p2"), None),
+                ("move 60,185", "group", Some("t:p2"), None),
+                ("move 60,160", "group", Some("t:p1"), None),
+                ("move 60,140", "group", Some("t:p1"), None),
+                ("move 60,140", "group", Some("t:p1"), None),
+                ("move 60,160", "group", Some("t:p1"), None),
+                ("move 60,185", "group", Some("t:p1"), None),
+                ("move 60,200", "group", Some("t:p1"), None),
+                ("move 60,215", "group", Some("t:p2"), None),
+                ("move 60,240", "group", Some("t:p2"), None),
+                ("move 60,255", "group", Some("g:PG"), None),
+                ("move 60,270", "group", None, None),
+                ("move 60,285", "group", Some("t:a"), None),
+                ("move 60,300", "group", Some("t:a"), None),
+                ("move 60,315", "group", Some("t:a"), None),
+                ("move 60,330", "group", Some("t:b"), None),
+                ("move 60,345", "group", Some("t:b"), None),
+                ("move 60,360", "group", Some("t:b"), None),
+                ("move 60,375", "group", Some("s:SP"), None),
+                ("move 60,390", "group", Some("s:SP"), None),
+                ("move 60,405", "group", Some("t:c"), None),
+                ("move 60,420", "group", Some("t:c"), None),
+                ("move 60,440", "group", Some("tail:list"), None),
+                ("move 60,460", "group", Some("tail:list"), None),
+                ("move 60,480", "group", Some("tail:list"), None),
+                ("move 60,500", "group", Some("tail:list"), None),
+                ("move 60,530", "group", Some("tail:list"), None),
+                ("move 60,560", "group", Some("tail:list"), None),
+                ("move 60,590", "group", Some("tail:list"), None),
+                ("move 60,620", "group", Some("tail:list"), None),
+                ("move 60,650", "group", Some("tail:list"), None),
+            ],
+        },
+        Golden {
+            title: "split bounds",
+            scene: mixed,
+            viewport: None,
+            key: "t:c",
+            from: (26.0, 614.0),
+            path: &[
+                (60.0, 325.0),
+                (5.0, 325.0),
+                (239.0, 325.0),
+                (60.0, 316.6),
+                (60.0, 333.4),
+                (60.0, 333.5),
+                (60.0, 325.0),
+                (60.0, 316.5),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                (
+                    "move 60,325",
+                    "split",
+                    Some("tail:list"),
+                    Some(("t:a", "left")),
+                ),
+                ("move 5,325", "tabs", Some("g:G"), None),
+                ("move 239,325", "tabs", Some("g:G"), None),
+                ("move 60,316.6", "split", Some("g:G"), Some(("t:a", "left"))),
+                ("move 60,333.4", "split", Some("g:G"), Some(("t:a", "left"))),
+                ("move 60,333.5", "tabs", Some("g:G"), None),
+                ("move 60,325", "split", Some("g:G"), Some(("t:a", "left"))),
+                ("move 60,316.5", "tabs", Some("t:a"), None),
+            ],
+        },
+        Golden {
+            title: "away bounds",
+            scene: mixed,
+            viewport: None,
+            key: "t:c",
+            from: (26.0, 614.0),
+            path: &[
+                (240.0, 330.0),
+                (240.5, 330.0),
+                (60.0, 330.0),
+                (241.0, 220.0),
+                (60.0, 220.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                ("move 240,330", "tabs", Some("g:G"), None),
+                ("move 240.5,330", "none", None, None),
+                ("move 60,330", "split", None, Some(("t:a", "left"))),
+                ("move 241,220", "none", None, None),
+                ("move 60,220", "tabs", Some("g:PG"), None),
+            ],
+        },
+        Golden {
+            title: "away left bound",
+            scene: mixed,
+            viewport: Some(Frame {
+                x: 50.0,
+                y: 100.0,
+                w: 200.0,
+                h: 700.0,
+            }),
+            key: "t:c",
+            from: (26.0, 614.0),
+            path: &[(60.0, 330.0), (10.0, 330.0), (9.5, 330.0), (60.0, 330.0)],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                (
+                    "move 60,330",
+                    "split",
+                    Some("tail:list"),
+                    Some(("t:a", "left")),
+                ),
+                (
+                    "move 10,330",
+                    "split",
+                    Some("tail:list"),
+                    Some(("t:a", "left")),
+                ),
+                ("move 9.5,330", "none", None, None),
+                ("move 60,330", "split", None, Some(("t:a", "left"))),
+            ],
+        },
+        Golden {
+            title: "away outside window",
+            scene: mixed,
+            viewport: None,
+            key: "t:c",
+            from: (26.0, 614.0),
+            path: &[(60.0, 330.0), (60.0, -3000.0), (60.0, 330.0)],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                (
+                    "move 60,330",
+                    "split",
+                    Some("tail:list"),
+                    Some(("t:a", "left")),
+                ),
+                ("move 60,-3000", "none", None, None),
+                ("move 60,330", "split", None, Some(("t:a", "left"))),
+            ],
+        },
+        Golden {
+            title: "row hysteresis",
+            scene: mixed,
+            viewport: None,
+            key: "t:c",
+            from: (26.0, 614.0),
+            path: &[
+                (60.0, 316.0),
+                (60.0, 313.0),
+                (60.0, 309.0),
+                (60.0, 307.0),
+                (60.0, 303.0),
+                (60.0, 301.0),
+                (60.0, 303.0),
+                (60.0, 309.0),
+                (60.0, 313.0),
+                (60.0, 315.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                ("move 60,316", "tabs", Some("t:a"), None),
+                ("move 60,313", "tabs", Some("t:a"), None),
+                ("move 60,309", "tabs", Some("t:a"), None),
+                ("move 60,307", "tabs", Some("t:a"), None),
+                ("move 60,303", "tabs", Some("t:a"), None),
+                ("move 60,301", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,303", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,309", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,313", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,315", "tabs", Some("t:a"), None),
+            ],
+        },
+        Golden {
+            title: "group edge",
+            scene: mixed,
+            viewport: None,
+            key: "g:G",
+            from: (26.0, 355.0),
+            path: &[
+                (60.0, 316.0),
+                (60.0, 313.0),
+                (60.0, 309.0),
+                (60.0, 307.0),
+                (60.0, 303.0),
+                (60.0, 301.0),
+                (60.0, 303.0),
+                (60.0, 309.0),
+                (60.0, 313.0),
+                (60.0, 315.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "group", Some("t:b"), None),
+                ("move 60,316", "group", Some("t:a"), None),
+                ("move 60,313", "group", Some("t:a"), None),
+                ("move 60,309", "group", Some("t:a"), None),
+                ("move 60,307", "group", Some("tail:pinnedGroups"), None),
+                ("move 60,303", "group", Some("tail:pinnedGroups"), None),
+                ("move 60,301", "group", Some("tail:pinnedGroups"), None),
+                ("move 60,303", "group", Some("tail:pinnedGroups"), None),
+                ("move 60,309", "group", Some("t:a"), None),
+                ("move 60,313", "group", Some("t:a"), None),
+                ("move 60,315", "group", Some("t:a"), None),
+            ],
+        },
+        Golden {
+            title: "tie order",
+            scene: ties,
+            viewport: None,
+            key: "t:a",
+            from: (26.0, 210.0),
+            path: &[(60.0, 291.0), (60.0, 291.01), (60.0, 300.0), (60.0, 320.0)],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:b"), None),
+                ("move 60,291", "split", Some("t:b"), Some(("t:d", "right"))),
+                (
+                    "move 60,291.01",
+                    "split",
+                    Some("t:b"),
+                    Some(("t:d", "right")),
+                ),
+                ("move 60,300", "tabs", Some("tail:list"), None),
+                ("move 60,320", "tabs", Some("tail:list"), None),
+            ],
+        },
+        Golden {
+            title: "nested smallest",
+            scene: nested,
+            viewport: None,
+            key: "t:z",
+            from: (26.0, 395.0),
+            path: &[
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+                ("move 60,620", "tabs", Some("tail:list"), None),
+                ("move 60,590", "tabs", Some("tail:list"), None),
+                ("move 60,560", "tabs", Some("tail:list"), None),
+                ("move 60,530", "tabs", Some("tail:list"), None),
+                ("move 60,500", "tabs", Some("tail:list"), None),
+                ("move 60,480", "tabs", Some("tail:list"), None),
+                ("move 60,460", "tabs", Some("tail:list"), None),
+                ("move 60,440", "tabs", Some("tail:list"), None),
+                ("move 60,420", "tabs", Some("tail:list"), None),
+                ("move 60,405", "tabs", Some("tail:list"), None),
+                ("move 60,390", "tabs", Some("tail:list"), None),
+                ("move 60,375", "tabs", Some("tail:group:Inner"), None),
+                (
+                    "move 60,360",
+                    "split",
+                    Some("tail:group:Inner"),
+                    Some(("t:y", "left")),
+                ),
+                ("move 60,345", "tabs", Some("t:y"), None),
+                ("move 60,330", "split", Some("t:y"), Some(("t:x", "left"))),
+                ("move 60,315", "tabs", Some("t:x"), None),
+                ("move 60,300", "tabs", Some("t:x"), None),
+                ("move 60,285", "tabs", Some("g:Inner"), None),
+                ("move 60,270", "tabs", Some("g:Inner"), None),
+                ("move 60,255", "tabs", Some("g:Inner"), None),
+                ("move 60,240", "tabs", Some("g:Outer"), None),
+                (
+                    "move 60,215",
+                    "split",
+                    Some("g:Outer"),
+                    Some(("t:a", "left")),
+                ),
+                ("move 60,200", "tabs", Some("t:a"), None),
+                ("move 60,185", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,160", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,140", "tabs", Some("tail:pinnedGroups"), None),
+            ],
+        },
+        Golden {
+            title: "equal heights",
+            scene: nested_equal,
+            viewport: None,
+            key: "t:z",
+            from: (26.0, 395.0),
+            path: &[
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+                ("move 60,620", "tabs", Some("tail:list"), None),
+                ("move 60,590", "tabs", Some("tail:list"), None),
+                ("move 60,560", "tabs", Some("tail:list"), None),
+                ("move 60,530", "tabs", Some("tail:list"), None),
+                ("move 60,500", "tabs", Some("tail:list"), None),
+                ("move 60,480", "tabs", Some("tail:list"), None),
+                ("move 60,460", "tabs", Some("tail:list"), None),
+                ("move 60,440", "tabs", Some("tail:list"), None),
+                ("move 60,420", "tabs", Some("tail:list"), None),
+                ("move 60,405", "tabs", Some("tail:list"), None),
+                ("move 60,390", "tabs", Some("tail:list"), None),
+                ("move 60,375", "tabs", Some("tail:group:Inner"), None),
+                (
+                    "move 60,360",
+                    "split",
+                    Some("tail:group:Inner"),
+                    Some(("t:y", "left")),
+                ),
+                ("move 60,345", "tabs", Some("t:y"), None),
+                ("move 60,330", "split", Some("t:y"), Some(("t:x", "left"))),
+                ("move 60,315", "tabs", Some("t:x"), None),
+                ("move 60,300", "tabs", Some("t:x"), None),
+                ("move 60,285", "tabs", Some("tail:group:Outer"), None),
+                ("move 60,270", "tabs", Some("tail:group:Outer"), None),
+                ("move 60,255", "tabs", Some("tail:group:Outer"), None),
+                ("move 60,240", "tabs", Some("g:Outer"), None),
+                (
+                    "move 60,215",
+                    "split",
+                    Some("g:Outer"),
+                    Some(("t:a", "left")),
+                ),
+                ("move 60,200", "tabs", Some("t:a"), None),
+                ("move 60,185", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,160", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,140", "tabs", Some("tail:pinnedGroups"), None),
+            ],
+        },
+        Golden {
+            title: "split overlap",
+            scene: overlap,
+            viewport: None,
+            key: "t:c",
+            from: (26.0, 284.0),
+            path: &[(60.0, 218.0), (60.0, 222.0), (60.0, 226.0)],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                (
+                    "move 60,218",
+                    "split",
+                    Some("tail:list"),
+                    Some(("t:a", "left")),
+                ),
+                (
+                    "move 60,222",
+                    "split",
+                    Some("tail:list"),
+                    Some(("t:a", "left")),
+                ),
+                (
+                    "move 60,226",
+                    "split",
+                    Some("tail:list"),
+                    Some(("t:b", "left")),
+                ),
+            ],
+        },
+        Golden {
+            title: "selection sweep",
+            scene: selection,
+            viewport: None,
+            key: "t:c",
+            from: (26.0, 614.0),
+            path: &[
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("tail:list"), None),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+                ("move 60,620", "tabs", Some("tail:list"), None),
+                ("move 60,590", "tabs", Some("tail:list"), None),
+                ("move 60,560", "tabs", Some("tail:list"), None),
+                ("move 60,530", "tabs", Some("tail:list"), None),
+                ("move 60,500", "tabs", Some("s:SP"), None),
+                ("move 60,480", "tabs", Some("tail:group:G"), None),
+                ("move 60,460", "tabs", Some("t:g2"), None),
+                ("move 60,440", "tabs", Some("tail:group:H"), None),
+                ("move 60,420", "tabs", Some("t:h1"), None),
+                ("move 60,405", "tabs", Some("t:h1"), None),
+                ("move 60,390", "tabs", Some("g:H"), None),
+                ("move 60,375", "tabs", Some("g:H"), None),
+                ("move 60,360", "tabs", Some("t:g1"), None),
+                ("move 60,345", "tabs", Some("t:g1"), None),
+                ("move 60,330", "tabs", Some("t:g1"), None),
+                ("move 60,315", "tabs", Some("g:G"), None),
+                ("move 60,300", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,285", "tabs", Some("tail:group:PG"), None),
+                ("move 60,270", "tabs", Some("t:pg1"), None),
+                ("move 60,255", "tabs", Some("t:pg1"), None),
+                ("move 60,240", "tabs", Some("g:PG"), None),
+                ("move 60,215", "tabs", Some("g:PG"), None),
+                ("move 60,200", "tabs", Some("t:p2"), None),
+                ("move 60,185", "tabs", Some("t:p2"), None),
+                ("move 60,160", "tabs", Some("t:p1"), None),
+                ("move 60,140", "tabs", Some("t:p1"), None),
+            ],
+        },
+        Golden {
+            title: "emptied ancestor",
+            scene: emptied,
+            viewport: None,
+            key: "g:Inner",
+            from: (42.0, 284.0),
+            path: &[
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+                (60.0, 140.0),
+                (60.0, 160.0),
+                (60.0, 185.0),
+                (60.0, 200.0),
+                (60.0, 215.0),
+                (60.0, 240.0),
+                (60.0, 255.0),
+                (60.0, 270.0),
+                (60.0, 285.0),
+                (60.0, 300.0),
+                (60.0, 315.0),
+                (60.0, 330.0),
+                (60.0, 345.0),
+                (60.0, 360.0),
+                (60.0, 375.0),
+                (60.0, 390.0),
+                (60.0, 405.0),
+                (60.0, 420.0),
+                (60.0, 440.0),
+                (60.0, 460.0),
+                (60.0, 480.0),
+                (60.0, 500.0),
+                (60.0, 530.0),
+                (60.0, 560.0),
+                (60.0, 590.0),
+                (60.0, 620.0),
+                (60.0, 650.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "group", Some("tail:group:Outer"), None),
+                ("move 60,650", "none", None, None),
+                ("move 60,620", "none", None, None),
+                ("move 60,590", "none", None, None),
+                ("move 60,560", "none", None, None),
+                ("move 60,530", "none", None, None),
+                ("move 60,500", "none", None, None),
+                ("move 60,480", "none", None, None),
+                ("move 60,460", "none", None, None),
+                ("move 60,440", "none", None, None),
+                ("move 60,420", "none", None, None),
+                ("move 60,405", "none", None, None),
+                ("move 60,390", "none", None, None),
+                ("move 60,375", "none", None, None),
+                ("move 60,360", "none", None, None),
+                ("move 60,345", "none", None, None),
+                ("move 60,330", "none", None, None),
+                ("move 60,315", "none", None, None),
+                ("move 60,300", "none", None, None),
+                ("move 60,285", "none", None, None),
+                ("move 60,270", "group", Some("tail:group:Outer"), None),
+                ("move 60,255", "group", None, None),
+                ("move 60,240", "none", None, None),
+                ("move 60,215", "none", None, None),
+                ("move 60,200", "none", None, None),
+                ("move 60,185", "none", None, None),
+                ("move 60,160", "none", None, None),
+                ("move 60,140", "none", None, None),
+                ("move 60,140", "none", None, None),
+                ("move 60,160", "none", None, None),
+                ("move 60,185", "none", None, None),
+                ("move 60,200", "none", None, None),
+                ("move 60,215", "none", None, None),
+                ("move 60,240", "none", None, None),
+                ("move 60,255", "group", None, None),
+                ("move 60,270", "group", Some("tail:group:Outer"), None),
+                ("move 60,285", "none", None, None),
+                ("move 60,300", "none", None, None),
+                ("move 60,315", "none", None, None),
+                ("move 60,330", "none", None, None),
+                ("move 60,345", "none", None, None),
+                ("move 60,360", "none", None, None),
+                ("move 60,375", "none", None, None),
+                ("move 60,390", "none", None, None),
+                ("move 60,405", "none", None, None),
+                ("move 60,420", "none", None, None),
+                ("move 60,440", "none", None, None),
+                ("move 60,460", "none", None, None),
+                ("move 60,480", "none", None, None),
+                ("move 60,500", "none", None, None),
+                ("move 60,530", "none", None, None),
+                ("move 60,560", "none", None, None),
+                ("move 60,590", "none", None, None),
+                ("move 60,620", "none", None, None),
+                ("move 60,650", "none", None, None),
+            ],
+        },
+        Golden {
+            title: "live sweep",
+            scene: live,
+            viewport: None,
+            key: "lf:L1",
+            from: (26.0, 197.0),
+            path: &[
+                (60.0, 140.0),
+                (60.0, 160.0),
+                (60.0, 185.0),
+                (60.0, 200.0),
+                (60.0, 215.0),
+                (60.0, 240.0),
+                (60.0, 255.0),
+                (60.0, 270.0),
+                (60.0, 285.0),
+                (60.0, 300.0),
+                (60.0, 315.0),
+                (60.0, 330.0),
+                (60.0, 345.0),
+                (60.0, 360.0),
+                (60.0, 375.0),
+                (60.0, 390.0),
+                (60.0, 405.0),
+                (60.0, 420.0),
+                (60.0, 440.0),
+                (60.0, 460.0),
+                (60.0, 480.0),
+                (60.0, 500.0),
+                (60.0, 530.0),
+                (60.0, 560.0),
+                (60.0, 590.0),
+                (60.0, 620.0),
+                (60.0, 650.0),
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "live", Some("t:p2"), None),
+                ("move 60,140", "live", Some("t:p1"), None),
+                ("move 60,160", "live", Some("t:p1"), None),
+                ("move 60,185", "live", Some("t:p1"), None),
+                ("move 60,200", "live", Some("t:p1"), None),
+                ("move 60,215", "live", Some("t:p2"), None),
+                ("move 60,240", "live", Some("t:p2"), None),
+                ("move 60,255", "live", Some("lf:L2"), None),
+                ("move 60,270", "live", Some("lf:L2"), None),
+                ("move 60,285", "live", Some("tail:pinnedGroups"), None),
+                ("move 60,300", "live", Some("tail:pinnedGroups"), None),
+                ("move 60,315", "none", None, None),
+                ("move 60,330", "none", None, None),
+                ("move 60,345", "none", None, None),
+                ("move 60,360", "none", None, None),
+                ("move 60,375", "none", None, None),
+                ("move 60,390", "none", None, None),
+                ("move 60,405", "none", None, None),
+                ("move 60,420", "none", None, None),
+                ("move 60,440", "none", None, None),
+                ("move 60,460", "none", None, None),
+                ("move 60,480", "none", None, None),
+                ("move 60,500", "none", None, None),
+                ("move 60,530", "none", None, None),
+                ("move 60,560", "none", None, None),
+                ("move 60,590", "none", None, None),
+                ("move 60,620", "none", None, None),
+                ("move 60,650", "none", None, None),
+                ("move 60,650", "none", None, None),
+                ("move 60,620", "none", None, None),
+                ("move 60,590", "none", None, None),
+                ("move 60,560", "none", None, None),
+                ("move 60,530", "none", None, None),
+                ("move 60,500", "none", None, None),
+                ("move 60,480", "none", None, None),
+                ("move 60,460", "none", None, None),
+                ("move 60,440", "none", None, None),
+                ("move 60,420", "none", None, None),
+                ("move 60,405", "none", None, None),
+                ("move 60,390", "none", None, None),
+                ("move 60,375", "none", None, None),
+                ("move 60,360", "none", None, None),
+                ("move 60,345", "none", None, None),
+                ("move 60,330", "none", None, None),
+                ("move 60,315", "none", None, None),
+                ("move 60,300", "live", Some("tail:pinnedGroups"), None),
+                ("move 60,285", "live", Some("tail:pinnedGroups"), None),
+                ("move 60,270", "live", Some("tail:pinnedGroups"), None),
+                ("move 60,255", "live", Some("tail:pinnedGroups"), None),
+                ("move 60,240", "live", Some("lf:L2"), None),
+                ("move 60,215", "live", Some("lf:L2"), None),
+                ("move 60,200", "live", Some("t:p2"), None),
+                ("move 60,185", "live", Some("t:p2"), None),
+                ("move 60,160", "live", Some("t:p1"), None),
+                ("move 60,140", "live", Some("t:p1"), None),
+            ],
+        },
+        Golden {
+            title: "row past live",
+            scene: live,
+            viewport: None,
+            key: "t:a",
+            from: (26.0, 318.0),
+            path: &[
+                (60.0, 650.0),
+                (60.0, 620.0),
+                (60.0, 590.0),
+                (60.0, 560.0),
+                (60.0, 530.0),
+                (60.0, 500.0),
+                (60.0, 480.0),
+                (60.0, 460.0),
+                (60.0, 440.0),
+                (60.0, 420.0),
+                (60.0, 405.0),
+                (60.0, 390.0),
+                (60.0, 375.0),
+                (60.0, 360.0),
+                (60.0, 345.0),
+                (60.0, 330.0),
+                (60.0, 315.0),
+                (60.0, 300.0),
+                (60.0, 285.0),
+                (60.0, 270.0),
+                (60.0, 255.0),
+                (60.0, 240.0),
+                (60.0, 215.0),
+                (60.0, 200.0),
+                (60.0, 185.0),
+                (60.0, 160.0),
+                (60.0, 140.0),
+            ],
+            commit: true,
+            steps: &[
+                ("begin", "tabs", Some("t:b"), None),
+                ("move 60,650", "tabs", Some("tail:list"), None),
+                ("move 60,620", "tabs", Some("tail:list"), None),
+                ("move 60,590", "tabs", Some("tail:list"), None),
+                ("move 60,560", "tabs", Some("tail:list"), None),
+                ("move 60,530", "tabs", Some("tail:list"), None),
+                ("move 60,500", "tabs", Some("tail:list"), None),
+                ("move 60,480", "tabs", Some("tail:list"), None),
+                ("move 60,460", "tabs", Some("tail:list"), None),
+                ("move 60,440", "tabs", Some("tail:list"), None),
+                ("move 60,420", "tabs", Some("tail:list"), None),
+                ("move 60,405", "tabs", Some("tail:list"), None),
+                ("move 60,390", "tabs", Some("tail:list"), None),
+                ("move 60,375", "tabs", Some("tail:list"), None),
+                ("move 60,360", "tabs", Some("tail:list"), None),
+                ("move 60,345", "tabs", Some("tail:list"), None),
+                (
+                    "move 60,330",
+                    "split",
+                    Some("tail:list"),
+                    Some(("t:b", "left")),
+                ),
+                ("move 60,315", "tabs", Some("t:b"), None),
+                ("move 60,300", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,285", "tabs", Some("tail:pinnedGroups"), None),
+                ("move 60,270", "tabs", Some("lf:L2"), None),
+                ("move 60,255", "tabs", Some("lf:L2"), None),
+                (
+                    "move 60,240",
+                    "split",
+                    Some("lf:L2"),
+                    Some(("t:p2", "left")),
+                ),
+                ("move 60,215", "tabs", Some("t:p2"), None),
+                ("move 60,200", "tabs", Some("lf:L1"), None),
+                ("move 60,185", "tabs", Some("lf:L1"), None),
+                (
+                    "move 60,160",
+                    "split",
+                    Some("lf:L1"),
+                    Some(("t:p1", "left")),
+                ),
+                ("move 60,140", "tabs", Some("t:p1"), None),
+            ],
+        },
+    ];
 }

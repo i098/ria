@@ -163,7 +163,6 @@ impl Scene {
             parent: Some(group_id.into()),
             depth: at.depth + 1,
         };
-        let at_index = self.entries.len();
         if !collapsed {
             members(self, &inner);
             let tail = Frame::new(
@@ -202,8 +201,45 @@ impl Scene {
             frame,
             header: Some(header),
         };
+        // Ardia splices the group in just before its own tail, after its members (`dragScene.mjs:89`).
+        let at_index = self.entries.len() - usize::from(!collapsed);
         self.entries.insert(at_index, entry);
         self
+    }
+
+    /// A live folder block of the pinned area: a header row, and `rows` rows under it when open.
+    pub fn live(&mut self, folder_id: &str, collapsed: bool, rows: usize) -> &mut Scene {
+        let h = row_h()
+            + if collapsed {
+                0.0
+            } else {
+                rows as f32 * pitch()
+            };
+        let kind = Kind::Live {
+            live_folder_id: folder_id.into(),
+            collapsed,
+            folded_height: row_h(),
+        };
+        let frame = self.line(0, h);
+        let header = Some(self.line(0, row_h()));
+        let spec = ItemSpec::new(kind, Section::PinnedGroups, &[]);
+        self.entries.push(Entry {
+            key: entry_key(EntryKind::Live, folder_id),
+            spec,
+            frame,
+            header,
+        });
+        self.y += h + gap();
+        self
+    }
+
+    /// `folderMembers` (`dragScene.mjs`): one member row of the open folder panel per tab, keyed `fm:<id>`.
+    pub fn folder_members(&mut self, tabs: &[String]) -> &mut Scene {
+        let at = Place::section(Section::Folder);
+        for id in tabs {
+            self.row_keyed(&format!("fm:{id}"), id, &at);
+        }
+        self.tail(Section::Folder)
     }
 
     pub fn tail(&mut self, section: Section) -> &mut Scene {
@@ -405,6 +441,15 @@ pub fn mixed_store() -> SampleStore {
         ..SampleStore::default()
     };
     store.groups.insert("H".into(), vec!["G".into()]);
+    for (group, tabs) in [
+        ("G", &["g1", "h1", "g2"][..]),
+        ("H", &["h1"]),
+        ("PG", &["pg1"]),
+    ] {
+        store
+            .group_tabs
+            .insert(group.into(), tabs.iter().map(|t| (*t).to_owned()).collect());
+    }
     store.splits.insert("s1".into(), "SP".into());
     store.splits.insert("s2".into(), "SP".into());
     store

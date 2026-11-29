@@ -968,10 +968,17 @@ pub struct SampleStore {
     pub selections: BTreeMap<String, Vec<String>>,
     pub profiles: Vec<String>,
     pub home: Option<DragHome>,
+    /// The ancestors of each group, innermost first.
     pub groups: BTreeMap<String, Vec<String>>,
+    /// The tabs of each group that the store knows.
+    pub group_tabs: BTreeMap<String, Vec<String>>,
     pub splits: BTreeMap<String, String>,
+    /// The tabs in the tile lane: a split never pairs one with a tab outside it (`splitsOnRow`).
+    pub tile_tabs: BTreeSet<String>,
     pub panel_open: bool,
     pub outside: bool,
+    /// The frame of the window in its root points: a pointer outside it is outside (`windowUnder`).
+    pub window: Frame,
     pub split_drop: bool,
     pub applied: Vec<Applied>,
     pub switched: Vec<(String, String)>,
@@ -994,9 +1001,12 @@ impl Default for SampleStore {
                 profile_id: "work".into(),
             }),
             groups: BTreeMap::new(),
+            group_tabs: BTreeMap::new(),
             splits: BTreeMap::new(),
+            tile_tabs: BTreeSet::new(),
             panel_open: false,
             outside: false,
+            window: Frame::new(0.0, 0.0, 1440.0, 900.0),
             split_drop: false,
             applied: Vec::new(),
             switched: Vec::new(),
@@ -1006,6 +1016,50 @@ impl Default for SampleStore {
             notes: Vec::new(),
             tab_drags: 0,
             ended_presses: 0,
+        }
+    }
+}
+
+impl SampleStore {
+    /// A move of the dragged group, or no drop when `canMoveGroup` (`state/pins/tabGrouping.ts:115-122`)
+    /// refuses it: the anchor is one of its own tabs, or the move empties an ancestor that it leaves.
+    fn group_drop(
+        &self,
+        source: &DragSource,
+        pinned: bool,
+        parent: Option<&String>,
+        before: &Option<String>,
+    ) -> Drop {
+        let group_id = source.group_id.clone().unwrap_or_default();
+        let moving = self.group_tabs.get(&group_id);
+        let has = |id: &String| moving.is_some_and(|tabs| tabs.contains(id));
+        let staying: BTreeSet<&String> = parent
+            .into_iter()
+            .chain(
+                parent
+                    .and_then(|p| self.groups.get(p))
+                    .into_iter()
+                    .flatten(),
+            )
+            .collect();
+        let keeps = |a: &String| {
+            staying.contains(a)
+                || self
+                    .group_tabs
+                    .get(a)
+                    .is_none_or(|tabs| tabs.iter().any(|id| !has(id)))
+        };
+        let mut ancestors = self.groups.get(&group_id).into_iter().flatten();
+        if before.as_ref().is_some_and(has) || !ancestors.all(keeps) {
+            return Drop::None;
+        }
+        Drop::Group {
+            group_id,
+            placement: GroupPlacement {
+                pinned,
+                before_id: before.clone(),
+                parent_id: parent.cloned(),
+            },
         }
     }
 }
@@ -1056,17 +1110,21 @@ impl DragStore for SampleStore {
                 before_id: before_id.clone(),
             },
             DropSpot::PinnedRows { .. } if source.kind == DragSourceKind::Live => Drop::Live,
-            DropSpot::PinnedRows { .. } | DropSpot::List { .. } | DropSpot::Group { .. }
+            DropSpot::PinnedRows { before_id } | DropSpot::List { before_id }
                 if source.kind == DragSourceKind::Group =>
             {
-                let pinned = matches!(spot, DropSpot::PinnedRows { .. });
-                Drop::Group {
-                    group_id: source.group_id.clone().unwrap_or_default(),
-                    placement: GroupPlacement {
-                        pinned,
-                        ..GroupPlacement::default()
-                    },
-                }
+                self.group_drop(
+                    source,
+                    matches!(spot, DropSpot::PinnedRows { .. }),
+                    None,
+                    before_id,
+                )
+            }
+            DropSpot::Group {
+                group_id,
+                before_id,
+            } if source.kind == DragSourceKind::Group => {
+                self.group_drop(source, false, Some(group_id), before_id)
             }
             DropSpot::PinnedRows { before_id } | DropSpot::List { before_id }
                 if source.kind == DragSourceKind::Split =>
@@ -1080,6 +1138,12 @@ impl DragStore for SampleStore {
                     ),
                 }
             }
+            DropSpot::Group {
+                group_id,
+                before_id,
+            } if source.kind == DragSourceKind::Split => Drop::Tabs {
+                placement: place(false, Some(true), before_id, Some(group_id.clone())),
+            },
             _ => Drop::None,
         }
     }
@@ -1128,7 +1192,7 @@ impl DragStore for SampleStore {
     }
 
     fn splits_on_row(&self, lead: &str, row_tab: &str) -> bool {
-        lead != row_tab
+        lead != row_tab && self.tile_tabs.contains(lead) == self.tile_tabs.contains(row_tab)
     }
 
     fn split_id_of(&self, tab: &str) -> Option<String> {
@@ -1152,7 +1216,9 @@ impl DragStore for SampleStore {
         self.tab_drags
     }
 
-    fn update_tab_drag(&mut self, _x: f32, _y: f32) {}
+    fn update_tab_drag(&mut self, x: f32, y: f32) {
+        self.outside = !inside(self.window, x, y, 0.0);
+    }
 
     fn end_tab_drag(&mut self) -> bool {
         self.split_drop
