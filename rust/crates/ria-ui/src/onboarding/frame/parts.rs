@@ -136,12 +136,14 @@ pub fn hovered(key: &str) -> bool {
     with_local(|l| l.hovered.contains(key))
 }
 
+/// A handler that hears a hover change of a choice.
+pub type OnHover<S> = Rc<dyn Fn(&mut S, bool)>;
+
+/// A handler of a press on a step's button.
+pub type OnPress<S> = Rc<dyn Fn(&mut S)>;
+
 /// Tracks the hover of `el` under `key`; `on_hover` hears each change.
-pub fn track_hover<S: 'static>(
-    el: El,
-    key: &str,
-    on_hover: Option<Rc<dyn Fn(&mut S, bool)>>,
-) -> El {
+pub fn track_hover<S: 'static>(el: El, key: &str, on_hover: Option<OnHover<S>>) -> El {
     let key = key.to_owned();
     el.on_hover_change(move |s: &mut S, on: bool, _| {
         let changed = with_local(|l| {
@@ -443,12 +445,7 @@ fn segment_text(title: &str, selected: bool) -> El {
 
 /// `Segment` (Parts.tsx:169-200): the selected chip takes the card fill, a hovered one the outlined hover; a press
 /// dips it to 0.96.
-fn segment<S: 'static>(
-    key: &str,
-    option: RowOption,
-    selected: bool,
-    on_press: Rc<dyn Fn(&mut S)>,
-) -> El {
+fn segment<S: 'static>(key: &str, option: RowOption, selected: bool, on_press: OnPress<S>) -> El {
     let c = colors();
     let fill = match (selected, hovered(key)) {
         (true, _) => c.card,

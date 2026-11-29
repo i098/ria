@@ -20,8 +20,8 @@ use rune::{Cx, El, ScrollSpec, col, el, row};
 use super::buttons::{back_button, primary_button, secondary_button};
 use super::choice_card::ChoiceCard;
 use super::parts::{
-    CardSize, card, colors, onboarding_card, reveal, step_progress, step_title, tag, with_card,
-    with_local,
+    CardSize, OnPress, card, colors, onboarding_card, reveal, step_progress, step_title, tag,
+    with_card, with_local,
 };
 use super::tokens::CONTENT_WIDTH;
 use super::with_flow;
@@ -260,10 +260,10 @@ fn fitted<S: 'static>(cx: &mut Cx<S>, preview: El) -> El {
 
 /// `StepActions`' props (StepLayout.tsx:204-216).
 pub struct StepActions<S> {
-    pub on_continue: Rc<dyn Fn(&mut S)>,
+    pub on_continue: OnPress<S>,
     pub continue_title: String,
     pub disabled: bool,
-    pub on_skip: Option<Rc<dyn Fn(&mut S)>>,
+    pub on_skip: Option<OnPress<S>>,
     pub icon: Option<String>,
 }
 

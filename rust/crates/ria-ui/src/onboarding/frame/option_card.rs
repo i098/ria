@@ -14,7 +14,7 @@ use std::rc::Rc;
 use rune::{El, Tx, col, el, row};
 
 use super::choice_card::{ChoiceCard, Outline};
-use super::parts::{colors, hovered, pressing, track_hover};
+use super::parts::{OnHover, colors, hovered, pressing, track_hover};
 use crate::ui::controls::{CheckLook, CheckSize, Checkbox, ClickModifiers, RadioLook, radio};
 use crate::ui::primitives::{IconTile, Text, TileSize};
 use crate::ui::theme::{RadiusName, TypeSize, WeightName, radius, space, use_theme};
@@ -41,7 +41,7 @@ pub struct OptionCard<S> {
     pub control: Control,
     pub selected: bool,
     pub disabled: bool,
-    pub on_hover: Option<Rc<dyn Fn(&mut S, bool)>>,
+    pub on_hover: Option<OnHover<S>>,
     /// The preview of a radio card.
     pub preview: Option<El>,
     pub dense: bool,
