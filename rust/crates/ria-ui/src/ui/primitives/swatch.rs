@@ -68,32 +68,37 @@ impl Swatch {
         self
     }
 
-    pub fn build(self) -> El {
-        let disc = |size: f32, radius: f32| {
-            let mut d = el().size(size, size).radius(radius).clip_rounded(radius);
-            if let Some(fill) = self.fill {
-                d = d.fill(fill);
-            }
-            match &self.child {
-                Some(c) => d.center().child(c.clone()),
-                None => d,
-            }
+    /// A disc of `size` with the fill and the child, centred.
+    fn disc(&self, size: f32, radius: f32) -> El {
+        let mut d = el().size(size, size).radius(radius).clip_rounded(radius);
+        if let Some(fill) = self.fill {
+            d = d.fill(fill);
+        }
+        match &self.child {
+            Some(c) => d.center().child(c.clone()),
+            None => d,
+        }
+    }
+
+    /// Swatch.tsx:32-36: a ring only when selected, the disc inset by `INSET` inside it.
+    fn build_static(&self, ends: f32) -> El {
+        let ring = if self.selected {
+            self.ring
+        } else {
+            Color::TRANSPARENT
         };
+        let inner = self.size - 2.0 * INSET - 2.0 * RING;
+        el().size(self.size, self.size)
+            .radius(ends)
+            .border(RING, ring)
+            .padding(INSET + RING)
+            .child(self.disc(inner, ends - INSET - RING))
+    }
+
+    pub fn build(self) -> El {
         let ends = capsule(self.size);
         if !self.animated {
-            // Swatch.tsx:32-36: a ring only when selected, the disc inset by `INSET` inside it.
-            let ring = if self.selected {
-                self.ring
-            } else {
-                Color::TRANSPARENT
-            };
-            let inner = self.size - 2.0 * INSET - 2.0 * RING;
-            return el()
-                .size(self.size, self.size)
-                .radius(ends)
-                .border(RING, ring)
-                .padding(INSET + RING)
-                .child(disc(inner, ends - INSET - RING));
+            return self.build_static(ends);
         }
         // Swatch.tsx:39-52: the ring fades with `selected` over `duration::BASE` on `curve::ENTER`, the disc scales to its inset.
         let tween = curve::ENTER.tween(duration::BASE);
@@ -113,7 +118,8 @@ impl Swatch {
             .opacity(if self.selected { 1.0 } else { 0.0 })
             .opacity_motion(tween)
             .pin(Some(0.0), Some(0.0), None, None);
-        let disc = disc(full, ends)
+        let disc = self
+            .disc(full, ends)
             .scale(drawn / full)
             .scale_motion(tween)
             .opacity(if self.hovered || self.selected {

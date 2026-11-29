@@ -14,27 +14,20 @@ use super::symbol::symbol;
 use super::text::Role;
 use super::text::Text;
 use crate::ui::theme::look::{TypeSize, WeightName};
-use crate::ui::theme::tokens::{capsule, empty_state as token, space};
+use crate::ui::theme::tokens::empty_state::{ICON, ICON_BOX, LIFT_BOTTOM, SUBTITLE_MAX_WIDTH};
+use crate::ui::theme::tokens::{capsule, space};
 use crate::ui::theme::use_theme;
 
 /// EmptyState.tsx:7-26: a centred symbol, a title and a subtitle, lifted 80 pt from the bottom.
 pub fn empty_state(symbol_name: &str, title: &str, subtitle: Option<&str>) -> El {
     let roles = &use_theme().roles;
-    let mut e = col()
-        .grow(1.0)
-        .center()
-        .gap(space::M)
-        .pb(token::LIFT_BOTTOM);
-    e = e.child(
-        el().size(token::ICON_BOX, token::ICON_BOX)
-            .center()
-            .child(symbol(
-                symbol_name,
-                token::ICON,
-                WeightName::Regular,
-                roles.text_tertiary,
-            )),
-    );
+    let mut e = col().grow(1.0).center().gap(space::M).pb(LIFT_BOTTOM);
+    e = e.child(el().size(ICON_BOX, ICON_BOX).center().child(symbol(
+        symbol_name,
+        ICON,
+        WeightName::Regular,
+        roles.text_tertiary,
+    )));
     e = e.child(
         Text::new(title)
             .size(TypeSize::Title)
@@ -44,7 +37,7 @@ pub fn empty_state(symbol_name: &str, title: &str, subtitle: Option<&str>) -> El
     );
     if let Some(subtitle) = subtitle {
         e = e.child(
-            el().max_w(token::SUBTITLE_MAX_WIDTH).center().child(
+            el().max_w(SUBTITLE_MAX_WIDTH).center().child(
                 Text::new(subtitle)
                     .tone(|r| r.text_tertiary)
                     .build()

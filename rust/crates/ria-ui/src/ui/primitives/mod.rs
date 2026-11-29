@@ -5,7 +5,7 @@
 //! The shared building blocks of every screen: text, boxes, symbols, badges, swatches, key caps, rows, empty states and progress bars (issue #221).
 
 pub mod badge;
-pub mod empty_state;
+pub mod empty;
 pub mod frame;
 pub mod gallery;
 pub mod key_cap;
@@ -15,7 +15,7 @@ pub mod symbol;
 pub mod text;
 
 pub use badge::{Badge, BadgeSize, BadgeTone};
-pub use empty_state::{GradientStop, ProgressTrack, empty_state, gradient_fill};
+pub use empty::{GradientStop, ProgressTrack, empty_state, gradient_fill};
 pub use frame::{Divider, Frame, dot};
 pub use gallery::gallery;
 pub use key_cap::{IconTile, KeyCap, TileSize};

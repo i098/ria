@@ -8,7 +8,7 @@
 use rune::{Color, El, Pixels, col, el, text};
 
 use super::badge::{Badge, BadgeSize, BadgeTone};
-use super::empty_state::{ProgressTrack, empty_state, gradient_fill};
+use super::empty::{ProgressTrack, empty_state, gradient_fill};
 use super::frame::{Divider, Frame, dot};
 use super::key_cap::{IconTile, KeyCap, TileSize};
 use super::rows::{ListRow, Row, SelectedTone, group};
