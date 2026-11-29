@@ -223,10 +223,11 @@ fn start_items(
     if input.dropdown && !input.edited && input.scope.is_none() {
         let tabs = source.tabs();
         let current = tabs.iter().find(|t| Some(t.id.as_str()) == input.tab_id);
-        let history = settings
-            .history_rows
-            .then(|| source.history())
-            .unwrap_or_default();
+        let history = if settings.history_rows {
+            source.history()
+        } else {
+            Vec::new()
+        };
         return Some(dropdown_start(true, current, &history));
     }
     idle.then(|| open_tabs_start(true, &source.open_tabs(), input.tab_id, &settings.start))
