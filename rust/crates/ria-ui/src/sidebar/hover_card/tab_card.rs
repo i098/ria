@@ -9,9 +9,10 @@
 //! - The site surface module is not in Ria yet, so the caption tile is drawn here, with the tile colours of
 //!   `site/tokens.ts` and without its glass look.
 //! - PiP gets no press point: the placeholder store toggles it.
+//! - The label keeps 4 points from the tile edges; Ardia truncates it at the edge.
 
 use ria_state::browser::plural;
-use rune::{Color, El, Tx, el, row};
+use rune::{Color, El, Tx, col, el, row};
 
 use super::card::{Favicons, WIDTH, act, card};
 use super::placeholder::{CardActions, CardFacts, CardFixture, CardTab, FolderPeek, WINDOW};
@@ -86,9 +87,11 @@ pub fn caption_tile<S: Host>(
             theme.icon
         },
     ));
-    let mut tile = el()
+    let mut tile = col()
         .h(CAPTION_HEIGHT)
         .grow(1.0)
+        .shrink()
+        .px(space::XS)
         .radius(radius(RadiusName::Tile))
         .fill(tile_rest(theme.dark))
         .hover(hover)
