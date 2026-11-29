@@ -217,6 +217,31 @@ pub fn cancel_import() {
     model::close_import();
 }
 
+/// Whether the source picks profiles or spaces first (runImport.ts:45).
+fn picks_profiles(source: &BrowserSource) -> bool {
+    source.profiles.len() > 1 || (imports_by_spaces(Some(source)) && spaces_of(source).len() > 1)
+}
+
+/// Whether the chosen kinds need the keychain item that is not unlocked yet (runImport.ts:47-49).
+fn keychain_locked(f: &ImportFixture, source: &BrowserSource) -> bool {
+    let has = |k: &ImportKind| f.kinds.contains(k);
+    let sidebar_kinds = DIA_SIDEBAR_KINDS.iter().any(has);
+    let encrypted_tabs = source.profiles.iter().any(|p| {
+        f.source_profiles.contains(&p.id)
+            && p.tabs_need_key
+            && (has(&ImportKind::Tabs) || (p.dia_sidebar && sidebar_kinds))
+    });
+    let unlocked = UNLOCKED.with(|u| u.borrow().contains(&source.id));
+    (encrypted_tabs || ENCRYPTED_KINDS.iter().any(has)) && source.needs_keychain && !unlocked
+}
+
+fn move_to(step: ImportStep) {
+    update(|f| {
+        logged(f, "continueImport");
+        f.step = step;
+    });
+}
+
 /// `continueImport` (runImport.ts:39-52): access and export first, then the profiles of a source that has several,
 /// then the unlock of a locked keychain, then the import.
 pub fn continue_import() {
@@ -228,32 +253,13 @@ pub fn continue_import() {
     if choosing && (source.needs_full_disk_access || source.requires_export) {
         return model::continue_import();
     }
-    if choosing
-        && (source.profiles.len() > 1
-            || (imports_by_spaces(Some(&source)) && spaces_of(&source).len() > 1))
-    {
-        return update(|f| {
-            logged(f, "continueImport");
-            f.step = ImportStep::Profiles;
-        });
+    if choosing && picks_profiles(&source) {
+        return move_to(ImportStep::Profiles);
     }
-    let has = |k: &ImportKind| f.kinds.contains(k);
-    let sidebar_kinds = DIA_SIDEBAR_KINDS.iter().any(has);
-    let encrypted_tabs = source.profiles.iter().any(|p| {
-        f.source_profiles.contains(&p.id)
-            && p.tabs_need_key
-            && (has(&ImportKind::Tabs) || (p.dia_sidebar && sidebar_kinds))
-    });
-    let unlocked = UNLOCKED.with(|u| u.borrow().contains(&source.id));
-    let locked =
-        (encrypted_tabs || ENCRYPTED_KINDS.iter().any(has)) && source.needs_keychain && !unlocked;
-    if (choosing || f.step == ImportStep::Profiles) && locked {
-        return update(|f| {
-            logged(f, "continueImport");
-            f.step = ImportStep::Unlock {
-                unlocking: false,
-                error: None,
-            };
+    if (choosing || f.step == ImportStep::Profiles) && keychain_locked(&f, &source) {
+        return move_to(ImportStep::Unlock {
+            unlocking: false,
+            error: None,
         });
     }
     run_import(f.kinds.clone());
@@ -531,94 +537,115 @@ pub enum SourceList {
 
 /// `sample_import_steps`: the detected browsers of `list`. Later `listBrowsers` of `state/import/flow` replaces it.
 pub fn sample_import_steps(list: SourceList) -> Vec<BrowserSource> {
-    use ImportKind::*;
     match list {
-        SourceList::Ordinary => {
-            let mut chrome = source("chrome", "Google Chrome", BrowserFamily::Chromium);
-            chrome.needs_keychain = true;
-            chrome.keychain_service = Some("Chrome Safe Storage".to_owned());
-            let all = [Bookmarks, History, Passwords, Cookies, Autofill, Tabs];
-            let mut person = profile("Default", "Person 1", &all);
-            person.is_default = true;
-            person.email = Some("sam@example.com".to_owned());
-            let mut work = profile("Profile 1", "Work", &all);
-            work.color = Some("#5E5CE6".to_owned());
-            chrome.profiles = vec![person, work];
-            let mut firefox = source("firefox", "Firefox", BrowserFamily::Firefox);
-            let mut ff = profile(
-                "default-release",
-                "default-release",
-                &[Bookmarks, History, Passwords, Tabs],
-            );
-            ff.is_default = true;
-            firefox.profiles = vec![ff];
-            vec![chrome, firefox]
-        }
-        SourceList::Arc => {
-            let mut arc = source("arc", "Arc", BrowserFamily::Arc);
-            arc.sidebar = Some("arc");
-            arc.needs_keychain = true;
-            arc.keychain_service = Some("Arc Safe Storage".to_owned());
-            let mut p = profile(
-                "Default",
-                "Arc",
-                &[
-                    Bookmarks, History, Passwords, Spaces, Tabs, PinnedTabs, LinkRules, Archive,
-                ],
-            );
-            p.is_default = true;
-            p.spaces = Some(vec![
-                space_summary("s-home", "Home", (Some("🏠"), None), (4, 12)),
-                space_summary("s-work", "Work", (None, Some("briefcase")), (9, 31)),
-                space_summary("s-read", "", (None, None), (0, 3)),
-            ]);
-            arc.profiles = vec![p];
-            vec![arc]
-        }
-        SourceList::Zen => {
-            let mut zen = source("zen", "Zen", BrowserFamily::Firefox);
-            zen.sidebar = Some("zen");
-            let mut main = profile("main", "Main", &[Bookmarks, History, Tabs, Favorites]);
-            main.is_default = true;
-            let mut shop = space_summary("z-shop", "Shopping", (Some("🛒"), None), (2, 5));
-            shop.container_name = Some("Shopping".to_owned());
-            main.spaces = Some(vec![
-                space_summary("z-dev", "Dev", (Some("💻"), None), (6, 14)),
-                shop,
-            ]);
-            let mut empty = profile("spare", "Spare", &[Bookmarks, History]);
-            empty.color = Some("#FF9F0A".to_owned());
-            zen.profiles = vec![main, empty];
-            vec![zen]
-        }
-        SourceList::Dia => {
-            let mut dia = source("dia", "Dia", BrowserFamily::Chromium);
-            dia.needs_keychain = true;
-            dia.keychain_service = Some("Dia Safe Storage".to_owned());
-            dia.asks_app_for_tabs = true;
-            let mut p = profile(
-                "Default",
-                "Dia",
-                &[Bookmarks, History, Passwords, Tabs, PinnedTabs, Favorites],
-            );
-            p.is_default = true;
-            p.dia_sidebar = true;
-            p.tabs_need_key = true;
-            dia.profiles = vec![p];
-            vec![dia]
-        }
-        SourceList::Protected => {
-            let mut arc = source("arc", "Arc", BrowserFamily::Arc);
-            arc.sidebar = Some("arc");
-            arc.needs_full_disk_access = true;
-            arc.profiles = vec![profile("Default", "Arc", &[Bookmarks, History, Spaces])];
-            let mut safari = source("safari", "Safari", BrowserFamily::Safari);
-            safari.requires_export = true;
-            safari.profiles = vec![profile("safari", "Safari", &[Bookmarks, History, Tabs])];
-            vec![arc, safari]
-        }
+        SourceList::Ordinary => ordinary_sources(),
+        SourceList::Arc => vec![arc_source()],
+        SourceList::Zen => vec![zen_source()],
+        SourceList::Dia => vec![dia_source()],
+        SourceList::Protected => protected_sources(),
         SourceList::Empty => Vec::new(),
     }
+}
+
+fn keychain(mut s: BrowserSource, service: &str) -> BrowserSource {
+    s.needs_keychain = true;
+    s.keychain_service = Some(service.to_owned());
+    s
+}
+
+fn default_profile(id: &str, name: &str, available: &[ImportKind]) -> BrowserProfile {
+    BrowserProfile {
+        is_default: true,
+        ..profile(id, name, available)
+    }
+}
+
+fn ordinary_sources() -> Vec<BrowserSource> {
+    use ImportKind::*;
+    let all = [Bookmarks, History, Passwords, Cookies, Autofill, Tabs];
+    let mut chrome = keychain(
+        source("chrome", "Google Chrome", BrowserFamily::Chromium),
+        "Chrome Safe Storage",
+    );
+    let mut person = default_profile("Default", "Person 1", &all);
+    person.email = Some("sam@example.com".to_owned());
+    let mut work = profile("Profile 1", "Work", &all);
+    work.color = Some("#5E5CE6".to_owned());
+    chrome.profiles = vec![person, work];
+    let mut firefox = source("firefox", "Firefox", BrowserFamily::Firefox);
+    firefox.profiles = vec![default_profile(
+        "default-release",
+        "default-release",
+        &[Bookmarks, History, Passwords, Tabs],
+    )];
+    vec![chrome, firefox]
+}
+
+fn arc_source() -> BrowserSource {
+    use ImportKind::*;
+    let mut arc = keychain(source("arc", "Arc", BrowserFamily::Arc), "Arc Safe Storage");
+    arc.sidebar = Some("arc");
+    let mut p = default_profile(
+        "Default",
+        "Arc",
+        &[
+            Bookmarks, History, Passwords, Spaces, Tabs, PinnedTabs, LinkRules, Archive,
+        ],
+    );
+    p.spaces = Some(vec![
+        space_summary("s-home", "Home", (Some("🏠"), None), (4, 12)),
+        space_summary("s-work", "Work", (None, Some("briefcase")), (9, 31)),
+        space_summary("s-read", "", (None, None), (0, 3)),
+    ]);
+    arc.profiles = vec![p];
+    arc
+}
+
+fn zen_source() -> BrowserSource {
+    use ImportKind::*;
+    let mut zen = source("zen", "Zen", BrowserFamily::Firefox);
+    zen.sidebar = Some("zen");
+    let mut main = default_profile("main", "Main", &[Bookmarks, History, Tabs, Favorites]);
+    let mut shop = space_summary("z-shop", "Shopping", (Some("🛒"), None), (2, 5));
+    shop.container_name = Some("Shopping".to_owned());
+    main.spaces = Some(vec![
+        space_summary("z-dev", "Dev", (Some("💻"), None), (6, 14)),
+        shop,
+    ]);
+    let mut spare = profile("spare", "Spare", &[Bookmarks, History]);
+    spare.color = Some("#FF9F0A".to_owned());
+    zen.profiles = vec![main, spare];
+    zen
+}
+
+fn dia_source() -> BrowserSource {
+    use ImportKind::*;
+    let mut dia = keychain(
+        source("dia", "Dia", BrowserFamily::Chromium),
+        "Dia Safe Storage",
+    );
+    dia.asks_app_for_tabs = true;
+    let mut p = default_profile(
+        "Default",
+        "Dia",
+        &[Bookmarks, History, Passwords, Tabs, PinnedTabs, Favorites],
+    );
+    p.dia_sidebar = true;
+    p.tabs_need_key = true;
+    dia.profiles = vec![p];
+    dia
+}
+
+fn protected_sources() -> Vec<BrowserSource> {
+    use ImportKind::*;
+    let mut arc = source("arc", "Arc", BrowserFamily::Arc);
+    arc.sidebar = Some("arc");
+    arc.needs_full_disk_access = true;
+    arc.profiles = vec![profile("Default", "Arc", &[Bookmarks, History, Spaces])];
+    let mut safari = source("safari", "Safari", BrowserFamily::Safari);
+    safari.requires_export = true;
+    safari.profiles = vec![profile("safari", "Safari", &[Bookmarks, History, Tabs])];
+    vec![arc, safari]
 }
 
 /// The flow on the choose step over `list`, with its first source chosen.
@@ -826,129 +853,75 @@ pub fn sample_arc_folder_holders() -> Vec<String> {
 
 // ---- Sample states ----------------------------------------------------------------------------------------------
 
-/// A sample state of the steps, for the dev row and `RIA_IMPORT_STEP`.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum StepState {
-    Choose,
-    EmptyCatalog,
-    Protected,
-    DiaChoose,
-    ArcSpaces,
-    ZenSpaces,
-    Profiles,
-    Unlock,
-    UnlockWaiting,
-    UnlockError,
-    Progress,
-    Success,
-    NothingNew,
-    Partial,
-    Failed,
-    BriefExtensions,
-    SetupExtensions,
+/// A sample state of the steps, for the dev row and `RIA_IMPORT_STEP`: its title, and the flow it shows.
+pub type StepState = (&'static str, fn() -> ImportFixture);
+
+fn profiles_of(list: SourceList) -> ImportFixture {
+    let mut f = choosing(list);
+    f.step = ImportStep::Profiles;
+    f
 }
 
-impl StepState {
-    pub const ALL: [StepState; 17] = [
-        StepState::Choose,
-        StepState::EmptyCatalog,
-        StepState::Protected,
-        StepState::DiaChoose,
-        StepState::ArcSpaces,
-        StepState::ZenSpaces,
-        StepState::Profiles,
-        StepState::Unlock,
-        StepState::UnlockWaiting,
-        StepState::UnlockError,
-        StepState::Progress,
-        StepState::Success,
-        StepState::NothingNew,
-        StepState::Partial,
-        StepState::Failed,
-        StepState::BriefExtensions,
-        StepState::SetupExtensions,
-    ];
-
-    pub fn title(self) -> &'static str {
-        match self {
-            StepState::Choose => "Choose",
-            StepState::EmptyCatalog => "Empty catalog",
-            StepState::Protected => "Protected",
-            StepState::DiaChoose => "Dia",
-            StepState::ArcSpaces => "Arc spaces",
-            StepState::ZenSpaces => "Zen spaces",
-            StepState::Profiles => "Profiles",
-            StepState::Unlock => "Unlock",
-            StepState::UnlockWaiting => "Unlock waiting",
-            StepState::UnlockError => "Unlock error",
-            StepState::Progress => "Progress",
-            StepState::Success => "Success",
-            StepState::NothingNew => "Nothing new",
-            StepState::Partial => "Partial",
-            StepState::Failed => "Failed",
-            StepState::BriefExtensions => "Brief extensions",
-            StepState::SetupExtensions => "Setup extensions",
-        }
-    }
-
-    /// The state of `name`, its title in kebab case.
-    pub fn parse(name: &str) -> Option<StepState> {
-        StepState::ALL
-            .into_iter()
-            .find(|s| s.title().to_lowercase().replace(' ', "-") == name)
-    }
-}
-
-/// Put the flow in `state`.
-pub fn select_step(state: StepState) {
-    ONBOARDING.set(state == StepState::SetupExtensions);
-    ARC_HOLDERS.with(|h| h.borrow_mut().clear());
-    UNLOCKED.with(|u| u.borrow_mut().clear());
-    DUE.set(None);
-    let unlock = |unlocking: bool, error: Option<&str>| {
-        let mut f = choosing(SourceList::Ordinary);
-        f.step = ImportStep::Unlock {
-            unlocking,
-            error: error.map(str::to_owned),
-        };
-        f
+fn unlock_of(unlocking: bool, error: Option<&str>) -> ImportFixture {
+    let mut f = choosing(SourceList::Ordinary);
+    f.step = ImportStep::Unlock {
+        unlocking,
+        error: error.map(str::to_owned),
     };
-    let fixture = match state {
-        StepState::Choose => choosing(SourceList::Ordinary),
-        StepState::EmptyCatalog => choosing(SourceList::Empty),
-        StepState::Protected => choosing(SourceList::Protected),
-        StepState::DiaChoose => choosing(SourceList::Dia),
-        StepState::ArcSpaces | StepState::ZenSpaces | StepState::Profiles => {
-            let mut f = choosing(match state {
-                StepState::ArcSpaces => SourceList::Arc,
-                StepState::ZenSpaces => SourceList::Zen,
-                _ => SourceList::Ordinary,
-            });
-            f.step = ImportStep::Profiles;
-            f
-        }
-        StepState::Unlock => unlock(false, None),
-        StepState::UnlockWaiting => unlock(true, None),
-        StepState::UnlockError => unlock(
+    f
+}
+
+pub const STEP_STATES: [StepState; 17] = [
+    ("Choose", || choosing(SourceList::Ordinary)),
+    ("Empty catalog", || choosing(SourceList::Empty)),
+    ("Protected", || choosing(SourceList::Protected)),
+    ("Dia", || choosing(SourceList::Dia)),
+    ("Arc spaces", || profiles_of(SourceList::Arc)),
+    ("Zen spaces", || profiles_of(SourceList::Zen)),
+    ("Profiles", || profiles_of(SourceList::Ordinary)),
+    ("Unlock", || unlock_of(false, None)),
+    ("Unlock waiting", || unlock_of(true, None)),
+    ("Unlock error", || {
+        unlock_of(
             false,
             Some(
                 "macOS didn't allow access to Google Chrome's keychain item. Try again, or skip the encrypted data.",
             ),
-        ),
-        StepState::Progress => sample_progress(),
-        StepState::Success | StepState::SetupExtensions => sample_results(ResultCase::Success),
-        StepState::NothingNew => sample_results(ResultCase::NothingNew),
-        StepState::Partial => sample_results(ResultCase::Partial),
-        StepState::Failed => sample_results(ResultCase::Failed),
-        StepState::BriefExtensions => {
-            let mut f = sample_results(ResultCase::Success);
-            if let ImportStep::Done { extensions, .. } = &mut f.step {
-                *extensions = sample_brief_extensions();
-            }
-            ARC_HOLDERS.with(|h| *h.borrow_mut() = sample_arc_folder_holders());
-            f
+        )
+    }),
+    ("Progress", sample_progress),
+    ("Success", || sample_results(ResultCase::Success)),
+    ("Nothing new", || sample_results(ResultCase::NothingNew)),
+    ("Partial", || sample_results(ResultCase::Partial)),
+    ("Failed", || sample_results(ResultCase::Failed)),
+    ("Brief extensions", || {
+        let mut f = sample_results(ResultCase::Success);
+        if let ImportStep::Done { extensions, .. } = &mut f.step {
+            *extensions = sample_brief_extensions();
         }
-    };
+        ARC_HOLDERS.with(|h| *h.borrow_mut() = sample_arc_folder_holders());
+        f
+    }),
+    ("Setup extensions", || {
+        ONBOARDING.set(true);
+        sample_results(ResultCase::Success)
+    }),
+];
+
+/// The state whose title, in kebab case, is `name`.
+pub fn step_state(name: &str) -> Option<StepState> {
+    STEP_STATES
+        .into_iter()
+        .find(|(title, _)| title.to_lowercase().replace(' ', "-") == name)
+}
+
+/// Put the flow in `state`, from fresh placeholder stores.
+pub fn select_step((_, fixture): StepState) {
+    ONBOARDING.set(false);
+    ARC_HOLDERS.with(|h| h.borrow_mut().clear());
+    UNLOCKED.with(|u| u.borrow_mut().clear());
+    DUE.set(None);
+    let fixture = fixture();
     model::reset(fixture);
 }
 
@@ -959,7 +932,7 @@ fn name_once() {
     }
     if let Some(state) = std::env::var("RIA_IMPORT_STEP")
         .ok()
-        .and_then(|n| StepState::parse(&n))
+        .and_then(|n| step_state(&n))
     {
         select_step(state);
     }
@@ -985,8 +958,8 @@ fn dev_row<S: 'static>() -> Option<El> {
                     .tone(|r| r.text_tertiary)
                     .build(),
             )
-            .children(StepState::ALL.map(|state| {
-                Pill::chip(state.title()).build(&theme, move |_: &mut S| select_step(state))
+            .children(STEP_STATES.map(|state| {
+                Pill::chip(state.0).build(&theme, move |_: &mut S| select_step(state))
             })),
     )
 }
@@ -999,9 +972,13 @@ mod tests {
         crate::import::window::dev_handle::step_name(&f.step)
     }
 
+    fn select(name: &str) {
+        select_step(step_state(name).expect("a sample state"));
+    }
+
     #[test]
     fn continue_routes_to_profiles_unlock_and_progress() {
-        select_step(StepState::Choose);
+        select("choose");
         continue_import();
         assert_eq!(step_of(&flow()), "profiles");
         continue_import();
@@ -1010,7 +987,7 @@ mod tests {
         let f = flow();
         assert_eq!(step_of(&f), "progress");
         assert!(!f.kinds.contains(&ImportKind::Passwords));
-        select_step(StepState::Choose);
+        select("choose");
         model::update(|f| f.source_profiles.truncate(1));
         model::update(|f| f.step = ImportStep::Profiles);
         unlock_and_import();
@@ -1019,7 +996,7 @@ mod tests {
 
     #[test]
     fn progress_moves_one_kind_at_a_time_to_the_results() {
-        select_step(StepState::Choose);
+        select("choose");
         run_import(vec![ImportKind::Bookmarks, ImportKind::History]);
         advance_progress();
         let ImportStep::Progress { status, .. } = flow().step else {
@@ -1042,31 +1019,22 @@ mod tests {
 
     #[test]
     fn each_sample_state_reaches_its_step() {
-        for state in StepState::ALL {
-            select_step(state);
-            assert_eq!(
-                StepState::parse(&state.title().to_lowercase().replace(' ', "-")),
-                Some(state)
-            );
-            let want = match state {
-                StepState::Choose
-                | StepState::EmptyCatalog
-                | StepState::Protected
-                | StepState::DiaChoose => "choose",
-                StepState::ArcSpaces | StepState::ZenSpaces | StepState::Profiles => "profiles",
-                StepState::Unlock | StepState::UnlockWaiting | StepState::UnlockError => "unlock",
-                StepState::Progress => "progress",
-                _ => "done",
-            };
-            assert_eq!(step_of(&flow()), want, "{state:?}");
+        let want = [
+            "choose", "choose", "choose", "choose", "profiles", "profiles", "profiles", "unlock",
+            "unlock", "unlock", "progress", "done", "done", "done", "done", "done", "done",
+        ];
+        for ((title, fixture), want) in STEP_STATES.into_iter().zip(want) {
+            assert!(step_state(&title.to_lowercase().replace(' ', "-")).is_some());
+            select_step((title, fixture));
+            assert_eq!(step_of(&flow()), want, "{title}");
         }
-        select_step(StepState::EmptyCatalog);
+        select("empty-catalog");
         assert!(flow().browsers.is_empty());
     }
 
     #[test]
     fn the_brief_list_takes_and_opens() {
-        select_step(StepState::BriefExtensions);
+        select("brief-extensions");
         open_found_extensions();
         take_offered_engine();
         let ImportStep::Done {
