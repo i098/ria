@@ -99,7 +99,7 @@ pub fn clear_divider<S: Host>(fixture: &ListFixture, parts: DividerParts) -> El 
             close_all_tabs::<S>,
         ));
     }
-    let band = row()
+    row()
         .key("clear-divider")
         .h(band_height())
         .mt(-parts.lift)
@@ -113,8 +113,7 @@ pub fn clear_divider<S: Host>(fixture: &ListFixture, parts: DividerParts) -> El 
         })
         .on_secondary_press(|_: &mut S, at: PointerPress, _: &mut Tx| {
             model::update(|f| f.menu = Some((SIDEBAR_MENU.to_owned(), [at.x, at.y])))
-        });
-    band
+        })
 }
 
 /// The key of the sidebar menu in [`ListFixture::menu`].

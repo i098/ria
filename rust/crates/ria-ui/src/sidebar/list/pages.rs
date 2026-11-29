@@ -86,13 +86,13 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let lcx = ListCx {
         live: LiveCx {
             theme: theme.clone(),
-            tokens: tokens.clone(),
+            tokens,
             colors: live_colors(),
             look: look.clone(),
             rows: RowCx {
                 window_id: FIXTURE_WINDOW,
                 theme: theme.clone(),
-                tokens: tokens.clone(),
+                tokens,
                 look,
                 source: rows,
                 flags: rows,

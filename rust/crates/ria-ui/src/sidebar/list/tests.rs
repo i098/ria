@@ -227,5 +227,5 @@ fn the_page_guesses_the_dock_once_then_reads_the_free_space_under_the_list() {
     assert!(page.contains("f.docked = clearly_overflows(content_rows, viewport);"));
     assert!(page.contains("f.docked = docked_after(f.docked, viewport - h, 0.0);"));
     // A reading before the page has a viewport is not applied.
-    assert!(page.contains("let Some(viewport) = height else {"));
+    assert!(page.contains("if let Some(viewport) = height {"));
 }
