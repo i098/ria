@@ -1,11 +1,19 @@
 // Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
 
-use rune::{Cx, El, el};
+//! The bookmarks bar of Ardia's `components/bookmarks/`. `bar` ports `BookmarksBar.tsx`, `bar_item` ports
+//! `BarItem.tsx`, `source` ports the state math of `state/bookmarks/`, and the other modules port the tokens, the
+//! size, the chip frame and the motion.
+//!
+//! The shell draws the bar as a child of its chrome column (`crate::shell`): it calls [`view`] under the toolbar,
+//! so the page starts below the bar. The data comes from the fixture of [`source`] until the stores land.
 
-use crate::host::Host;
+#[allow(clippy::module_inception)]
+mod bar;
+pub mod bar_item;
+mod chip_frame;
+mod motion;
+mod size;
+pub mod source;
+pub mod tokens;
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+pub use bar::{poll, view};

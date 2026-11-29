@@ -3,8 +3,8 @@
 //! The window layout of `App.tsx` (`BrowserWindowRoot`, `BrowserWindow` at `:44-135`): the drawing of a window
 //! over the model of [`crate::host`].
 //!
-//! - [`view`] draws the browser window: the chrome column (strip area, toolbar row, page slot `page`), the card that
-//!   the route fills, and the overlay stack. [`overlay`] draws the overlay layer.
+//! - [`view`] draws the browser window: the chrome column (strip area, toolbar row, bookmarks bar, page slot `page`),
+//!   the card that the route fills, and the overlay stack. [`overlay`] draws the overlay layer.
 //!
 //! The handlers of every element are typed on the host state `S`, because Rune gives a handler the state of its app.
 //! The shell draws every screen, so a screen imports [`crate::host::Host`] and never this module.
@@ -115,8 +115,8 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     }
 }
 
-/// `BrowserWindow`: the backdrop, the chrome column (strip area, toolbar row, the page slot or the card of the
-/// route), and the overlay stack above the page (`App.tsx:103-135`).
+/// `BrowserWindow`: the backdrop, the chrome column (strip area, toolbar row, bookmarks bar, the page slot or the
+/// card of the route), and the overlay stack above the page (`App.tsx:103-135`).
 fn browser_window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let ui = state.ui();
     let dark = cx.system_dark();
@@ -135,6 +135,8 @@ fn browser_window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         .fill(Color::TRANSPARENT)
         .child(tabs.w_full().h(STRIP_HEIGHT).px(PAD as f32).center_y())
         .child(toolbar(state, dark))
+        // The bookmarks bar is a child of the column (`TabPane.tsx:150`), so the page starts below it.
+        .child(crate::bookmarks::bar::view(state, cx))
         .child(card(state, route, dark, cx))
         .child(overlay(state, dark, cx))
 }
@@ -199,7 +201,8 @@ fn screen_settings_c<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S
 
 fn screen_bookmarks<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> El {
     match route {
-        Route::BookmarksBar => crate::bookmarks::bar::view(state, cx),
+        // The bar is a child of the chrome column (`browser_window`), so the route draws no screen.
+        Route::BookmarksBar => el(),
         Route::BookmarkDialog => crate::bookmarks::dialogs::view(state, cx),
         Route::BookmarkFolderMenus => crate::bookmarks::folder_menus::view(state, cx),
         Route::AppMenu => crate::commands::view(state, cx),
