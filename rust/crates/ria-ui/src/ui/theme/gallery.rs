@@ -1,4 +1,5 @@
-// A Ria file: the theme section of the kit gallery (issue #218). Ardia has no screen that shows the tokens.
+// Ria original, no Ardia source.
+// The theme section of the kit gallery (issue #218). Ardia has no screen that shows the tokens.
 
 //! The theme section of the kit gallery: every colour role and profile colour, the type scale, the radii and the
 //! shadows, drawn once in dark and once in light. The scaffold's `Route::KitGallery` stacks it.

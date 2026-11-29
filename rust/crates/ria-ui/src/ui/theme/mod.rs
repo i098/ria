@@ -1,6 +1,6 @@
-// Ported from ardia apps/browser/src/components/ui/{tokens,theme,look,toolbarColors,ThemeOverride,TintInk,nativeForm,toolbarRowContext}.ts at 551d3c13c.
-// Copyright 2026 Mantra Patel, Apache-2.0.
-// This file is a Rust port of those files, with changes.
+// Ria original, no Ardia source.
+// The module root of the Ardia theme port: the files it names are tokens.ts, theme.ts, look.ts, toolbarColors.ts,
+// ThemeOverride.tsx, TintInk.tsx, nativeForm.ts and toolbarRowContext.ts.
 
 //! The Ardia theme: colour roles, type scale, radii, shadows, the profile colours, the theme of a scope and the
 //! toolbar ink over a site colour. `tokens.rs` has the constants, `roles.rs` the two role tables, `look.rs` the

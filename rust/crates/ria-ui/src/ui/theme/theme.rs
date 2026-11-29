@@ -1,6 +1,7 @@
-// Ported from ardia apps/browser/src/components/ui/theme.ts and opaqueCard.ts at 551d3c13c.
+// Ported from ardia apps/browser/src/components/ui/theme.ts at 551d3c13c.
 // Copyright 2026 Mantra Patel, Apache-2.0.
-// This file is a Rust port of those files, with changes.
+// This file is a Rust port of that file, with changes.
+// It also ports opaqueCard.ts and lib/windowTint.ts.
 
 //! The theme of a scope: the colour roles of one profile colour and mode, with the ink choices, the window tint
 //! and the backdrop of the window. `lib/windowTint.ts` comes along, because `themeFor` reads it.

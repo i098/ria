@@ -1,4 +1,5 @@
-// A Ria file: the placeholder provider of the theme (issue #218). Ardia reads these values from its stores.
+// Ria original, no Ardia source.
+// The placeholder provider of the theme (issue #218). Ardia reads these values from its stores.
 
 //! The data the theme reads from the state, behind one trait that a store replaces later.
 //!

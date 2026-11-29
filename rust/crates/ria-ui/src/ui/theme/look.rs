@@ -1,6 +1,7 @@
-// Ported from ardia apps/browser/src/components/ui/look.ts and lib/themeLook.ts at 551d3c13c.
+// Ported from ardia apps/browser/src/components/ui/look.ts at 551d3c13c.
 // Copyright 2026 Mantra Patel, Apache-2.0.
-// This file is a Rust port of those files, with changes.
+// This file is a Rust port of that file, with changes.
+// It also ports lib/themeLook.ts.
 
 //! The look: the type scale, the line heights, the weights, the radii and the font families that a profile theme
 //! can change (`lib/themeLook.ts` `ThemeLook`), and the values derived from it (`look.ts`).
