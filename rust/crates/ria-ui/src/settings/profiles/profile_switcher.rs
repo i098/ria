@@ -30,7 +30,7 @@ use crate::ui::controls::{IconButton, Lit};
 use crate::ui::motion::source::reduce_motion;
 use crate::ui::motion::springs;
 use crate::ui::primitives::Text;
-use crate::ui::theme::{ProfileLook, capsule, space, use_theme};
+use crate::ui::theme::{ColorRoles, ProfileLook, capsule, space, use_theme};
 
 const PILL_HEIGHT: f32 = 28.0;
 const PILL_BADGE: f32 = 18.0;
@@ -133,25 +133,42 @@ pub fn profile_bar<S: Host>(selected_id: &str) -> El {
         .child(add)
 }
 
-/// `ProfilePill` (ProfileSwitcher.tsx:142-198).
-fn pill<S: Host>(
-    profile: &Profile,
+/// The fill of a pill (ProfileSwitcher.tsx:172-176): the thumb paints the selected one, a lifted one takes the panel
+/// colour, a hovered one the row hover.
+fn pill_fill(
+    roles: &ColorRoles,
     selected: bool,
     lifted: bool,
     hovered: bool,
-    bar: &BarState,
-) -> El {
+) -> Option<rune::Color> {
+    match (selected, lifted, hovered) {
+        (true, _, _) => None,
+        (_, true, _) => Some(roles.panel),
+        (_, _, true) => Some(roles.row_hover),
+        _ => None,
+    }
+}
+
+/// A-201: the sliding thumb under the selected pill; Reduce Motion lands it at once.
+fn thumb(color: rune::Color) -> El {
+    let spring = if reduce_motion() == Some(true) {
+        Spring::NONE
+    } else {
+        springs::SNAPPY.rune()
+    };
+    el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .radius(capsule(PILL_HEIGHT))
+        .fill(color)
+        .a11y_hidden()
+        .inert()
+        .matched("profile-bar-thumb")
+        .motion(spring)
+}
+
+/// The face of a pill: the fill or thumb, the badge and the name.
+fn pill_face(profile: &Profile, selected: bool, lifted: bool, hovered: bool) -> El {
     let theme = use_theme();
     let roles = &theme.roles;
-    let fill = if selected {
-        None
-    } else if lifted {
-        Some(roles.panel)
-    } else if hovered {
-        Some(roles.row_hover)
-    } else {
-        None
-    };
     let badge = BadgeProfile {
         name: profile.name.clone(),
         look: ProfileLook {
@@ -167,45 +184,50 @@ fn pill<S: Host>(
         .gap(space::S)
         .pl(space::XS)
         .pr(space::M);
-    if let Some(fill) = fill {
+    if let Some(fill) = pill_fill(roles, selected, lifted, hovered) {
         face = face.fill(fill);
     }
     if selected {
-        // A-201: the sliding thumb; Reduce Motion lands it at once.
-        let spring = if reduce_motion() == Some(true) {
-            Spring::NONE
-        } else {
-            springs::SNAPPY.rune()
-        };
-        face = face.child(
-            el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .radius(capsule(PILL_HEIGHT))
-                .fill(roles.form_accent)
-                .a11y_hidden()
-                .inert()
-                .matched("profile-bar-thumb")
-                .motion(spring),
-        );
+        face = face.child(thumb(roles.form_accent));
     }
     let ink = if selected {
         roles.on_accent
     } else {
         roles.text_primary
     };
-    face = face
-        .child(profile_badge(&badge, PILL_BADGE))
+    face.child(profile_badge(&badge, PILL_BADGE))
         .child(
             el().max_w(PILL_NAME_MAX)
                 .child(Text::new(profile.name.clone()).lines(1).color(ink).build()),
         )
         .role("tab")
         .focus_selected(selected)
-        .label(profile.name.clone());
+        .label(profile.name.clone())
+}
 
+/// The hover of the pill `id` enters or leaves.
+fn hover_pill(id: &str, on: bool) {
+    with_bar(|bar| {
+        if on {
+            bar.hovered = Some(id.to_owned());
+        } else if bar.hovered.as_deref() == Some(id) {
+            bar.hovered = None;
+        }
+    })
+}
+
+/// `ProfilePill` (ProfileSwitcher.tsx:142-198).
+fn pill<S: Host>(
+    profile: &Profile,
+    selected: bool,
+    lifted: bool,
+    hovered: bool,
+    bar: &BarState,
+) -> El {
     let id = profile.id.clone();
     let (press_id, menu_id, hover_id, drag_id, layout_id) =
         (id.clone(), id.clone(), id.clone(), id.clone(), id.clone());
-    face = face
+    let face = pill_face(profile, selected, lifted, hovered)
         .on_press_tx(move |s: &mut S, tx: &mut Tx| {
             // A press that ends a drag does not select (the pan responder took that touch in Ardia).
             if with_bar(|bar| bar.reorder.take_press()) && !selected {
@@ -217,15 +239,7 @@ fn pill<S: Host>(
         .on_secondary_press(move |_: &mut S, at, tx| {
             open_profile_item_menu::<S>(Window::Main, &menu_id, at, tx)
         })
-        .on_hover_change(move |_: &mut S, on, _| {
-            with_bar(|bar| {
-                if on {
-                    bar.hovered = Some(hover_id.clone());
-                } else if bar.hovered.as_deref() == Some(&hover_id) {
-                    bar.hovered = None;
-                }
-            })
-        });
+        .on_hover_change(move |_: &mut S, on, _| hover_pill(&hover_id, on));
     el().key(pill_key(&id))
         .paint_order(if lifted { 1 } else { 0 })
         .offset(bar.reorder.offset_of(&id), 0.0)

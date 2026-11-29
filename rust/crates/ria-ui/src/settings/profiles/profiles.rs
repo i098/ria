@@ -263,30 +263,16 @@ fn pick_icon(id: &str) {
     src.set_icon(id, Some(next_icon(icon.as_deref())));
 }
 
-/// `ThisProfileSection` (Profiles.tsx:132-235).
-fn this_profile_section<S: Host>(
-    ui: &ProfilesUi,
-    src: &Placeholder,
-    profile_id: &str,
-) -> Vec<Option<El>> {
-    let Some(profile) = src.profile(profile_id) else {
-        return Vec::new();
-    };
-    let theme = use_theme();
-    let shared = shared_with(src, profile_id);
-    let sharing = shared.len() > 1;
-    let link = src.link(profile_id);
-    let synced = src.sync_on() && link == Some(true);
-    let downloads = src.downloads(profile_id);
-    let id = profile.id.clone();
-
-    let pick_id = id.clone();
-    let head = col()
+/// The head of `ThisProfileSection` (Profiles.tsx:178-192): the badge that opens the icon picker, the name and the
+/// stats.
+fn profile_head<S: Host>(src: &Placeholder, profile: &Profile) -> El {
+    let pick_id = profile.id.clone();
+    col()
         .items_center()
         .gap(space::ML)
         .mt(space::XXL)
         .child(
-            el().child(profile_badge(&badge_of(&profile), 64.0))
+            el().child(profile_badge(&badge_of(profile), 64.0))
                 .role("button")
                 .label("Change Icon")
                 .help("Change Icon")
@@ -303,16 +289,21 @@ fn this_profile_section<S: Host>(
                         .build(),
                 )
                 .child(
-                    Text::new(src.data_stats(profile_id))
+                    Text::new(src.data_stats(&profile.id))
                         .size(TypeSize::Small)
                         .tone(|r| r.text_secondary)
                         .build(),
                 ),
-        );
+        )
+}
 
+/// The "Name" row (Profiles.tsx:196-198): the draft when it was made from this profile and name, else the name.
+fn name_row<S: Host>(ui: &ProfilesUi, profile: &Profile) -> Option<El> {
     let fresh;
     let draft = match &ui.name_from {
-        Some((from_id, from_name)) if *from_id == id && *from_name == profile.name => &ui.name,
+        Some((from_id, from_name)) if *from_id == profile.id && *from_name == profile.name => {
+            &ui.name
+        }
         _ => {
             fresh = TextEdit::new(profile.name.clone());
             &fresh
@@ -335,40 +326,62 @@ fn this_profile_section<S: Host>(
         submit: Some(Box::new(|s: &mut S, _: bool, _: &mut Tx| commit_name(s))),
         ..FieldKeys::default()
     });
+    Row::<S>::new()
+        .title("Name")
+        .child(name.build(&use_theme()))
+        .build()
+}
 
-    let mut icon_buttons = row().gap(space::S);
+/// The "Icon" row (Profiles.tsx:199-206): "Remove" only with an icon, then "Add…" or "Change…".
+fn icon_row<S: Host>(profile: &Profile) -> Option<El> {
+    let theme = use_theme();
+    let mut buttons = row().gap(space::S);
     if profile.icon.is_some() {
-        let remove_id = id.clone();
-        icon_buttons = icon_buttons.child(Push::new("Remove").build(&theme, move |_: &mut S| {
+        let remove_id = profile.id.clone();
+        buttons = buttons.child(Push::new("Remove").build(&theme, move |_: &mut S| {
             placeholder().set_icon(&remove_id, None)
         }));
     }
-    let change_id = id.clone();
-    icon_buttons = icon_buttons.child(
-        Push::new(if profile.icon.is_some() {
-            "Change…"
-        } else {
-            "Add…"
-        })
-        .build(&theme, move |_: &mut S| pick_icon(&change_id)),
-    );
+    let change_id = profile.id.clone();
+    let change = if profile.icon.is_some() {
+        "Change…"
+    } else {
+        "Add…"
+    };
+    buttons =
+        buttons.child(Push::new(change).build(&theme, move |_: &mut S| pick_icon(&change_id)));
+    Row::<S>::new()
+        .title("Icon")
+        .description(icon_title(profile.icon.as_deref()))
+        .child(buttons)
+        .build()
+}
 
-    let shared_row = sharing.then(|| {
-        let colors: Vec<rune::Color> = shared
-            .iter()
-            .filter_map(|id| src.profile(id))
-            .map(|p| profile_accent(Some(&look_of(&p))))
-            .collect();
-        Row::<S>::new()
-            .icon(color_stack(&colors, 14.0))
-            .title("Shared data")
-            .description(format!(
-                "{} share Cookies, Passwords, Extensions, Bookmarks, and History. Each keeps its own tabs.",
-                list_of(&names(src, &shared), "and")
-            ))
-            .build()
-    });
+/// The "Shared data" row (Profiles.tsx:207-212), only when the profile shares its data.
+fn shared_row<S: Host>(src: &Placeholder, shared: &[String]) -> Option<El> {
+    if shared.len() <= 1 {
+        return None;
+    }
+    let colors: Vec<rune::Color> = shared
+        .iter()
+        .filter_map(|id| src.profile(id))
+        .map(|p| profile_accent(Some(&look_of(&p))))
+        .collect();
+    Row::<S>::new()
+        .icon(color_stack(&colors, 14.0))
+        .title("Shared data")
+        .description(format!(
+            "{} share Cookies, Passwords, Extensions, Bookmarks, and History. Each keeps its own tabs.",
+            list_of(&names(src, shared), "and")
+        ))
+        .build()
+}
 
+/// The "Sync this profile" row and, when it syncs, "Sync All Open Tabs" (Profiles.tsx:213-224).
+fn sync_rows<S: Host>(src: &Placeholder, profile: &Profile, sharing: bool) -> [Option<El>; 2] {
+    let theme = use_theme();
+    let id = profile.id.clone();
+    let link = src.link(&id);
     let sync_id = id.clone();
     let mut sync_row = Row::<S>::new()
         .anchor(SettingId::ProfilesSyncThisProfile)
@@ -387,80 +400,100 @@ fn this_profile_section<S: Host>(
             "Its tabs sync here; the data it shares syncs with the profile that owns it.",
         );
     }
+    if !(src.sync_on() && link == Some(true)) {
+        return [sync_row.build(), None];
+    }
+    let tabs_id = id.clone();
+    let tabs_row = Row::<S>::new()
+        .title("Sync All Open Tabs")
+        .description(format!(
+            "Every open tab in this profile, not just pinned ones, is the same on all your {}s.",
+            PLATFORM_TERMS.synced_computer
+        ))
+        .child(
+            Switch::new(profile.sync_tabs)
+                .disabled(!src.tabs_on())
+                .label("Sync All Open Tabs")
+                .build(
+                    &theme,
+                    &knob(&format!("sync-tabs-{id}")),
+                    move |_: &mut S, on| placeholder().set_open_tabs_synced(&tabs_id, on),
+                ),
+        );
+    [sync_row.build(), tabs_row.build()]
+}
 
-    let tabs_row = synced.then(|| {
-        let tabs_id = id.clone();
-        Row::<S>::new()
-            .title("Sync All Open Tabs")
-            .description(format!(
-                "Every open tab in this profile, not just pinned ones, is the same on all your {}s.",
-                PLATFORM_TERMS.synced_computer
-            ))
-            .child(
-                Switch::new(profile.sync_tabs)
-                    .disabled(!src.tabs_on())
-                    .label("Sync All Open Tabs")
-                    .build(&theme, &knob(&format!("sync-tabs-{id}")), move |_: &mut S, on| {
-                        placeholder().set_open_tabs_synced(&tabs_id, on)
-                    }),
-            )
-            .build()
-    });
+/// `changeDownloads` (Profiles.tsx:170-174).
+fn change_downloads(id: &str) {
+    let src = placeholder();
+    let Some(downloads) = src.downloads(id) else {
+        return;
+    };
+    if let Some(folder) = src.pick_folder(&downloads.folder, "Use Folder") {
+        src.set_downloads_folder(id, &folder);
+    }
+}
 
-    let folder_id = id.clone();
-    let mut downloads_row = Row::<S>::new()
+/// The "Downloads folder" row (Profiles.tsx:225-229).
+fn downloads_row<S: Host>(src: &Placeholder, profile_id: &str) -> Option<El> {
+    let downloads = src.downloads(profile_id);
+    let folder_id = profile_id.to_owned();
+    let mut row = Row::<S>::new()
         .anchor(SettingId::ProfilesProfileDownloadsFolder)
         .child(
             Push::new("Change…")
                 .disabled(downloads.as_ref().is_none_or(|d| d.managed))
-                .build(&theme, move |_: &mut S| {
-                    // `changeDownloads` (Profiles.tsx:170-174).
-                    let src = placeholder();
-                    let Some(downloads) = src.downloads(&folder_id) else {
-                        return;
-                    };
-                    if let Some(folder) = src.pick_folder(&downloads.folder, "Use Folder") {
-                        src.set_downloads_folder(&folder_id, &folder);
-                    }
-                }),
+                .build(&use_theme(), move |_: &mut S| change_downloads(&folder_id)),
         );
     if let Some(d) = &downloads {
-        downloads_row = downloads_row.description(if d.managed {
-            format!("{}, set by your organization.", home_relative(&d.folder))
+        let folder = home_relative(&d.folder);
+        row = row.description(if d.managed {
+            format!("{folder}, set by your organization.")
         } else {
-            home_relative(&d.folder)
+            folder
         });
     }
+    row.build()
+}
 
-    let sites_id = id.clone();
+/// The "Site settings" row (Profiles.tsx:231): it opens the Sites page of the profile.
+fn site_settings_row<S: Host>(profile_id: &str) -> Option<El> {
+    let sites_id = profile_id.to_owned();
+    Row::<S>::new()
+        .anchor(SettingId::ProfilesSiteSettings)
+        .on_press(move |s: &mut S| {
+            s.ui_mut().settings.nav.go_to(
+                SettingsPane::Profiles,
+                Some(sites_id.clone()),
+                Some(detail::SITES.to_owned()),
+            )
+        })
+        .build()
+}
+
+/// `ThisProfileSection` (Profiles.tsx:132-235).
+fn this_profile_section<S: Host>(
+    ui: &ProfilesUi,
+    src: &Placeholder,
+    profile_id: &str,
+) -> Vec<Option<El>> {
+    let Some(profile) = src.profile(profile_id) else {
+        return Vec::new();
+    };
+    let shared = shared_with(src, profile_id);
+    let [sync_row, tabs_row] = sync_rows::<S>(src, &profile, shared.len() > 1);
     let rows = vec![
-        Row::<S>::new()
-            .title("Name")
-            .child(name.build(&theme))
-            .build(),
-        Row::<S>::new()
-            .title("Icon")
-            .description(icon_title(profile.icon.as_deref()))
-            .child(icon_buttons)
-            .build(),
-        shared_row.flatten(),
-        sync_row.build(),
-        tabs_row.flatten(),
-        downloads_row.build(),
+        name_row::<S>(ui, &profile),
+        icon_row::<S>(&profile),
+        shared_row::<S>(src, &shared),
+        sync_row,
+        tabs_row,
+        downloads_row::<S>(src, profile_id),
         preload_pages_row::<S>(profile_id),
-        Row::<S>::new()
-            .anchor(SettingId::ProfilesSiteSettings)
-            .on_press(move |s: &mut S| {
-                s.ui_mut().settings.nav.go_to(
-                    SettingsPane::Profiles,
-                    Some(sites_id.clone()),
-                    Some(detail::SITES.to_owned()),
-                )
-            })
-            .build(),
+        site_settings_row::<S>(profile_id),
     ];
     vec![
-        Some(head),
+        Some(profile_head::<S>(src, &profile)),
         SectionHeader::new().title("This profile").build::<S>(),
         group(None, rows),
         theme_section::<S>(
