@@ -6,6 +6,7 @@
 
 pub mod drop_area;
 pub mod edge_glow;
+#[allow(clippy::module_inception)] // the issue names `frame/frame.rs`
 pub mod frame;
 pub mod ghost;
 pub mod page;
