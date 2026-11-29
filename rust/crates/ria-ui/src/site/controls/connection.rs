@@ -13,7 +13,7 @@ use super::fixture::{Level, Security, short_date};
 use super::parts::chip_button;
 use super::tokens::{caution, site_tokens};
 use crate::ui::floating::MenuRow;
-use crate::ui::floating::popover::panel;
+use crate::ui::floating::popover::panel as metrics;
 use crate::ui::primitives::Text;
 use crate::ui::theme::{RadiusName, Theme, TypeSize, radius, space};
 
@@ -187,7 +187,7 @@ pub fn certificate_details(theme: &Theme, security: &Security) -> El {
     });
     rune::col()
         .key("site-certificate")
-        .mx(panel::INSET)
+        .mx(metrics::INSET)
         .mt(space::XXS)
         .mb(space::XS)
         .padding(space::M)

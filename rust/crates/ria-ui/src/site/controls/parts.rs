@@ -18,7 +18,7 @@ use crate::plugins::chrome::page_bar_buttons::icon_palette;
 use crate::ui::controls::button::IconButton;
 use crate::ui::controls::button::{hover_swap, press_scale};
 use crate::ui::controls::{ContextMenu, IconLook, Lit};
-use crate::ui::floating::popover::panel;
+use crate::ui::floating::popover::panel as metrics;
 use crate::ui::floating::{GlassState, GlassSurface, control_glass_tint, menu_row_fill, use_glass};
 use crate::ui::motion::press::button_motion::{CONTROL_PRESS_SCALE, ICON_PRESS_SCALE};
 use crate::ui::primitives::{Text, dot, symbol};
@@ -59,6 +59,12 @@ pub struct TileLook {
     /// Draws no hover or press: a row with no action.
     pub inert: bool,
 }
+
+/// The handler of a row or a tile: the state and the transaction of the press.
+pub type Press<S> = Box<dyn Fn(&mut S, &mut Tx)>;
+
+/// The key of the address field control the Site Controls panel and its menus drop from.
+pub const ANCHOR_KEY: &str = "site-field-site-controls";
 
 /// `Tile` (SiteControlsParts.tsx:23-56): a plate of `shape` and `height` under `content`.
 pub fn tile(theme: &Theme, shape: Shape, height: f32, look: TileLook, content: El) -> El {
@@ -113,7 +119,7 @@ pub fn grid_columns(action_count: usize) -> usize {
 // shortcut: Rune has no flex basis, so the cells take this width; upgrade when the panel width is not fixed.
 fn cell_width(columns: usize) -> f32 {
     let n = columns.max(1) as f32;
-    (site_panel::WIDTH - 2.0 * panel::INSET - (n - 1.0) * site_panel::GAP) / n
+    (site_panel::WIDTH - 2.0 * metrics::INSET - (n - 1.0) * site_panel::GAP) / n
 }
 
 /// `TileGrid` (SiteControlsParts.tsx:62-77): `cells` in rows of `columns`; a short last row keeps its cells the
@@ -121,7 +127,7 @@ fn cell_width(columns: usize) -> f32 {
 pub fn tile_grid(columns: usize, cells: Vec<El>) -> El {
     let columns = columns.max(1);
     let w = cell_width(columns);
-    let mut grid = rune::col().gap(site_panel::GAP).px(panel::INSET);
+    let mut grid = rune::col().gap(site_panel::GAP).px(metrics::INSET);
     let mut cells = cells.into_iter().peekable();
     while cells.peek().is_some() {
         let line: Vec<El> = cells.by_ref().take(columns).map(|c| c.w(w)).collect();
@@ -143,7 +149,7 @@ pub fn tile_row(tiles: Vec<El>) -> El {
     row()
         .w_full()
         .gap(site_panel::GAP)
-        .px(panel::INSET)
+        .px(metrics::INSET)
         .children(tiles.into_iter().map(|t| t.w(w)))
 }
 
@@ -204,7 +210,7 @@ pub fn extension_tile<S: 'static>(
     icon: Option<El>,
     fallback: &str,
     on_press: impl Fn(&mut S, &mut Tx) + 'static,
-    on_context_menu: Option<Box<dyn Fn(&mut S, PointerPress, &mut Tx)>>,
+    on_context_menu: Option<ContextMenu<S>>,
 ) -> El {
     let face = match icon {
         Some(icon) => icon,
@@ -244,7 +250,7 @@ pub fn setting_row<S: 'static>(
     title: &str,
     value: &str,
     on: bool,
-    on_press: Option<Box<dyn Fn(&mut S, &mut Tx)>>,
+    on_press: Option<Press<S>>,
 ) -> El {
     let roles = &theme.roles;
     let site = site_tokens(roles.dark);
@@ -279,9 +285,9 @@ pub fn setting_row<S: 'static>(
     let content = row()
         .w_full()
         .h_full()
-        .px(panel::ROW_PADDING)
+        .px(metrics::ROW_PADDING)
         .items_center()
-        .gap(panel::ICON_GAP)
+        .gap(metrics::ICON_GAP)
         .child(badge)
         .child(text);
     let look = TileLook {
@@ -289,7 +295,7 @@ pub fn setting_row<S: 'static>(
         ..TileLook::default()
     };
     let plate = tile(theme, Shape::Row, site_panel::SETTING_HEIGHT, look, content)
-        .mx(panel::ROW_INSET)
+        .mx(metrics::ROW_INSET)
         .key(format!("site-setting-{key}"));
     match on_press {
         None => plate,
@@ -310,7 +316,7 @@ pub fn chip_button<S: 'static>(
     color: Option<rune::Color>,
     open: bool,
     tooltip: Option<&str>,
-    on_press: Option<Box<dyn Fn(&mut S, &mut Tx)>>,
+    on_press: Option<Press<S>>,
 ) -> El {
     let ink = color.unwrap_or(theme.roles.icon);
     let content = row()

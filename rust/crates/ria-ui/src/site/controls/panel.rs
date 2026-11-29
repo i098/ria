@@ -23,7 +23,9 @@ use super::fixture::{
     ALL_UNREAD_TITLE, Engine, Expanded, Fixture, PERMISSIONS, Permission, SettingValue, Tab,
     WINDOW, blocker_label, choice_title, fixture, update,
 };
-use super::parts::{action_tile, grid_columns, more_button, setting_row, site_panel, tile_row};
+use super::parts::{
+    Press, action_tile, grid_columns, more_button, setting_row, site_panel, tile_row,
+};
 use super::reader::{reader_look_row, reader_row};
 use super::site_extensions::site_extensions;
 use super::translate::translate_rows;
@@ -32,7 +34,8 @@ use crate::favicon::{FaviconProps, PlaceholderFavicons, favicon};
 use crate::plugins::chrome::site_switch_rows::{SettingRowArgs, site_switch_rows};
 use crate::sidebar::kit::labels::section_label;
 use crate::ui::controls::{Knob, Switch, SwitchKind};
-use crate::ui::floating::popover::{panel, popover_value};
+use crate::ui::floating::popover::panel as metrics;
+use crate::ui::floating::popover::popover_value;
 use crate::ui::floating::{MenuRow, PanelHeader, Popover, PopoverWidth, menu_separator};
 use crate::ui::primitives::Divider;
 use crate::ui::theme::{Theme, space};
@@ -41,9 +44,6 @@ thread_local! {
     static UNREAD_KNOB: Knob = Knob::new();
     static FULL_URL_KNOB: Knob = Knob::new();
 }
-
-/// The key of the address field control the panel drops from.
-pub const ANCHOR_KEY: &str = "site-field-site-controls";
 
 /// `close` (SiteControls.tsx:81): `setPopover(tabId, null)`.
 fn close<S>(_: &mut S) {
@@ -283,14 +283,14 @@ fn settings_section<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab) -> El {
     let mut section = col().w_full().child(section_label(
         theme,
         "Settings",
-        panel::INSET,
+        metrics::INSET,
         site_panel::SECTION_TOP,
         top_gap,
         None,
     ));
     let blocker = f.blocker(tab);
     let host = tab.host();
-    let blocker_press: Option<Box<dyn Fn(&mut S, &mut Tx)>> = match blocker {
+    let blocker_press: Option<Press<S>> = match blocker {
         None => None,
         Some(b) if b.enabled => Some(Box::new(move |_: &mut S, _| {
             update(|f| f.set_blocking(&host, !b.allowed));
@@ -361,7 +361,7 @@ fn settings_section<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab) -> El {
 /// The connection section (SiteControls.tsx:255-266): the header, the connection row and the certificate.
 fn connection_section(theme: &Theme, tab: &Tab) -> El {
     let mut props = FaviconProps::new(tab.url.clone());
-    props.size = panel::ICON_SLOT;
+    props.size = metrics::ICON_SLOT;
     let icon = favicon(&*PlaceholderFavicons::themed(theme.dark), &props);
     let host = tab.host();
     let title = if host.is_empty() {
@@ -393,9 +393,11 @@ pub fn cleared_title(cookies: u32) -> String {
     }
 }
 
-/// The More section (SiteControls.tsx:268-319).
+/// The More section (SiteControls.tsx:268-319): the zoom row, then the rows of a site origin, then the unread and
+/// full URL rows.
 fn more_section<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab, cast_tile: bool) -> El {
-    let mut section = col()
+    let origin = tab.origin.is_some();
+    col()
         .w_full()
         .key("site-more-rows")
         .child(menu_separator())
@@ -404,125 +406,139 @@ fn more_section<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab, cast_tile: bo
                 .icon("plus.magnifyingglass")
                 .accessory(zoom_stepper::<S>(theme, &tab.id, tab.zoom, true))
                 .build(),
-        );
-    if tab.origin.is_some() && !cast_tile {
-        section = section.child(
+        )
+        .children((origin && !cast_tile).then(|| {
             MenuRow::new("Cast\u{2026}")
                 .icon("tv.and.mediabox")
                 .action(|row| row.on_press_tx(cast::<S>))
+                .build()
+        }))
+        .children(origin.then(|| origin_rows::<S>(theme, f, tab)))
+        .children((origin && can_choose_unread(tab)).then(|| unread_row::<S>(theme, f, tab)))
+        .child(
+            MenuRow::new("Show Full URL")
+                .icon("text.alignleft")
+                .accessory(panel_switch(
+                    theme,
+                    f.show_full_url,
+                    &FULL_URL_KNOB,
+                    |_: &mut S, on| update(|f| f.show_full_url = on),
+                ))
                 .build(),
-        );
-    }
-    if tab.origin.is_some() {
-        let other = tab.engine.other();
-        let id = tab.id.clone();
-        section = section
-            .child(
-                MenuRow::new(format!("Open Page in {}", other.name()))
-                    .icon(other.symbol())
-                    .on_press(move |s: &mut S| {
-                        close(s);
-                        update(|f| f.open_page_in(&id, other, None));
-                    })
-                    .build(),
-            )
-            .child(menu_separator())
-            .children(reader_row::<S>(tab, close::<S>))
-            .children(reader_look_row::<S>(
-                theme,
-                tab,
-                f.reader_size,
-                f.reader_serif,
-            ))
-            .children(translate_rows::<S>(theme, f, tab, close::<S>));
-        let featured = f.featured.clone().unwrap_or_default();
-        for p in PERMISSIONS.iter().filter(|p| !featured.contains(&p.kind)) {
-            let (id, p) = (tab.id.clone(), *p);
-            let key = format!("site-permission-{:?}", p.kind).to_lowercase();
-            let anchor = key.clone();
-            let value = popover_value::<S>(&permission_title(f, tab, &p), None, None, move |_| {})
-                .key(anchor.clone())
-                .on_press_tx(move |_: &mut S, tx| pick_permission::<S>(tx, &id, p, anchor.clone()));
-            section = section.child(
+        )
+}
+
+/// A panel toggle that turns a value on and off (`Toggle look="panel"`).
+fn panel_switch<S: 'static>(
+    theme: &Theme,
+    value: bool,
+    knob: &'static Knob,
+    on_change: impl Fn(&mut S, bool) + 'static,
+) -> El {
+    knob.with(|knob| {
+        Switch::new(value)
+            .kind(SwitchKind::Panel)
+            .build(theme, knob, on_change)
+    })
+}
+
+/// The rows of a site origin: the other engine, Reader, translation, the other permissions, the Site Settings
+/// link of Chromium and the clear-data row (SiteControls.tsx:281-305).
+fn origin_rows<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab) -> El {
+    let other = tab.engine.other();
+    let id = tab.id.clone();
+    let mut rows = col().w_full().child(
+        MenuRow::new(format!("Open Page in {}", other.name()))
+            .icon(other.symbol())
+            .on_press(move |s: &mut S| {
+                close(s);
+                update(|f| f.open_page_in(&id, other, None));
+            })
+            .build(),
+    );
+    rows = rows
+        .child(menu_separator())
+        .children(reader_row::<S>(tab, close::<S>))
+        .children(reader_look_row::<S>(
+            theme,
+            tab,
+            f.reader_size,
+            f.reader_serif,
+        ))
+        .children(translate_rows::<S>(theme, f, tab, close::<S>));
+    let featured = f.featured.clone().unwrap_or_default();
+    rows = rows.children(
+        PERMISSIONS
+            .iter()
+            .filter(|p| !featured.contains(&p.kind))
+            .map(|p| {
+                let (id, p) = (tab.id.clone(), *p);
+                let key = format!("site-permission-{:?}", p.kind).to_lowercase();
+                let value =
+                    popover_value::<S>(&permission_title(f, tab, &p), None, None, move |_| {})
+                        .key(key.clone())
+                        .on_press_tx(move |_: &mut S, tx| {
+                            pick_permission::<S>(tx, &id, p, key.clone())
+                        });
                 MenuRow::new(p.title)
                     .icon(p.icon)
                     .accessory(value)
                     .build()
-                    .key(key),
-            );
-        }
-        if tab.engine == Engine::Chromium {
-            let origin = tab.origin.clone().unwrap_or_default();
-            section = section.child(
-                MenuRow::new("Site Settings\u{2026}")
-                    .icon("slider.horizontal.3")
-                    .on_press(move |s: &mut S| {
-                        close(s);
-                        update(|f| f.note(format!("Opened Settings: site settings of {origin}")));
-                    })
-                    .build(),
-            );
-        }
-        let mut clear = MenuRow::new("Clear Cookies and Site Data\u{2026}")
-            .icon("trash")
-            .on_press(|_: &mut S| update(|f| f.confirm_clear = true));
-        if let Some(cleared) = f.cleared.clone() {
-            clear = clear.detail(cleared);
-        }
-        section = section
-            .child(menu_separator())
-            .child(clear.build().key("site-clear"));
+                    .key(format!("site-permission-row-{:?}", p.kind).to_lowercase())
+            }),
+    );
+    if tab.engine == Engine::Chromium {
+        let origin = tab.origin.clone().unwrap_or_default();
+        rows = rows.child(
+            MenuRow::new("Site Settings\u{2026}")
+                .icon("slider.horizontal.3")
+                .on_press(move |s: &mut S| {
+                    close(s);
+                    update(|f| f.note(format!("Opened Settings: site settings of {origin}")));
+                })
+                .build(),
+        );
     }
-    if tab.origin.is_some() && can_choose_unread(tab) {
-        let row = if f.show_unread_counts {
-            let host = tab.host();
-            let shown = !f.unread_hidden.contains(&host);
-            let toggle = UNREAD_KNOB.with(|knob| {
-                Switch::new(shown).kind(SwitchKind::Panel).build(
-                    theme,
-                    knob,
-                    move |_: &mut S, on| {
-                        update(|f| {
-                            if on {
-                                f.unread_hidden.remove(&host);
-                            } else {
-                                f.unread_hidden.insert(host.clone());
-                            }
-                        })
-                    },
-                )
-            });
-            MenuRow::new("Show Unread Count")
-                .icon("app.badge")
-                .accessory(toggle)
-        } else {
-            let toggle = UNREAD_KNOB.with(|knob| {
-                Switch::new(false)
-                    .kind(SwitchKind::Panel)
-                    .build(theme, knob, |_: &mut S, on| {
-                        update(|f| f.show_unread_counts = on)
-                    })
-            });
-            MenuRow::new(ALL_UNREAD_TITLE)
-                .icon("app.badge")
-                .detail("All sites")
-                .accessory(toggle)
-        };
-        section = section.child(row.build());
+    let mut clear = MenuRow::new("Clear Cookies and Site Data\u{2026}")
+        .icon("trash")
+        .on_press(|_: &mut S| update(|f| f.confirm_clear = true));
+    if let Some(cleared) = f.cleared.clone() {
+        clear = clear.detail(cleared);
     }
-    let full_url = FULL_URL_KNOB.with(|knob| {
-        Switch::new(f.show_full_url)
-            .kind(SwitchKind::Panel)
-            .build(theme, knob, |_: &mut S, on| {
-                update(|f| f.show_full_url = on)
-            })
-    });
-    section.child(
-        MenuRow::new("Show Full URL")
-            .icon("text.alignleft")
-            .accessory(full_url)
-            .build(),
-    )
+    rows.child(menu_separator())
+        .child(clear.build().key("site-clear"))
+}
+
+/// The unread row (SiteControls.tsx:306-316): the count of this site when the counts are on, else the switch
+/// that turns the counts on for all sites.
+fn unread_row<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab) -> El {
+    let host = tab.host();
+    let row = if f.show_unread_counts {
+        MenuRow::new("Show Unread Count")
+            .icon("app.badge")
+            .accessory(panel_switch(
+                theme,
+                !f.unread_hidden.contains(&host),
+                &UNREAD_KNOB,
+                move |_: &mut S, on| {
+                    update(|f| {
+                        if on {
+                            f.unread_hidden.remove(&host);
+                        } else {
+                            f.unread_hidden.insert(host.clone());
+                        }
+                    })
+                },
+            ))
+    } else {
+        MenuRow::new(ALL_UNREAD_TITLE)
+            .icon("app.badge")
+            .detail("All sites")
+            .accessory(panel_switch(theme, false, &UNREAD_KNOB, |_: &mut S, on| {
+                update(|f| f.show_unread_counts = on)
+            }))
+    };
+    row.build()
 }
 
 /// `SiteControlsPanel` (SiteControls.tsx:50-329) for the shown tab of `f`, `top` points down and `left` points
@@ -546,7 +562,7 @@ pub fn site_controls_panel<S: 'static>(theme: &Theme, f: &Fixture, top: f32, lef
             };
             let mut body = col()
                 .w_full()
-                .pt(panel::INSET)
+                .pt(metrics::INSET)
                 .child(tile_row(tiles))
                 .child(site_extensions::<S>(theme, WINDOW, columns, close::<S>));
             if tab.origin.is_some() {
@@ -577,7 +593,7 @@ pub fn site_controls_panel<S: 'static>(theme: &Theme, f: &Fixture, top: f32, lef
                 row()
                     .w_full()
                     .items_center()
-                    .px(panel::INSET)
+                    .px(metrics::INSET)
                     .pt(space::ML)
                     .pb(space::L)
                     .child(chip)

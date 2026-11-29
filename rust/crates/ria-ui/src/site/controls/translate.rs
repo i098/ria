@@ -13,8 +13,7 @@
 use rune::{El, PopupItem, PopupMenu, Tx, col};
 
 use super::fixture::{Fixture, Tab, fixture, update};
-use super::panel::ANCHOR_KEY;
-use super::parts::field_button;
+use super::parts::{ANCHOR_KEY, field_button};
 use crate::ui::controls::{Knob, Switch, SwitchKind};
 use crate::ui::floating::{MenuRow, menu_separator};
 use crate::ui::theme::{Theme, ToolbarPalette};

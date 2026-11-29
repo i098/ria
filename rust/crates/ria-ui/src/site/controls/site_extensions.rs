@@ -19,7 +19,7 @@ use crate::extensions::toolbar::button::show_extension_menu;
 use crate::extensions::toolbar::fixture::{Extension, fixture, icon_pixels, update};
 use crate::sidebar::kit::labels::section_label;
 use crate::ui::controls::{Lit, TextButton, TextLook};
-use crate::ui::floating::popover::panel;
+use crate::ui::floating::popover::panel as metrics;
 use crate::ui::theme::{Theme, opacity};
 
 /// The anchor slot of a grid tile, apart from the toolbar's slots.
@@ -109,7 +109,7 @@ pub fn site_extensions<S: 'static>(
         .child(section_label(
             theme,
             "Extensions",
-            panel::INSET,
+            metrics::INSET,
             site_panel::SECTION_TOP,
             site_panel::SECTION_GAP,
             Some(manage),

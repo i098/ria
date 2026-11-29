@@ -19,7 +19,7 @@ use super::parts::field_button;
 use crate::commands::catalog::Cmd;
 use crate::commands::shortcuts::with_shortcut;
 use crate::ui::controls::{Pill, Stepper};
-use crate::ui::floating::popover::panel;
+use crate::ui::floating::popover::panel as metrics;
 use crate::ui::floating::{Popover, PopoverWidth};
 use crate::ui::theme::tokens::TABULAR_NUMS;
 use crate::ui::theme::{Theme, ToolbarPalette, TypeSize, font, space};
@@ -110,7 +110,7 @@ pub fn zoom_panel<S: 'static>(theme: &Theme, tab: &Tab, bubble: bool, top: f32, 
         };
         row()
             .h(ZOOM_BAR)
-            .pl(panel::INSET)
+            .pl(metrics::INSET)
             .pr((ZOOM_BAR - 28.0) / 2.0)
             .gap(space::M)
             .items_center()
