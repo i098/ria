@@ -14,6 +14,7 @@ use rune::{El, SpringPair, Transition, Tx, row};
 
 use super::frame::{SidebarGeometrySource, update};
 use super::selected_row::{Away, locate_tab};
+use crate::host::Host;
 use crate::sidebar::kit::icons::{TabIcon, icon_marks, tab_icon};
 use crate::sidebar::kit::placeholder::{FixtureImages, PageEngine};
 use crate::sidebar::kit::tokens::sidebar_tokens;

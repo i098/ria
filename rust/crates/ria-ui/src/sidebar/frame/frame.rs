@@ -459,6 +459,88 @@ fn open_menu(at: PointerPress) {
     crate::sidebar::list::model::update(|f| f.menu = Some((SIDEBAR_MENU.to_owned(), [at.x, at.y])));
 }
 
+/// The footer of the sidebar (`Sidebar.tsx:176-190`): the bottom field, the profile dots and the downloads button.
+fn footer_view<S: Host>(
+    f: &SidebarFixture,
+    theme: &Theme,
+    mode: HeaderMode,
+    width: f32,
+    footer: f32,
+) -> El {
+    let footer_downloads = f.footer_downloads();
+    let mut foot = el()
+        .key("sidebar-footer")
+        .pin(Some(0.0), None, Some(0.0), Some(0.0))
+        .h(footer)
+        .on_secondary_press(|_: &mut S, at: PointerPress, _: &mut Tx| open_menu(at));
+    if mode == HeaderMode::FieldBottom {
+        foot = foot.child(address_row::<S>(theme, width, SIDEBAR_FIELD_BOTTOM.above));
+    }
+    if f.dots() {
+        foot = foot.child(
+            el().pin(Some(0.0), None, Some(0.0), Some(0.0))
+                .child(profile_dots::<S>(Window::Main, width, footer_downloads)),
+        );
+    }
+    if footer_downloads {
+        foot = foot.child(
+            el().pin(
+                Some(SIDEBAR_FOOTER_DOWNLOADS.left),
+                None,
+                None,
+                Some(SIDEBAR_FOOTER_DOWNLOADS.bottom),
+            )
+            .child(downloads_button::<S>(theme, &Lit::new(false), false)),
+        );
+    }
+    foot
+}
+
+/// The header of the sidebar (`Sidebar.tsx:130-160`): the address bar tools and field, or the profile indicator
+/// and the downloads button.
+fn header_view<S: Host>(
+    f: &SidebarFixture,
+    theme: &Theme,
+    mode: HeaderMode,
+    width: f32,
+    header: f32,
+) -> El {
+    let mut head = el()
+        .key("sidebar-header")
+        .pin(Some(0.0), Some(0.0), Some(0.0), None)
+        .h(header)
+        .on_secondary_press(|_: &mut S, at: PointerPress, _: &mut Tx| open_menu(at));
+    if mode.address_bar() {
+        head = head.children(header_tools::<S>(theme, width));
+        if mode == HeaderMode::FieldTop {
+            head = head.child(address_row::<S>(theme, width, sidebar_field::TOP));
+        }
+    } else if mode == HeaderMode::Normal {
+        let downloads_here = f.has_downloads(FIXTURE_WINDOW) && !f.footer_downloads();
+        let indicator_x = f.indicator_x();
+        let caption = caption_room(0.0, Some(0.0), None) as f32;
+        let downloads_room = if downloads_here {
+            SIDEBAR_FOOTER_DOWNLOADS.size + 2.0
+        } else {
+            0.0
+        };
+        let room = width - indicator_x - HEADER_RIGHT - caption - downloads_room;
+        let mut tools = row()
+            .w_full()
+            .h(header)
+            .pl(indicator_x)
+            .pr(HEADER_RIGHT + caption)
+            .pt((f.lights_y() - INDICATOR_ABOVE_LIGHTS).max(0.0))
+            .child(profile_indicator::<S>(Window::Main, room, f.dots()))
+            .child(el().grow(1.0));
+        if downloads_here {
+            tools = tools.child(downloads_button::<S>(theme, &Lit::new(false), false));
+        }
+        head = head.child(tools);
+    }
+    head
+}
+
 /// The screen of `Route::Sidebar` (`Sidebar.tsx:36-193`). Open it with `RIA_OPEN=sidebar`.
 pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let f = fixture();
@@ -473,8 +555,6 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let current = f.current_profile(window).unwrap_or_default();
     let pages = f.pages(window);
     let paging = pages.iter().all(|p| !p.resting) && pages.len() > 1;
-    let footer_downloads = f.footer_downloads();
-    let has_downloads = f.has_downloads(window);
     let nothing_pinned = f.no_tiles(window, &current);
     let field_top = mode == HeaderMode::FieldTop;
 
@@ -500,71 +580,11 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         let viewport = cx.layout_size("sidebar-pages").map_or(0.0, |[_, h]| h);
         area = area.child(pill::<S>(&theme, away, viewport));
     }
-
     let mut out = el().key("sidebar-frame").w(width).h_full().child(area);
-
     if footer > 0.0 {
-        let mut foot = el()
-            .key("sidebar-footer")
-            .pin(Some(0.0), None, Some(0.0), Some(0.0))
-            .h(footer)
-            .on_secondary_press(|_: &mut S, at: PointerPress, _: &mut Tx| open_menu(at));
-        if mode == HeaderMode::FieldBottom {
-            foot = foot.child(address_row::<S>(&theme, width, SIDEBAR_FIELD_BOTTOM.above));
-        }
-        if f.dots() {
-            foot = foot.child(
-                el().pin(Some(0.0), None, Some(0.0), Some(0.0))
-                    .child(profile_dots::<S>(Window::Main, width, footer_downloads)),
-            );
-        }
-        if footer_downloads {
-            foot = foot.child(
-                el().pin(
-                    Some(SIDEBAR_FOOTER_DOWNLOADS.left),
-                    None,
-                    None,
-                    Some(SIDEBAR_FOOTER_DOWNLOADS.bottom),
-                )
-                .child(downloads_button::<S>(&theme, &Lit::new(false), false)),
-            );
-        }
-        out = out.child(foot);
+        out = out.child(footer_view::<S>(&f, &theme, mode, width, footer));
     }
-
-    let mut head = el()
-        .key("sidebar-header")
-        .pin(Some(0.0), Some(0.0), Some(0.0), None)
-        .h(header)
-        .on_secondary_press(|_: &mut S, at: PointerPress, _: &mut Tx| open_menu(at));
-    if mode.address_bar() {
-        head = head.children(header_tools::<S>(&theme, width));
-        if field_top {
-            head = head.child(address_row::<S>(&theme, width, sidebar_field::TOP));
-        }
-    } else if mode == HeaderMode::Normal {
-        let indicator_x = f.indicator_x();
-        let caption = caption_room(0.0, Some(0.0), None) as f32;
-        let downloads_room = if has_downloads && !footer_downloads {
-            SIDEBAR_FOOTER_DOWNLOADS.size + 2.0
-        } else {
-            0.0
-        };
-        let room = width - indicator_x - HEADER_RIGHT - caption - downloads_room;
-        let mut tools = row()
-            .w_full()
-            .h(header)
-            .pl(indicator_x)
-            .pr(HEADER_RIGHT + caption)
-            .pt((lights_y - INDICATOR_ABOVE_LIGHTS).max(0.0))
-            .child(profile_indicator::<S>(Window::Main, room, f.dots()))
-            .child(el().grow(1.0));
-        if has_downloads && !footer_downloads {
-            tools = tools.child(downloads_button::<S>(&theme, &Lit::new(false), false));
-        }
-        head = head.child(tools);
-    }
-    out = out.child(head);
+    out = out.child(header_view::<S>(&f, &theme, mode, width, header));
 
     if let Some(ghost) = &f.ghost {
         if !ghost.landing && nothing_pinned {
