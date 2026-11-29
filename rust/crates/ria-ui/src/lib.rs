@@ -13,6 +13,7 @@ pub mod extensions;
 /// Issue #222 owns the favicons; the kit gallery stacks its `gallery`.
 pub mod favicon;
 pub mod find;
+pub mod glyph;
 pub mod host;
 pub mod icon_picker;
 pub mod import;
@@ -35,6 +36,7 @@ pub mod sidebar;
 pub mod site;
 pub mod split_view;
 pub mod ui;
+pub mod unread;
 pub mod windows;
 
 pub mod entry;
