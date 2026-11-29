@@ -310,7 +310,10 @@ fn delete_profile(window: Window, id: &str) {
 /// Record the choice on the profile `id` for the owner that is not built.
 fn record(window: Window, id: &str, what: &str) {
     let name = with_switcher(window, |s| {
-        s.profiles.iter().find(|p| p.id == id).map(|p| p.name.clone())
+        s.profiles
+            .iter()
+            .find(|p| p.id == id)
+            .map(|p| p.name.clone())
     });
     if let Some(name) = name {
         with_switcher(window, |s| s.last_action = Some(format!("{what} {name}")));
