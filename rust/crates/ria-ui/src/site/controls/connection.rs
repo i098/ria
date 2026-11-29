@@ -190,7 +190,7 @@ pub fn certificate_details(theme: &Theme, security: &Security) -> El {
         .mx(panel::INSET)
         .mt(space::XXS)
         .mb(space::XS)
-        .p(space::M)
+        .padding(space::M)
         .gap(space::XS)
         .radius(radius(RadiusName::Control))
         .fill(site.certificate_well)

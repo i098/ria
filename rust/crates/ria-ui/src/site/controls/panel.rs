@@ -13,8 +13,6 @@
 //! - A choice menu drops from the row that opened it, not from the pointer.
 //! - The Developer Mode row is not built: `DEVELOPER_BAR_IN_CORE` is false, so Ardia never shows it.
 
-use std::rc::Rc;
-
 use ria_core::url::clean_url::clean_url;
 use ria_core::url::idn::display_host;
 use ria_state::shared::url::is_web_page_url;

@@ -15,8 +15,9 @@ use rune::{El, PointerPress, Tx, el, row};
 
 use super::tokens::site_tokens;
 use crate::plugins::chrome::page_bar_buttons::icon_palette;
+use crate::ui::controls::button::IconButton;
 use crate::ui::controls::button::{hover_swap, press_scale};
-use crate::ui::controls::{ContextMenu, IconButton, IconLook, Lit};
+use crate::ui::controls::{ContextMenu, IconLook, Lit};
 use crate::ui::floating::popover::panel;
 use crate::ui::floating::{GlassState, GlassSurface, control_glass_tint, menu_row_fill, use_glass};
 use crate::ui::motion::press::button_motion::{CONTROL_PRESS_SCALE, ICON_PRESS_SCALE};

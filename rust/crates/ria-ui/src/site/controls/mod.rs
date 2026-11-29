@@ -224,7 +224,7 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
     let content = col()
         .w_full()
         .h_full()
-        .p(PAD)
+        .padding(PAD)
         .gap(CHIPS_GAP)
         .child(page_chips::<S>(&theme, &f))
         .child(toolbar::<S>(&f, now))
