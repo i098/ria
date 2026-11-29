@@ -334,7 +334,7 @@ pub fn meeting_of(url: &str) -> Option<MeetingProvider> {
             || (p.starts_with("/v2/") && url.contains("meetup-join"));
         return join.then_some(MeetingProvider::Teams);
     }
-    (h.ends_with(".webex.com") && webex_join(p)).then_some(MeetingProvider::Webex)
+    (h.ends_with(".webex.com") && webex_join(&p)).then_some(MeetingProvider::Webex)
 }
 
 /// Whether a Webex path joins a meeting: `^\/(meet|join|[\w-]+\/j\.php)`.
