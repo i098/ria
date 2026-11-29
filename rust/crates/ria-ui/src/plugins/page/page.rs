@@ -147,22 +147,34 @@ fn notice<S: Host>(theme: &Theme, name: &str, title: String, detail: &str) -> El
         )
 }
 
-/// A surface of the page against the themed card (PluginPage.tsx:55-59, 67-69), with its action menu.
-fn surface<S: Host>(state: &S, theme: &Theme, case: SurfaceCase, instance: String, pad: f32) -> El {
+/// A surface of the page against the themed card (PluginPage.tsx:55-59, 67-69), with its action menu. Without a
+/// case the card stays empty, as a surface whose plugin sends nothing.
+fn surface<S: Host>(
+    state: &S,
+    theme: &Theme,
+    case: Option<SurfaceCase>,
+    instance: String,
+    pad: f32,
+) -> El {
     // shortcut: the page mounts its surface into a copy of the kit's provider on each render, under its own
     // instance, so the kit's handlers (which write the shared provider) keep its state; a plugin surface store
     // replaces the copy.
     let mut ui = state.ui().surface_kit.clone();
-    ui.mounts.push(Mount {
-        plugin: case.plugin.into(),
-        view: case.view.into(),
-        kind: case.kind.into(),
-        window: WINDOW.into(),
-        context: case.context.clone(),
-        instance: instance.clone(),
-    });
-    ui.cases.push(case);
-    let body = plugin_surface::<S>(&ui, theme, ui.cases.len() - 1);
+    let body = match case {
+        Some(case) => {
+            ui.mounts.push(Mount {
+                plugin: case.plugin.into(),
+                view: case.view.into(),
+                kind: case.kind.into(),
+                window: WINDOW.into(),
+                context: case.context.clone(),
+                instance: instance.clone(),
+            });
+            ui.cases.push(case);
+            plugin_surface::<S>(&ui, theme, ui.cases.len() - 1)
+        }
+        None => el(),
+    };
     let mut out = el()
         .w_full()
         .h_full()
@@ -234,44 +246,32 @@ pub fn plugin_page<S: Host>(state: &S, tab_id: &str, name: &str, path: &str) -> 
     if let Some(panel) = view_panel.filter(|p| set(&p.view) && url.is_none()) {
         let case = with_fixture(|f| f.view_case(name, panel, tab_id));
         let view = panel.view.as_deref().unwrap_or_default();
-        return match case {
-            Some(case) => surface(state, &theme, case, format!("{view}@{tab_id}"), space::M),
-            None => el().w_full().h_full().fill(theme.roles.card),
-        };
+        return surface(state, &theme, case, format!("{view}@{tab_id}"), space::M);
     }
-    let Some(url) = url else {
+    if url.is_none() {
         let failed = matches!(
             process,
             Some(ProcessState::Crashed { .. } | ProcessState::Failed { .. })
         );
-        return if failed {
-            notice::<S>(
-                &theme,
-                name,
+        let (title, detail) = if failed {
+            (
                 format!("{title} stopped"),
                 "Its program isn't running. Restart it from Settings › Plugins.",
             )
         } else {
-            notice::<S>(
-                &theme,
-                name,
+            (
                 format!("{title} is starting…"),
                 "Its program is getting the page ready.",
             )
         };
-    };
+        return notice::<S>(&theme, name, title, detail);
+    }
     let file = manifest
         .as_ref()
         .and_then(|m| page_file_of(m, path))
         .unwrap_or_default();
-    match with_fixture(|f| f.file_case(name, file, tab_id)) {
-        Some(case) => surface(state, &theme, case, format!("page@{tab_id}"), 0.0),
-        None => el()
-            .w_full()
-            .h_full()
-            .fill(theme.roles.card)
-            .child(Text::new(url).build()),
-    }
+    let case = with_fixture(|f| f.file_case(name, file, tab_id));
+    surface(state, &theme, case, format!("page@{tab_id}"), 0.0)
 }
 
 #[cfg(test)]
