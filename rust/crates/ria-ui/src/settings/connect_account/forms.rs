@@ -5,7 +5,7 @@
 //! The bodies of the sheet, one per source: `GithubConnect` (ConnectAccountSheet.tsx:80-131), `BitbucketConnect`
 //! (:133-153), `NotionConnect` (:155-170), `ConfluenceConnect` (:172-196) and `GoogleConnect` (:198-225).
 
-use rune::{Align, El, TextEdit, Tx, col, el, text};
+use rune::{Align, El, TextEdit, Tx, col, text};
 
 use super::connect_sheet::{ConnectUi, close, help, run};
 use super::placeholder::{
@@ -177,7 +177,8 @@ fn github<S: Host>(ui: &ConnectUi) -> El {
             Some(submit),
         ))
         .child(actions::<S>(ui, filled(&ui.token), "Connect", "Checking…"))
-        .child(el().w_full().my(space::XL).child(Divider::new().thick().build()))
+        // A stretched line takes the width of a column; inside a row box it would take the height.
+        .child(Divider::new().thick().build().my(space::XL))
         .child(help(
             "Or sign in with your own GitHub OAuth app (Settings › Developer settings › OAuth Apps, with Device Flow enabled).",
         ))
