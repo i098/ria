@@ -208,8 +208,12 @@ impl PluginConsentFixture {
         true
     }
 
-    /// `requestPluginConsent`: `owner` asks for the fixture plugin again, with a new request ID.
-    pub fn request(&mut self, owner: ConsentOwner) {
+    /// `requestPluginConsent` (lifecycle.ts:215-220): `owner` asks for the fixture plugin with a new request ID.
+    /// A request that is open stays, so a second ask fails.
+    pub fn request(&mut self, owner: ConsentOwner) -> bool {
+        if self.consent.is_some() {
+            return false;
+        }
         self.next_id += 1;
         self.owner = owner;
         self.consent = Some(ConsentRequest {
@@ -217,6 +221,7 @@ impl PluginConsentFixture {
             name: FIXTURE_NAME.to_owned(),
             hash: REQUEST_HASH.to_owned(),
         });
+        true
     }
 }
 
@@ -291,12 +296,16 @@ mod tests {
     #[test]
     fn only_the_owner_of_the_current_request_closes_it() {
         let mut fixture = plugin_consent_fixture(false);
+        assert!(
+            !fixture.request(ConsentOwner::Onboarding),
+            "a request is open"
+        );
         assert!(!fixture.dismiss_as(ConsentOwner::Onboarding, 1));
         assert!(!fixture.confirm_as(ConsentOwner::Settings, 2));
         assert!(fixture.confirm_as(ConsentOwner::Settings, 1));
         assert_eq!(fixture.approved.as_deref(), Some(REQUEST_HASH));
         assert!(!fixture.dismiss_as(ConsentOwner::Settings, 1));
-        fixture.request(ConsentOwner::Onboarding);
+        assert!(fixture.request(ConsentOwner::Onboarding));
         assert!(fixture.dismiss_as(ConsentOwner::Onboarding, 2));
     }
 

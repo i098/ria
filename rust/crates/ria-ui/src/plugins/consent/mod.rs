@@ -56,10 +56,11 @@ pub fn with_consent<R>(f: impl FnOnce(&mut Consent) -> R) -> R {
 }
 
 /// The plugin approval trigger of Settings and onboarding (SettingsConsentSheet.tsx:6-24, PluginsStep.tsx:8):
-/// `owner` asks for approval and the sheet opens.
+/// `owner` asks for approval and the sheet opens. A request that is open stays.
 pub fn ask<S: Host>(state: &mut S, owner: ConsentOwner) {
-    with_consent(|c| c.fixture.request(owner));
-    state.ui_mut().open(Route::PluginConsent);
+    if with_consent(|c| c.fixture.request(owner)) {
+        state.ui_mut().open(Route::PluginConsent);
+    }
 }
 
 /// The sheet of the current request, drawn by the presenter of its owner.

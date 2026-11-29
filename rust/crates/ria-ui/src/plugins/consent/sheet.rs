@@ -591,9 +591,19 @@ mod tests {
         let mut rt = open(false);
         tap(&mut rt, Key::Tab, false);
         assert_eq!(selected(), Some(ConsentButton::Cancel));
+        rt.update(|s, _| ask(s, ConsentOwner::Onboarding));
+        settle(&mut rt);
+        assert_eq!(
+            request().map(|r| r.id),
+            Some(1),
+            "a second ask changes nothing while a request is open"
+        );
+        tap(&mut rt, Key::Escape, false);
+        assert!(!shows_sheet(&rt));
         // A change from outside a handler goes through `update`, or the next frame keeps the old view.
         rt.update(|s, _| ask(s, ConsentOwner::Onboarding));
         settle(&mut rt);
+        assert!(shows_sheet(&rt));
         assert_eq!(selected(), None, "a new request ID remounts the sheet");
         assert!(focus(&mut rt).is_some_and(|k| k.ends_with(KEYS)));
         tap(&mut rt, Key::Tab, true);
