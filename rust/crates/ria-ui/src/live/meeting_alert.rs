@@ -82,23 +82,93 @@ fn alert_card<S: 'static>(
     window: &AlertWindow,
     calendar_name: Option<&str>,
 ) -> El {
-    let theme = use_theme();
-    let colors = live_colors();
     // `useNow(15_000)`.
     let now = now_every(15_000.0);
-    let calendar_tab = window.calendar_tab.clone();
     // `measureRow` runs only for a pinned calendar in a shown sidebar.
-    let anchor = (calendar_tab.is_some() && window.sidebar_shown)
+    let anchor = (window.calendar_tab.is_some() && window.sidebar_shown)
         .then_some(window.calendar_row.as_ref())
         .flatten();
     let [left, top] = alert_position(window, anchor);
-
-    let link = join_link(event);
-    let related = related_links(event);
-    let running = event.start <= now;
     let people: Vec<Attendee> = event.attendees.iter().filter(|a| !a.me).cloned().collect();
-    let who = attendees_label(event);
 
+    let title = if event.title.is_empty() {
+        "Untitled event".to_owned()
+    } else {
+        event.title.clone()
+    };
+    let heading = col()
+        .gap(space::XXS)
+        .child(
+            Text::new(title)
+                .size(TypeSize::Title)
+                .weight(WeightName::Semibold)
+                .line_height(prose_line_height::body())
+                .lines(2)
+                .build(),
+        )
+        .child(
+            Text::new(time_range(event))
+                .size(TypeSize::Small)
+                .tone(|r| r.text_secondary)
+                .build(),
+        );
+
+    let guests = (!people.is_empty()).then(|| {
+        let who = attendees_label(event);
+        row()
+            .gap(space::M)
+            .items_center()
+            .child(overlapping_avatars(&people))
+            .child(
+                Text::new(if who.is_empty() {
+                    guests_label(event)
+                } else {
+                    who
+                })
+                .size(TypeSize::Small)
+                .tone(|r| r.text_secondary)
+                .lines(1)
+                .build()
+                .grow(1.0)
+                .shrink(),
+            )
+    });
+
+    let theme = use_theme();
+    // The surface waits for the kit panel of #226 (`radius.sheet`, `shadow.sheet`); until then it is a plain panel.
+    let card = col()
+        .padding(space::L)
+        .gap(space::M)
+        .radius(radius(RadiusName::Sheet))
+        .fill(theme.panel)
+        .border(1.0, theme.panel_border)
+        .child(alert_header::<S>(event, now, calendar_name))
+        .child(heading)
+        .children(guests)
+        .child(alert_actions::<S>(event, window.calendar_tab.clone()));
+
+    el().key(format!("meeting-alert-{}", event.occurrence))
+        .absolute(left, top)
+        .w(WIDTH)
+        // A-160: opacity, a rise of 10 points and a scale from 0.97 on `springs.bouncy`; no exit.
+        .transition(Transition::asymmetric(
+            Transition::offset(0.0, -10.0)
+                .combined(Transition::scale(0.97))
+                .combined(Transition::opacity())
+                .springs(SpringPair::new(
+                    live_motion::ALERT_SPRING.rune(),
+                    live_motion::ALERT_SPRING.rune(),
+                )),
+            Transition::none(),
+        ))
+        .child(card)
+}
+
+/// The lead line of the alert (`MeetingAlert.tsx:76-92`): the colour dot, the time and calendar, and Ignore.
+fn alert_header<S: 'static>(event: &CalendarEvent, now: f64, calendar_name: Option<&str>) -> El {
+    let theme = use_theme();
+    let colors = live_colors();
+    let running = event.start <= now;
     let when = if running {
         "Now".to_owned()
     } else {
@@ -142,7 +212,7 @@ fn alert_card<S: 'static>(
         .mr(-space::XS)
         .mt(-space::XXS);
 
-    let header = row()
+    row()
         .gap(space::S)
         .items_center()
         .child(
@@ -151,50 +221,14 @@ fn alert_card<S: 'static>(
                 .fill(event.color),
         )
         .child(lead)
-        .child(close);
+        .child(close)
+}
 
-    let title = if event.title.is_empty() {
-        "Untitled event".to_owned()
-    } else {
-        event.title.clone()
-    };
-    let heading = col()
-        .gap(space::XXS)
-        .child(
-            Text::new(title)
-                .size(TypeSize::Title)
-                .weight(WeightName::Semibold)
-                .line_height(prose_line_height::body())
-                .lines(2)
-                .build(),
-        )
-        .child(
-            Text::new(time_range(event))
-                .size(TypeSize::Small)
-                .tone(|r| r.text_secondary)
-                .build(),
-        );
-
-    let guests = (!people.is_empty()).then(|| {
-        row()
-            .gap(space::M)
-            .items_center()
-            .child(overlapping_avatars(&people))
-            .child(
-                Text::new(if who.is_empty() {
-                    guests_label(event)
-                } else {
-                    who
-                })
-                .size(TypeSize::Small)
-                .tone(|r| r.text_secondary)
-                .lines(1)
-                .build()
-                .grow(1.0)
-                .shrink(),
-            )
-    });
-
+/// The buttons of the alert (`MeetingAlert.tsx:98-118`): Join or View Event, then Open All and Join.
+fn alert_actions<S: 'static>(event: &CalendarEvent, calendar_tab: Option<String>) -> El {
+    let theme = use_theme();
+    let link = join_link(event);
+    let related = related_links(event);
     let mut actions = col().gap(space::S).mt(space::XXS);
     if let Some(link) = &link {
         let event = event.clone();
@@ -232,34 +266,7 @@ fn alert_card<S: 'static>(
                 .help(format!("Opens {links} from the invitation, then joins")),
         );
     }
-
-    // The surface waits for the kit panel of #226 (`radius.sheet`, `shadow.sheet`); until then it is a plain panel.
-    let card = col()
-        .padding(space::L)
-        .gap(space::M)
-        .radius(radius(RadiusName::Sheet))
-        .fill(theme.panel)
-        .border(1.0, theme.panel_border)
-        .child(header)
-        .child(heading)
-        .children(guests)
-        .child(actions);
-
-    el().key(format!("meeting-alert-{}", event.occurrence))
-        .absolute(left, top)
-        .w(WIDTH)
-        // A-160: opacity, a rise of 10 points and a scale from 0.97 on `springs.bouncy`; no exit.
-        .transition(Transition::asymmetric(
-            Transition::offset(0.0, -10.0)
-                .combined(Transition::scale(0.97))
-                .combined(Transition::opacity())
-                .springs(SpringPair::new(
-                    live_motion::ALERT_SPRING.rune(),
-                    live_motion::ALERT_SPRING.rune(),
-                )),
-            Transition::none(),
-        ))
-        .child(card)
+    actions
 }
 
 #[cfg(test)]

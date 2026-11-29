@@ -334,19 +334,16 @@ pub fn meeting_of(url: &str) -> Option<MeetingProvider> {
             || (p.starts_with("/v2/") && url.contains("meetup-join"));
         return join.then_some(MeetingProvider::Teams);
     }
-    if h.ends_with(".webex.com") {
-        // `^\/(meet|join|[\w-]+\/j\.php)`
-        let rest = p.strip_prefix('/').unwrap_or("");
-        let php = rest.split_once('/').is_some_and(|(dir, file)| {
-            !dir.is_empty()
-                && dir.chars().all(|c| is_word(c) || c == '-')
-                && file.starts_with("j.php")
-        });
-        if rest.starts_with("meet") || rest.starts_with("join") || php {
-            return Some(MeetingProvider::Webex);
-        }
-    }
-    None
+    (h.ends_with(".webex.com") && webex_join(p)).then_some(MeetingProvider::Webex)
+}
+
+/// Whether a Webex path joins a meeting: `^\/(meet|join|[\w-]+\/j\.php)`.
+fn webex_join(path: &str) -> bool {
+    let rest = path.strip_prefix('/').unwrap_or("");
+    let php = rest.split_once('/').is_some_and(|(dir, file)| {
+        !dir.is_empty() && dir.chars().all(|c| is_word(c) || c == '-') && file.starts_with("j.php")
+    });
+    rest.starts_with("meet") || rest.starts_with("join") || php
 }
 
 /// `links` (`meetings.ts:69-71`): the distinct URLs in `text`, without trailing punctuation.

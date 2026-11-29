@@ -237,23 +237,13 @@ fn title_of(event: &CalendarEvent) -> String {
 /// before its start shows Join, else the row shows the other attendees.
 fn event_row<S: 'static>(event: &CalendarEvent, now: f64, tab_id: &str) -> El {
     let theme = use_theme();
-    let colors = live_colors();
     let link = join_link(event);
-    let running = event.start <= now;
     let joinable = link.is_some()
         && is_meeting(event)
         && now >= event.start - JOINABLE_BEFORE_MS
         && now < event.end;
     let others: Vec<Attendee> = event.attendees.iter().filter(|a| !a.me).cloned().collect();
     let past = event.end <= now;
-
-    let range = time_range(event);
-    let when = if running {
-        "Now".to_owned()
-    } else {
-        relative_time(event.start, now)
-    };
-    let caption = format!("{range} · {when}");
     let tab = tab_id.to_owned();
     let mut line = row()
         .key(format!("event-{}", event.occurrence))
@@ -274,38 +264,7 @@ fn event_row<S: 'static>(event: &CalendarEvent, now: f64, tab_id: &str) -> El {
                 .radius(capsule(EVENT_BAR_WIDTH))
                 .fill(event.color),
         )
-        .child(
-            col()
-                .gap(space::XXS)
-                .grow(1.0)
-                .shrink()
-                .child(
-                    Text::new(title_of(event))
-                        .size(TypeSize::Body)
-                        .weight(WeightName::Medium)
-                        .build_fading()
-                        .h(17.0),
-                )
-                .child(
-                    rich(
-                        caption,
-                        vec![Span {
-                            start: range.len() as u32,
-                            end: (range.len() + " · ".len() + when.len()) as u32,
-                            weight: Some(weight(WeightName::Medium)),
-                            color: Some(if running {
-                                colors.now
-                            } else {
-                                theme.text_secondary
-                            }),
-                            ..Span::default()
-                        }],
-                    )
-                    .font(font(TypeSize::Caption))
-                    .color(theme.text_secondary)
-                    .truncate(),
-                ),
-        );
+        .child(event_text(event, now));
     if !others.is_empty() && !joinable {
         line = line.child(overlapping_avatars(&others));
     }
@@ -323,6 +282,49 @@ fn event_row<S: 'static>(event: &CalendarEvent, now: f64, tab_id: &str) -> El {
         );
     }
     line
+}
+
+/// The title and the time line of an event row (`CalendarPreview.tsx:178-189`).
+fn event_text(event: &CalendarEvent, now: f64) -> El {
+    let theme = use_theme();
+    let running = event.start <= now;
+    let range = time_range(event);
+    let when = if running {
+        "Now".to_owned()
+    } else {
+        relative_time(event.start, now)
+    };
+    let caption = format!("{range} · {when}");
+    col()
+        .gap(space::XXS)
+        .grow(1.0)
+        .shrink()
+        .child(
+            Text::new(title_of(event))
+                .size(TypeSize::Body)
+                .weight(WeightName::Medium)
+                .build_fading()
+                .h(17.0),
+        )
+        .child(
+            rich(
+                caption,
+                vec![Span {
+                    start: range.len() as u32,
+                    end: (range.len() + " · ".len() + when.len()) as u32,
+                    weight: Some(weight(WeightName::Medium)),
+                    color: Some(if running {
+                        live_colors().now
+                    } else {
+                        theme.text_secondary
+                    }),
+                    ..Span::default()
+                }],
+            )
+            .font(font(TypeSize::Caption))
+            .color(theme.text_secondary)
+            .truncate(),
+        )
 }
 
 /// `OverlappingAvatars` (`CalendarPreview.tsx:206-225`): up to three avatars, each over the last by a third, in a

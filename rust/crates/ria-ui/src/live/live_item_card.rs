@@ -12,8 +12,8 @@
 //!   so the row needs no hover state of its own.
 
 use ria_state::live::{
-    CheckState, LiveItem, LiveItemSection, PullRequestCheck, PullRequestInfoMergeable,
-    PullRequestInfoReview,
+    CheckState, LiveItem, LiveItemSection, PullRequestCheck, PullRequestInfo,
+    PullRequestInfoMergeable, PullRequestInfoReview,
 };
 use rune::{El, LoopSpec, Span, col, el, rich, row};
 
@@ -113,12 +113,6 @@ fn pull_request_preview<S: 'static>(item: &LiveItem, show_all: bool, id: &str) -
     let theme = use_theme();
     let colors = live_colors();
     let pr = item.pr.as_ref().expect("a pull request item");
-    let summary = summarize_checks(&pr.checks);
-    let failing: Vec<&PullRequestCheck> = pr
-        .checks
-        .iter()
-        .filter(|c| c.state == CheckState::Failure)
-        .collect();
 
     let byline = format!("{} · {} #{}", pr.author, pr.repo, pr.number.0);
     let header = row()
@@ -152,37 +146,7 @@ fn pull_request_preview<S: 'static>(item: &LiveItem, show_all: bool, id: &str) -
 
     let mut body = col().gap(PREVIEW_GAP).child(header).child(title);
 
-    if let Some(summary) = summary {
-        let (name, color) = match summary.tone {
-            CheckTone::Success => ("checkmark.circle.fill", colors.success),
-            CheckTone::Failure => ("xmark.circle.fill", colors.failure),
-            CheckTone::Pending => ("clock.fill", colors.pending),
-        };
-        let shown = if show_all {
-            failing.len()
-        } else {
-            failing.len().min(FAILURES_SHOWN)
-        };
-        let mut checks = col()
-            .gap(space::S)
-            .child(ci_progress_bar(&pr.checks, &colors))
-            .child(status_line(name, color, &summary.text))
-            .children(
-                failing[..shown]
-                    .iter()
-                    .map(|c| failing_check_row::<S>(c, &colors)),
-            );
-        if failing.len() > FAILURES_SHOWN && !show_all {
-            let id = id.to_owned();
-            checks = checks.child(
-                TextButton::new(format!("Show all {} failures", failing.len()))
-                    .look(TextLook::Link)
-                    .build(&theme, &super::lit("show-all"), move |_: &mut S| {
-                        show_all_failures(&id)
-                    })
-                    .self_start(),
-            );
-        }
+    if let Some(checks) = checks_block::<S>(&pr.checks, show_all, id) {
         body = body.child(checks);
     }
 
@@ -204,21 +168,78 @@ fn pull_request_preview<S: 'static>(item: &LiveItem, show_all: bool, id: &str) -
     }
 
     if let Some(review) = pr.review {
-        let (name, color, text) = match review {
-            PullRequestInfoReview::Approved => ("checkmark.seal.fill", colors.success, "Approved"),
-            PullRequestInfoReview::ChangesRequested => (
-                "arrow.uturn.backward.circle.fill",
-                colors.failure,
-                "Changes Requested",
-            ),
-            _ if item.section == Some(LiveItemSection::Authored) => {
-                ("eye", theme.text_secondary, "Review required")
-            }
-            _ => ("eye", theme.text_secondary, "Needs your review"),
-        };
-        body = body.child(status_line(name, color, text));
+        body = body.child(review_line(review, item.section));
     }
 
+    body.child(Divider::new().build())
+        .child(pr_footer::<S>(pr, &item.url))
+}
+
+/// The checks of a pull request (`LiveItemCard.tsx:96-120`): the bar, the summary, the failing checks and Show all.
+fn checks_block<S: 'static>(checks: &[PullRequestCheck], show_all: bool, id: &str) -> Option<El> {
+    let summary = summarize_checks(checks)?;
+    let theme = use_theme();
+    let colors = live_colors();
+    let failing: Vec<&PullRequestCheck> = checks
+        .iter()
+        .filter(|c| c.state == CheckState::Failure)
+        .collect();
+    let (name, color) = match summary.tone {
+        CheckTone::Success => ("checkmark.circle.fill", colors.success),
+        CheckTone::Failure => ("xmark.circle.fill", colors.failure),
+        CheckTone::Pending => ("clock.fill", colors.pending),
+    };
+    let shown = if show_all {
+        failing.len()
+    } else {
+        failing.len().min(FAILURES_SHOWN)
+    };
+    let mut block = col()
+        .gap(space::S)
+        .child(ci_progress_bar(checks, &colors))
+        .child(status_line(name, color, &summary.text))
+        .children(
+            failing[..shown]
+                .iter()
+                .map(|c| failing_check_row::<S>(c, &colors)),
+        );
+    if failing.len() > FAILURES_SHOWN && !show_all {
+        let id = id.to_owned();
+        block = block.child(
+            TextButton::new(format!("Show all {} failures", failing.len()))
+                .look(TextLook::Link)
+                .build(&theme, &super::lit("show-all"), move |_: &mut S| {
+                    show_all_failures(&id)
+                })
+                .self_start(),
+        );
+    }
+    Some(block)
+}
+
+/// The review line of a pull request (`LiveItemCard.tsx:132-138`).
+fn review_line(review: PullRequestInfoReview, section: Option<LiveItemSection>) -> El {
+    let theme = use_theme();
+    let colors = live_colors();
+    let (name, color, text) = match review {
+        PullRequestInfoReview::Approved => ("checkmark.seal.fill", colors.success, "Approved"),
+        PullRequestInfoReview::ChangesRequested => (
+            "arrow.uturn.backward.circle.fill",
+            colors.failure,
+            "Changes Requested",
+        ),
+        _ if section == Some(LiveItemSection::Authored) => {
+            ("eye", theme.text_secondary, "Review required")
+        }
+        _ => ("eye", theme.text_secondary, "Needs your review"),
+    };
+    status_line(name, color, text)
+}
+
+/// The footer of a pull request (`LiveItemCard.tsx:124-147`): the comments and the diff stat.
+fn pr_footer<S: 'static>(pr: &PullRequestInfo, url: &str) -> El {
+    let theme = use_theme();
+    let colors = live_colors();
     let comments = pr.comments.0 as i64;
     let unresolved = pr.unresolved_threads.0 as i64;
     let mut comment_text = if comments == 1 {
@@ -229,7 +250,7 @@ fn pull_request_preview<S: 'static>(item: &LiveItem, show_all: bool, id: &str) -
     if unresolved > 0 {
         comment_text.push_str(&format!(" · {unresolved} unresolved"));
     }
-    let url = item.url.clone();
+    let url = url.to_owned();
     let comments_control = row()
         .items_center()
         .gap(space::XS)
@@ -251,39 +272,38 @@ fn pull_request_preview<S: 'static>(item: &LiveItem, show_all: bool, id: &str) -
                 .tone(|r| r.text_secondary)
                 .build(),
         );
-    let mut footer = row()
+    let footer = row()
         .gap(space::ML)
         .flex_wrap()
         .items_center()
         .justify_between()
         .child(comments_control);
     let (additions, deletions) = (pr.additions.0 as i64, pr.deletions.0 as i64);
-    if additions != 0 || deletions != 0 {
-        let plus = format!("+{additions}");
-        let minus = format!("−{deletions}");
-        let mut stat = format!("{plus} {minus}");
-        let files = pr.changed_files.0 as i64;
-        if files != 0 {
-            stat.push_str(&format!(
-                " · {files} {}",
-                if files == 1 { "file" } else { "files" }
-            ));
-        }
-        footer = footer.child(
-            rich(
-                stat,
-                vec![
-                    span(&plus, 0, colors.success, None),
-                    span(&minus, plus.len() + 1, colors.failure, None),
-                ],
-            )
-            .font(font(TypeSize::Caption).features(TABULAR_NUMS))
-            .color(theme.text_secondary)
-            .single_line(),
-        );
+    if additions == 0 && deletions == 0 {
+        return footer;
     }
-
-    body.child(Divider::new().build()).child(footer)
+    let plus = format!("+{additions}");
+    let minus = format!("−{deletions}");
+    let mut stat = format!("{plus} {minus}");
+    let files = pr.changed_files.0 as i64;
+    if files != 0 {
+        stat.push_str(&format!(
+            " · {files} {}",
+            if files == 1 { "file" } else { "files" }
+        ));
+    }
+    footer.child(
+        rich(
+            stat,
+            vec![
+                span(&plus, 0, colors.success, None),
+                span(&minus, plus.len() + 1, colors.failure, None),
+            ],
+        )
+        .font(font(TypeSize::Caption).features(TABULAR_NUMS))
+        .color(theme.text_secondary)
+        .single_line(),
+    )
 }
 
 /// The success, pending and failure counts of `checks` (`LiveItemCard.tsx:163-165`).
