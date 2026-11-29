@@ -973,6 +973,18 @@ pub fn check_now_control(state: Option<&UpdaterState>) -> CheckNowControl {
     }
 }
 
+/// The line of a phase that names the version when it is known: downloading, installing or ready.
+fn version_line(phase: SwitchPhase, app: &str, version: Option<&str>) -> String {
+    match (phase, version) {
+        (SwitchPhase::Downloading, Some(v)) => format!("Downloading {app} {v}…"),
+        (SwitchPhase::Downloading, None) => "Downloading the update…".to_owned(),
+        (SwitchPhase::Installing, Some(v)) => format!("Installing {app} {v}…"),
+        (SwitchPhase::Installing, None) => "Installing the update…".to_owned(),
+        (_, Some(v)) => format!("{app} {v} is ready. Restart to finish updating."),
+        (_, None) => "Restart to finish updating.".to_owned(),
+    }
+}
+
 /// `switchCheckLine` (updateStatus.ts:55-83).
 pub fn switch_check_line(state: Option<&UpdaterState>, app: &str) -> Option<String> {
     let state = state?;
@@ -993,18 +1005,7 @@ pub fn switch_check_line(state: Option<&UpdaterState>, app: &str) -> Option<Stri
         ),
         SwitchPhase::NewerThanLatest => format!("You're up to date on {name}."),
         SwitchPhase::Failed => format!("Couldn't check {name}. Try Check Now."),
-        SwitchPhase::Downloading => match version {
-            Some(v) => format!("Downloading {app} {v}…"),
-            None => "Downloading the update…".to_owned(),
-        },
-        SwitchPhase::Installing => match version {
-            Some(v) => format!("Installing {app} {v}…"),
-            None => "Installing the update…".to_owned(),
-        },
-        SwitchPhase::Ready => match version {
-            Some(v) => format!("{app} {v} is ready. Restart to finish updating."),
-            None => "Restart to finish updating.".to_owned(),
-        },
+        phase => version_line(phase, app, version),
     })
 }
 

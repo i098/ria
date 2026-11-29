@@ -18,7 +18,7 @@ use ria_state::shared::time::ago;
 use ria_state::sync::{StateTypes, SyncStatus, SyncedDevice};
 use rune::{El, FileDialogOptions, PopupItem, PopupMenu, Tx, el, row};
 
-use super::placeholder::{FolderInfo, FolderMoveResult, now_ms, platform, with_sync};
+use super::placeholder::{FolderInfo, FolderMoveResult, SyncState, now_ms, platform, with_sync};
 use super::sync_sheets::{
     add_all_remote_profiles, choose_folder_then_enter, confirm_remove_device, folder_label,
     looking_for_profiles, recovery_kit_sheet, remote_profile_row, show_connect_device,
@@ -248,28 +248,42 @@ fn enter_phrase<S: Host>(s: &mut S, tx: &mut Tx, asks_where: bool, info: Option<
 const MORE_KEY: &str = "general-sync-more";
 const ADVANCED_KEY: &str = "general-sync-advanced";
 
-/// `SyncOff` (SyncSection.tsx:74-168).
-fn sync_off<S: Host>(ui: &GeneralUi) -> Vec<El> {
-    let theme = use_theme();
-    let roles = &theme.roles;
-    let state = with_sync(|x| x.state());
-    let info = state.info.clone();
-    let f = platform();
-    let has_data = info.as_ref().is_some_and(|i| i.has_sync_data);
-    let asks_where = !f.default_cloud_drive && state.folder.is_none() && !has_data;
-    let no_icloud = !asks_where
-        && info
-            .as_ref()
-            .is_some_and(|i| i.path == i.default_path && !i.icloud_available);
-    let description = match (&state.error, state.status) {
+/// The facts of `SyncOff` (SyncSection.tsx:80-84): whether the folder has data, whether Turn On asks where, and
+/// whether iCloud Drive is off for the default folder.
+#[derive(Clone, Copy)]
+struct OffFacts {
+    has_data: bool,
+    asks_where: bool,
+    no_icloud: bool,
+}
+
+impl OffFacts {
+    fn of(state: &SyncState) -> Self {
+        let info = state.info.as_ref();
+        let has_data = info.is_some_and(|i| i.has_sync_data);
+        let asks_where = !platform().default_cloud_drive && state.folder.is_none() && !has_data;
+        let no_icloud =
+            !asks_where && info.is_some_and(|i| i.path == i.default_path && !i.icloud_available);
+        OffFacts {
+            has_data,
+            asks_where,
+            no_icloud,
+        }
+    }
+}
+
+/// The description of the "Sync" row while sync is off (SyncSection.tsx:129-137).
+fn off_description(state: &SyncState, facts: OffFacts) -> String {
+    match (&state.error, state.status) {
         (Some(error), SyncStatus::Reset) => error.clone(),
-        _ if has_data => "This folder has synced data already. To sync with your other devices, enter the recovery phrase from one of them.".to_owned(),
-        _ if asks_where => format!(
+        _ if facts.has_data => "This folder has synced data already. To sync with your other devices, enter the recovery phrase from one of them.".to_owned(),
+        _ if facts.asks_where => format!(
             "Off. Your {}s meet in a folder you choose, end-to-end encrypted. Turn On asks where: pick one that {} keeps in sync, or one on a shared drive, and Ria keeps its files in a “Ria Sync” folder there.",
             PLATFORM_TERMS.synced_computer, PLATFORM_TERMS.cloud_drive
         ),
         _ => {
-            let place = info
+            let place = state
+                .info
                 .as_ref()
                 .map(|i| format!("Syncs through {}.", folder_label(&i.path, i.in_icloud)))
                 .unwrap_or_default();
@@ -278,22 +292,26 @@ fn sync_off<S: Host>(ui: &GeneralUi) -> Vec<El> {
                 PLATFORM_TERMS.synced_computer
             )
         }
-    };
-    let menu_info = info.clone();
-    let more = el().key(MORE_KEY).child(push_tx(
+    }
+}
+
+/// The "More" menu of `SyncOff` (SyncSection.tsx:110-115).
+fn off_more<S: Host>(info: Option<FolderInfo>, facts: OffFacts) -> El {
+    el().key(MORE_KEY).child(push_tx(
         Push::new("More"),
         false,
         move |_: &mut S, tx: &mut Tx| {
             let mut menu = PopupMenu::new()
                 .item(PopupItem::new("folder", "Choose Sync Folder…"))
                 .separator();
-            if has_data {
+            if facts.has_data {
                 menu = menu.item(
-                    PopupItem::new("new", "Set Up Without Another Device").enabled(!no_icloud),
+                    PopupItem::new("new", "Set Up Without Another Device")
+                        .enabled(!facts.no_icloud),
                 );
             }
             menu = menu.item(PopupItem::new("phrase", "Enter Recovery Phrase…"));
-            let info = menu_info.clone();
+            let info = info.clone();
             tx.popup_menu(menu, MORE_KEY, move |s: &mut S, picked, tx| match picked {
                 Some("folder") => choose_folder::<S>(tx),
                 Some("new") => {
@@ -301,77 +319,100 @@ fn sync_off<S: Host>(ui: &GeneralUi) -> Vec<El> {
                         turn_on(s, &i.path);
                     }
                 }
-                Some("phrase") => enter_phrase(s, tx, asks_where, info),
+                Some("phrase") => enter_phrase(s, tx, facts.asks_where, info),
                 _ => {}
             });
         },
-    ));
-    let primary = if has_data {
-        let info = info.clone();
-        push_tx(
+    ))
+}
+
+/// The primary button of `SyncOff`: "Enter Recovery Phrase…" when the folder has data, else "Turn On".
+fn off_primary<S: Host>(info: Option<FolderInfo>, facts: OffFacts) -> El {
+    if facts.has_data {
+        return push_tx(
             Push::new("Enter Recovery Phrase…").kind(PushKind::Primary),
             false,
-            move |s: &mut S, tx: &mut Tx| enter_phrase(s, tx, asks_where, info.clone()),
-        )
-    } else {
-        let path = info.as_ref().map(|i| i.path.clone());
-        push_tx(
-            Push::new(if asks_where { "Turn On…" } else { "Turn On" }).kind(PushKind::Primary),
-            no_icloud || info.is_none(),
-            move |s: &mut S, tx: &mut Tx| {
-                if asks_where {
-                    turn_on_asking::<S>(tx);
-                } else if let Some(path) = &path {
-                    turn_on(s, path);
-                }
+            move |s: &mut S, tx: &mut Tx| enter_phrase(s, tx, facts.asks_where, info.clone()),
+        );
+    }
+    let disabled = facts.no_icloud || info.is_none();
+    let path = info.map(|i| i.path);
+    push_tx(
+        Push::new(if facts.asks_where {
+            "Turn On…"
+        } else {
+            "Turn On"
+        })
+        .kind(PushKind::Primary),
+        disabled,
+        move |s: &mut S, tx: &mut Tx| {
+            if facts.asks_where {
+                turn_on_asking::<S>(tx);
+            } else if let Some(path) = &path {
+                turn_on(s, path);
+            }
+        },
+    )
+}
+
+/// The warning row while iCloud Drive is off (SyncSection.tsx:151-160).
+fn no_icloud_row<S: Host>() -> Option<El> {
+    let theme = use_theme();
+    let mut warning = Row::<S>::new()
+        .icon(el().size(28.0, 20.0).center().child(symbol(
+            "exclamationmark.icloud",
+            14.0,
+            WeightName::Regular,
+            theme.roles.warning,
+        )))
+        .title(format!(
+            "{} is off on this {}",
+            PLATFORM_TERMS.cloud_drive, PLATFORM_TERMS.computer
+        ))
+        .description(format!(
+            "{}, or pick any folder that syncs, like Dropbox.",
+            PLATFORM_TERMS.turn_on_cloud_drive
+        ));
+    if !PLATFORM_TERMS.cloud_drive_settings_url.is_empty() {
+        warning = warning.child(push_tx(
+            Push::new("Open iCloud Settings"),
+            false,
+            |_: &mut S, tx: &mut Tx| {
+                let _ = tx.open_url(PLATFORM_TERMS.cloud_drive_settings_url);
             },
-        )
-    };
+        ));
+    }
+    warning
+        .child(push_tx(
+            Push::new("Choose…"),
+            false,
+            |_: &mut S, tx: &mut Tx| choose_folder::<S>(tx),
+        ))
+        .build()
+}
+
+/// `SyncOff` (SyncSection.tsx:74-168).
+fn sync_off<S: Host>(ui: &GeneralUi) -> Vec<El> {
+    let state = with_sync(|x| x.state());
+    let facts = OffFacts::of(&state);
     let mut rows = vec![
         Row::<S>::new()
             .icon(sync_icon(false))
             .anchor(SettingId::GeneralSync)
-            .description(description)
-            .child(more)
-            .child(primary)
+            .description(off_description(&state, facts))
+            .child(off_more::<S>(state.info.clone(), facts))
+            .child(off_primary::<S>(state.info.clone(), facts))
             .build(),
     ];
-    if no_icloud {
-        let mut warning = Row::<S>::new()
-            .icon(el().size(28.0, 20.0).center().child(symbol(
-                "exclamationmark.icloud",
-                14.0,
-                WeightName::Regular,
-                roles.warning,
-            )))
-            .title(format!(
-                "{} is off on this {}",
-                PLATFORM_TERMS.cloud_drive, PLATFORM_TERMS.computer
-            ))
-            .description(format!(
-                "{}, or pick any folder that syncs, like Dropbox.",
-                PLATFORM_TERMS.turn_on_cloud_drive
-            ));
-        if !PLATFORM_TERMS.cloud_drive_settings_url.is_empty() {
-            warning = warning.child(push_tx(
-                Push::new("Open iCloud Settings"),
-                false,
-                |_: &mut S, tx: &mut Tx| {
-                    let _ = tx.open_url(PLATFORM_TERMS.cloud_drive_settings_url);
-                },
-            ));
-        }
-        warning = warning.child(push_tx(
-            Push::new("Choose…"),
-            false,
-            |_: &mut S, tx: &mut Tx| choose_folder::<S>(tx),
-        ));
-        rows.push(warning.build());
+    if facts.no_icloud {
+        rows.push(no_icloud_row::<S>());
     }
     let mut out: Vec<El> = header().into_iter().chain(group(None, rows)).collect();
-    if let Some(failure) = &ui.sync_failure {
-        out.push(caption(failure, true));
-    }
+    out.extend(
+        ui.sync_failure
+            .as_ref()
+            .map(|failure| caption(failure, true)),
+    );
     out
 }
 
@@ -393,28 +434,9 @@ fn move_folder<S: Host>(tx: &mut Tx, info: FolderInfo) {
     });
 }
 
-/// `SyncOn` (SyncSection.tsx:170-289).
-fn sync_on<S: Host>(ui: &GeneralUi) -> Vec<El> {
-    let theme = use_theme();
-    let roles = &theme.roles;
-    let state = with_sync(|x| x.state());
-    let info = state.info.clone();
-    let now = now_ms();
-    let locked = state.status == SyncStatus::Locked;
-    let moves = platform().moves_sync_folder;
-
-    let lead = if locked {
-        let info = info.clone();
-        Push::new("Enter Recovery Phrase…")
-            .kind(PushKind::Primary)
-            .build(&theme, move |s: &mut S| {
-                show_phrase_entry(s, info.clone(), None)
-            })
-    } else {
-        Push::new("Connect Another Device…").build(&theme, show_connect_device::<S>)
-    };
-    let menu_info = info.clone();
-    let advanced = el().key(ADVANCED_KEY).child(push_tx(
+/// The "Advanced…" menu of `SyncOn` (SyncSection.tsx:216-236).
+fn advanced_menu<S: Host>(info: Option<FolderInfo>, locked: bool, moves: bool) -> El {
+    el().key(ADVANCED_KEY).child(push_tx(
         Push::new("Advanced…"),
         false,
         move |_: &mut S, tx: &mut Tx| {
@@ -437,19 +459,19 @@ fn sync_on<S: Host>(ui: &GeneralUi) -> Vec<El> {
                         format!("Show Sync Folder in {}", PLATFORM_TERMS.file_manager),
                     )
                     .symbol("folder")
-                    .enabled(menu_info.as_ref().is_some_and(|i| i.exists)),
+                    .enabled(info.as_ref().is_some_and(|i| i.exists)),
                 );
             if moves {
                 menu = menu.item(
                     PopupItem::new("move", "Move Sync Folder…")
                         .symbol("arrow.right.circle")
-                        .enabled(!locked && menu_info.is_some()),
+                        .enabled(!locked && info.is_some()),
                 );
             }
             menu = menu
                 .separator()
                 .item(PopupItem::new("stop", "Stop Syncing…").symbol("xmark.circle"));
-            let info = menu_info.clone();
+            let info = info.clone();
             tx.popup_menu(menu, ADVANCED_KEY, move |s: &mut S, picked, tx| {
                 match (picked, info) {
                     (Some("kit"), _) => show_sheet(s, recovery_kit_sheet::<S>),
@@ -464,8 +486,25 @@ fn sync_on<S: Host>(ui: &GeneralUi) -> Vec<El> {
                 }
             });
         },
-    ));
-    let sync_row = Row::<S>::new()
+    ))
+}
+
+/// The "Sync" row of `SyncOn`: the status line, then "Connect Another Device…" or, when locked, "Enter Recovery
+/// Phrase…", and the Advanced menu.
+fn sync_on_row<S: Host>(state: &SyncState, now: f64, moves: bool) -> Option<El> {
+    let theme = use_theme();
+    let locked = state.status == SyncStatus::Locked;
+    let lead = if locked {
+        let info = state.info.clone();
+        Push::new("Enter Recovery Phrase…")
+            .kind(PushKind::Primary)
+            .build(&theme, move |s: &mut S| {
+                show_phrase_entry(s, info.clone(), None)
+            })
+    } else {
+        Push::new("Connect Another Device…").build(&theme, show_connect_device::<S>)
+    };
+    Row::<S>::new()
         .icon(sync_icon(!locked))
         .anchor(SettingId::GeneralSync)
         .description(status_line(
@@ -475,28 +514,35 @@ fn sync_on<S: Host>(ui: &GeneralUi) -> Vec<El> {
             now,
         ))
         .child(lead)
-        .child(advanced)
-        .build();
+        .child(advanced_menu::<S>(state.info.clone(), locked, moves))
+        .build()
+}
 
-    let mut folder_row = Row::<S>::new()
+/// The "Sync folder" row, with "Move…" where the platform moves the folder.
+fn folder_row<S: Host>(info: Option<FolderInfo>, locked: bool, moves: bool) -> Option<El> {
+    let mut row = Row::<S>::new()
         .anchor(SettingId::GeneralSyncFolder)
         .description(
             info.as_ref()
                 .map_or_else(|| " ".to_owned(), |i| folder_label(&i.path, i.in_icloud)),
         );
     if moves {
-        let target = info.clone();
-        folder_row = folder_row.child(push_tx(
+        let disabled = locked || info.is_none();
+        row = row.child(push_tx(
             Push::new("Move…"),
-            locked || info.is_none(),
+            disabled,
             move |_: &mut S, tx: &mut Tx| {
-                if let Some(i) = &target {
+                if let Some(i) = &info {
                     move_folder::<S>(tx, i.clone());
                 }
             },
         ));
     }
+    row.build()
+}
 
+/// The "What syncs" checklist: the data types, then "All open tabs" over the synced profiles.
+fn what_syncs<S: Host>(state: &SyncState) -> Option<El> {
     // `synced` and `allTabs` (SyncSection.tsx:214-215): the local profiles that sync, and those with all tabs.
     let synced: Vec<(String, bool)> = placeholder_profiles()
         .iter()
@@ -529,12 +575,16 @@ fn sync_on<S: Host>(ui: &GeneralUi) -> Vec<El> {
         }),
     });
     // Ardia passes `description={null}`: no description over the checks.
-    let what_syncs = checklist::<S>(
+    checklist::<S>(
         SettingId::GeneralWhatSyncs,
         Some(Content::Node(el())),
         items,
-    );
+    )
+}
 
+/// The "Devices" row and one row per device; other devices have "Remove…".
+fn device_rows<S: Host>(state: &SyncState, now: f64) -> Vec<Option<El>> {
+    let theme = use_theme();
     let mut devices_row = Row::<S>::new().anchor(SettingId::GeneralSyncDevices);
     if state.devices.is_empty() {
         devices_row = devices_row.description(format!(
@@ -542,12 +592,7 @@ fn sync_on<S: Host>(ui: &GeneralUi) -> Vec<El> {
             PLATFORM_TERMS.computer
         ));
     }
-    let mut rows = vec![
-        sync_row,
-        folder_row.build(),
-        what_syncs,
-        devices_row.build(),
-    ];
+    let mut rows = vec![devices_row.build()];
     for d in &state.devices {
         let row = if d.current {
             Row::<S>::new()
@@ -567,59 +612,87 @@ fn sync_on<S: Host>(ui: &GeneralUi) -> Vec<El> {
         };
         rows.push(row.build());
     }
+    rows
+}
 
-    let mut out: Vec<El> = header().into_iter().chain(group(None, rows)).collect();
-    if let Some((text, failed)) = &ui.moved {
-        out.push(caption(text, *failed));
-    }
-    let shown_error = state
+/// The error line under the group, unless sync is up to date.
+fn sync_error_row(state: &SyncState) -> Option<El> {
+    let roles = &use_theme().roles;
+    let error = state
         .error
         .as_ref()
-        .filter(|_| state.status != SyncStatus::Updated);
-    if let Some(error) = shown_error {
-        out.push(
-            row()
-                .mt(space::M)
-                .gap(space::S)
-                .px(space::XXS)
-                .child(el().size(14.0, 15.0).center().child(symbol(
-                    "exclamationmark.circle.fill",
-                    11.0,
-                    WeightName::Regular,
-                    roles.destructive,
-                )))
-                .child(
-                    el().grow(1.0).min_w(0.0).child(
-                        Text::new(error.clone())
-                            .size(TypeSize::Caption)
-                            .tone(|r| r.text_secondary)
-                            .build(),
-                    ),
+        .filter(|_| state.status != SyncStatus::Updated)?;
+    Some(
+        row()
+            .mt(space::M)
+            .gap(space::S)
+            .px(space::XXS)
+            .child(el().size(14.0, 15.0).center().child(symbol(
+                "exclamationmark.circle.fill",
+                11.0,
+                WeightName::Regular,
+                roles.destructive,
+            )))
+            .child(
+                el().grow(1.0).min_w(0.0).child(
+                    Text::new(error.clone())
+                        .size(TypeSize::Caption)
+                        .tone(|r| r.text_secondary)
+                        .build(),
                 ),
+            ),
+    )
+}
+
+/// "Profiles on your other devices" (SyncSection.tsx:266-286), while joining or when there are some.
+fn remote_profiles_section<S: Host>(state: &SyncState) -> Vec<El> {
+    let remote = &state.remote_profiles;
+    if !state.joining && remote.is_empty() {
+        return Vec::new();
+    }
+    let description = if state.joining {
+        looking_for_profiles(state.pending)
+    } else {
+        format!(
+            "Add them to this {}. Choose which profiles sync on each profile's page.",
+            PLATFORM_TERMS.computer
+        )
+    };
+    let mut remote_header = SectionHeader::new()
+        .title("Profiles on your other devices")
+        .description(description);
+    if remote.iter().filter(|p| p.waiting != Some(true)).count() > 1 {
+        let all = remote.clone();
+        remote_header = remote_header.action(
+            Push::new("Add All")
+                .build(&use_theme(), move |_: &mut S| add_all_remote_profiles(&all)),
         );
     }
-    let remote = state.remote_profiles;
-    if state.joining || !remote.is_empty() {
-        let description = if state.joining {
-            looking_for_profiles(state.pending)
-        } else {
-            format!(
-                "Add them to this {}. Choose which profiles sync on each profile's page.",
-                PLATFORM_TERMS.computer
-            )
-        };
-        let mut remote_header = SectionHeader::new()
-            .title("Profiles on your other devices")
-            .description(description);
-        if remote.iter().filter(|p| p.waiting != Some(true)).count() > 1 {
-            let all = remote.clone();
-            remote_header = remote_header.action(
-                Push::new("Add All").build(&theme, move |_: &mut S| add_all_remote_profiles(&all)),
-            );
-        }
-        out.extend(remote_header.build::<S>());
-        out.extend(group(None, remote.iter().map(remote_profile_row::<S>)));
-    }
+    let mut out: Vec<El> = remote_header.build::<S>().into_iter().collect();
+    out.extend(group(None, remote.iter().map(remote_profile_row::<S>)));
+    out
+}
+
+/// `SyncOn` (SyncSection.tsx:170-289).
+fn sync_on<S: Host>(ui: &GeneralUi) -> Vec<El> {
+    let state = with_sync(|x| x.state());
+    let now = now_ms();
+    let locked = state.status == SyncStatus::Locked;
+    let moves = platform().moves_sync_folder;
+    let mut rows = vec![
+        sync_on_row::<S>(&state, now, moves),
+        folder_row::<S>(state.info.clone(), locked, moves),
+        what_syncs::<S>(&state),
+    ];
+    rows.extend(device_rows::<S>(&state, now));
+    let mut out: Vec<El> = header().into_iter().chain(group(None, rows)).collect();
+    out.extend(
+        ui.moved
+            .as_ref()
+            .map(|(text, failed)| caption(text, *failed)),
+    );
+    out.extend(sync_error_row(&state));
+    out.extend(remote_profiles_section::<S>(&state));
     out
 }
 

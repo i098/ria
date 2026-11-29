@@ -13,7 +13,8 @@
 use rune::{El, col, el, row};
 
 use super::placeholder::{
-    UpdateChannel, check_now_control, placeholder_engine_version, switch_check_line, with_updater,
+    UpdateChannel, UpdaterState, check_now_control, placeholder_engine_version, switch_check_line,
+    with_updater,
 };
 use super::{APP, knob, lit};
 use crate::host::{Host, TabAction};
@@ -34,74 +35,61 @@ fn open<S: Host>(s: &mut S, url: String) {
     s.tab(TabAction::Go(url));
 }
 
-/// `UpdatesSection` (UpdatesSection.tsx:19-83).
-pub fn updates_section<S: Host>() -> Vec<El> {
+/// The "Install updates automatically" row and, when the build has channels, the "Update channel" row.
+fn live_rows<S: Host>(live: &UpdaterState, ready: bool) -> Vec<Option<El>> {
     let theme = use_theme();
-    let state = with_updater(|u| u.state());
-    let ready = state.as_ref().is_some_and(|s| s.configured);
-    let last_check = match state.as_ref().and_then(|s| s.last_check) {
-        Some(at) => format!("Last checked {}.", long_date(at as i64)),
-        None => "Not checked yet.".to_owned(),
+    let auto = setting(SettingId::GeneralAutoUpdate);
+    let description = format!(
+        "{} {} {}",
+        auto.description.as_deref().unwrap_or_default(),
+        sharing_copy::UPDATE_CHECKS,
+        sharing_copy::SWITCH_FILE
+    );
+    let toggle = Switch::new(ready && live.automatic_checks && live.automatic_downloads)
+        .label(auto.title.clone())
+        .disabled(!ready)
+        .build(&theme, &knob("general.autoUpdate"), |_: &mut S, on| {
+            with_updater(|u| u.set_prefs(Some(on), None))
+        });
+    let mut rows = vec![
+        Row::<S>::new()
+            .anchor(SettingId::GeneralAutoUpdate)
+            .description(description)
+            .child(toggle)
+            .build(),
+    ];
+    let Some(channel) = live.channel else {
+        return rows;
     };
-    let status = ready.then(|| switch_check_line(state.as_ref(), APP).unwrap_or(last_check));
-    let check_now = check_now_control(state.as_ref());
-    let app_version = env!("CARGO_PKG_VERSION");
-    let version = state.as_ref().map_or(app_version.to_owned(), |s| {
-        s.display_version.clone().unwrap_or(s.version.clone())
-    });
-    let mut header = SectionHeader::new().title("Updates");
-    if state.is_some() && !ready {
-        header = header.description("Updates aren't set up for this build.");
-    }
-    let mut rows: Vec<Option<El>> = Vec::new();
-    if let Some(live) = &state {
-        let auto = setting(SettingId::GeneralAutoUpdate);
-        let description = format!(
-            "{} {} {}",
-            auto.description.as_deref().unwrap_or_default(),
-            sharing_copy::UPDATE_CHECKS,
-            sharing_copy::SWITCH_FILE
-        );
-        let toggle = Switch::new(ready && live.automatic_checks && live.automatic_downloads)
-            .label(auto.title.clone())
-            .disabled(!ready)
-            .build(&theme, &knob("general.autoUpdate"), |_: &mut S, on| {
-                with_updater(|u| u.set_prefs(Some(on), None))
-            });
-        rows.push(
-            Row::<S>::new()
-                .anchor(SettingId::GeneralAutoUpdate)
-                .description(description)
-                .child(toggle)
-                .build(),
-        );
-        if let Some(channel) = live.channel {
-            let options = vec![
-                SegmentOption::new("stable", "Stable"),
-                SegmentOption::new("nightly", "Nightly"),
-            ];
-            let segments = Segmented::new("general-update-channel", options, channel.key()).build(
-                &theme,
-                move |_: &mut S, next| {
-                    let channel = if next == "nightly" {
-                        UpdateChannel::Nightly
-                    } else {
-                        UpdateChannel::Stable
-                    };
-                    if ready {
-                        with_updater(|u| u.set_prefs(None, Some(channel)));
-                    }
-                },
-            );
-            rows.push(
-                Row::<S>::new()
-                    .anchor(SettingId::GeneralUpdateChannel)
-                    .child(segments)
-                    .build(),
-            );
-        }
-    }
-    // `VersionDetails` (UpdatesSection.tsx:85-101).
+    let options = vec![
+        SegmentOption::new("stable", "Stable"),
+        SegmentOption::new("nightly", "Nightly"),
+    ];
+    let segments = Segmented::new("general-update-channel", options, channel.key()).build(
+        &theme,
+        move |_: &mut S, next| {
+            let channel = if next == "nightly" {
+                UpdateChannel::Nightly
+            } else {
+                UpdateChannel::Stable
+            };
+            if ready {
+                with_updater(|u| u.set_prefs(None, Some(channel)));
+            }
+        },
+    );
+    rows.push(
+        Row::<S>::new()
+            .anchor(SettingId::GeneralUpdateChannel)
+            .child(segments)
+            .build(),
+    );
+    rows
+}
+
+/// `VersionDetails` (UpdatesSection.tsx:85-101): the status line, the engine version and the links.
+fn version_details<S: Host>(status: Option<String>, app_version: &str) -> El {
+    let theme = use_theme();
     let detail = |text: String| {
         Text::new(text)
             .size(TypeSize::Caption)
@@ -130,29 +118,57 @@ pub fn updates_section<S: Host>() -> Vec<El> {
             &lit("general.licenses"),
             |s: &mut S| open(s, "chrome://credits".to_owned()),
         ));
-    details = details
+    details
         .child(el().mt(space::XXS).child(detail(engines).selectable(true)))
-        .child(links);
+        .child(links)
+}
+
+/// The spinner and the "Check Now" button of the version row (UpdatesSection.tsx:66-79).
+fn check_now_button<S: Host>(state: Option<&UpdaterState>) -> El {
+    let check_now = check_now_control(state);
+    let mut check = row().items_center().gap(space::M);
+    if check_now.checking {
+        check = check.child(spinner(14.0));
+    }
+    let pressable = check_now.pressable;
+    check.child(
+        Push::new(check_now.title)
+            .disabled(check_now.disabled)
+            .build(&use_theme(), move |_: &mut S| {
+                if pressable {
+                    with_updater(|u| u.check_for_updates());
+                }
+            }),
+    )
+}
+
+/// `UpdatesSection` (UpdatesSection.tsx:19-83).
+pub fn updates_section<S: Host>() -> Vec<El> {
+    let state = with_updater(|u| u.state());
+    let ready = state.as_ref().is_some_and(|s| s.configured);
+    let last_check = match state.as_ref().and_then(|s| s.last_check) {
+        Some(at) => format!("Last checked {}.", long_date(at as i64)),
+        None => "Not checked yet.".to_owned(),
+    };
+    let status = ready.then(|| switch_check_line(state.as_ref(), APP).unwrap_or(last_check));
+    let app_version = env!("CARGO_PKG_VERSION");
+    let version = state.as_ref().map_or(app_version.to_owned(), |s| {
+        s.display_version.clone().unwrap_or(s.version.clone())
+    });
+    let mut header = SectionHeader::new().title("Updates");
+    if state.is_some() && !ready {
+        header = header.description("Updates aren't set up for this build.");
+    }
+    let mut rows = state
+        .as_ref()
+        .map(|live| live_rows::<S>(live, ready))
+        .unwrap_or_default();
     let mut version_row = Row::<S>::new()
         .anchor(SettingId::GeneralVersion)
         .title(format!("{APP} {version}"))
-        .description(details);
+        .description(version_details::<S>(status, app_version));
     if state.is_some() {
-        let mut check = row().items_center().gap(space::M);
-        if check_now.checking {
-            check = check.child(spinner(14.0));
-        }
-        let pressable = check_now.pressable;
-        check = check.child(
-            Push::new(check_now.title)
-                .disabled(check_now.disabled)
-                .build(&theme, move |_: &mut S| {
-                    if pressable {
-                        with_updater(|u| u.check_for_updates());
-                    }
-                }),
-        );
-        version_row = version_row.child(check);
+        version_row = version_row.child(check_now_button::<S>(state.as_ref()));
     }
     rows.push(version_row.build());
     header
