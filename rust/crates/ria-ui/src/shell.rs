@@ -173,7 +173,7 @@ fn screen<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> El {
 fn screen_settings_b<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> El {
     match route {
         Route::SettingsPlugins => crate::settings::plugins::view(state, cx),
-        Route::SettingsPlugin { .. } => crate::plugins::page::view(state, cx),
+        Route::SettingsPlugin { name } => crate::settings::plugins::page_view(state, &name, cx),
         Route::SettingsShortcuts => crate::settings::shortcuts::view(state, cx),
         Route::SettingsAdvanced => crate::settings::advanced::view(state, cx),
         Route::SettingsAirTraffic => crate::settings::air_traffic::view(state, cx),
