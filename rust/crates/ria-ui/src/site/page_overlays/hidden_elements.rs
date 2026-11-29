@@ -42,6 +42,8 @@ pub fn panel<S: 'static>(o: &PageOverlays, top: f32, right: f32, dark: bool) -> 
         .build("hidden-elements", move || {
             let theme = use_theme();
             let mut body = col()
+                // The kit's fit-height scroll column does not stretch its child, so `w_full` alone shrinks to content.
+                .w(WIDTH.points())
                 .pt(panel::INSET)
                 .pb(panel::ROW_INSET)
                 .child(PanelHeader::new(icon, title).subtitle(subtitle).build());
@@ -55,6 +57,7 @@ pub fn panel<S: 'static>(o: &PageOverlays, top: f32, right: f32, dark: bool) -> 
                 });
                 body = body.child(
                     col()
+                        .w_full()
                         .max_h(LIST_HEIGHT)
                         .scroll(ScrollSpec {
                             stick_bottom: false,
