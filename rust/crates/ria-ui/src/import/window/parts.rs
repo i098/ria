@@ -204,7 +204,7 @@ pub fn file_drop<S: 'static>(over: bool) -> El {
         .justify_center()
         .gap(space::ML)
         .child(el().size(32.0, 32.0).center().child(symbol(
-            "doc.zipper",
+            "archivebox",
             24.0,
             WeightName::Regular,
             theme.text_secondary,

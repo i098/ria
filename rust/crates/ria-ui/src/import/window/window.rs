@@ -16,14 +16,15 @@
 //!   window fill; an opaque window draws the fill only.
 //! - The dev row of [`super::dev_handle::dev_bar`] sits over the footer in debug builds.
 
-use rune::{Cx, El, ScrollSpec, SystemMaterial, Titlebar, col, el, row};
+use rune::{Cx, El, ScrollSpec, SystemMaterial, Titlebar, col, el};
 
 use super::dev_handle::{self, DevState};
 use super::model::{self, ImportFixture};
 use super::safari::{access_body, access_footer, safari_body, safari_footer};
-use super::tokens::{borrowed, import_layout, window_fill};
+use super::tokens::{import_layout, window_fill};
 use crate::host::Host;
-use crate::ui::primitives::{Divider, spinner};
+use crate::pages::layout::{PageToolbarSize, page_toolbar};
+use crate::ui::primitives::spinner;
 use crate::ui::theme::tokens::space;
 use crate::ui::theme::use_theme;
 use ria_state::import::ImportStep;
@@ -51,25 +52,18 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
                 .pb(space::XXL)
                 .child(body),
         );
+    let bar = page_toolbar(PageToolbarSize::Footer, true, false, footer);
     let footer = col()
+        .key("import-footer")
         .w_full()
-        .child(Divider::new().build())
-        .children(dev_handle::dev_bar::<S>().map(|bar| {
+        .children(dev_handle::dev_bar::<S>().map(|dev| {
             el().w_full()
-                .px(borrowed::FOOTER_PAD_X)
+                .px(PageToolbarSize::Footer.spec().pad_x)
                 .pt(space::M)
-                .child(bar)
+                .pb(space::M)
+                .child(dev)
         }))
-        .child(
-            row()
-                .key("import-footer")
-                .w_full()
-                .h(borrowed::FOOTER_HEIGHT)
-                .px(borrowed::FOOTER_PAD_X)
-                .gap(borrowed::FOOTER_GAP)
-                .items_center()
-                .children(footer),
-        );
+        .child(bar);
     let header = el()
         .key("import-drag")
         .absolute(0.0, 0.0)

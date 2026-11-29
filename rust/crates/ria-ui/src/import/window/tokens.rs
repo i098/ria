@@ -98,12 +98,6 @@ pub mod import_motion {
 
 /// The values the import window reads from folders that are not ported yet.
 pub mod borrowed {
-    use super::space;
-
-    /// `pageToolbar.footer` (`pages/tokens.ts:27`).
-    pub const FOOTER_HEIGHT: f32 = 56.0;
-    pub const FOOTER_PAD_X: f32 = space::XXL;
-    pub const FOOTER_GAP: f32 = space::M;
     /// `settingsColors.light.dashedBorder`, `settingsColors.dark.dashedBorder` (`settings/tokens.ts:12,25`).
     pub const DASHED_BORDER: [(&str, f32); 2] = [("#000000", 0.2), ("#FFFFFF", 0.25)];
     /// `selectableCard` (`settings/tokens.ts:127`): the border of a selected or dashed card, and the alpha of
