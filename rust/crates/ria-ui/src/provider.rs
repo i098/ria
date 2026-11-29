@@ -324,7 +324,7 @@ impl Providers {
                 .plugins()
                 .plugins()
                 .first()
-                .map_or_else(String::new, |row| row.row.title.clone()),
+                .map_or_else(String::new, |row| id(&row.row)),
             EXTENSIONS => self
                 .extensions()
                 .extensions()
