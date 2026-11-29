@@ -71,6 +71,7 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
     let mut screen = col()
         .key("toolbar-field-screen")
         .w_full()
+        .fill(use_theme().card)
         .gap(space::S)
         .py(space::M);
     for (tab, label) in [
@@ -92,8 +93,11 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
     }
     if let Some(p) = pane("rest") {
         for key in ["plum:light", "plum:dark"] {
+            // The bar draws no band of its own, so each theme's window colour goes behind it.
             let bar = with_theme_override(theme_for(key, None), || {
-                developer_bar::developer_bar::<S>(WINDOW, &p)
+                el().w_full()
+                    .fill(use_theme().card)
+                    .child(developer_bar::developer_bar::<S>(WINDOW, &p))
             });
             screen = screen
                 .child(caption(&format!("Developer bar, {}", &key[5..])))
