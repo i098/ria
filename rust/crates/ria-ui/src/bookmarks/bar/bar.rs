@@ -58,6 +58,7 @@ thread_local! {
 }
 
 /// What the bar shows: the bar, its layout placeholder, or nothing (`TabPane.tsx:150`, `BookmarksBar.tsx:21-25`).
+#[derive(Clone, Copy)]
 enum Shown {
     Bar,
     Placeholder,
@@ -86,12 +87,17 @@ fn shown(bar: &PlaceholderBar) -> Shown {
 }
 
 /// The bar of a window (`BookmarksBar` and `SiteColoredBar`, `BookmarksBar.tsx:21-39`), a child of the chrome
-/// column of the shell.
+/// column of the shell. The placeholder is the prop `placeholder` of Ardia (`BookmarksBar.tsx:24`): the height
+/// of the bar, and nothing in it.
 pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    match with_source(|bar| shown(bar)) {
-        Shown::Placeholder => placeholder(),
+    let (what, height) = with_source(|bar| {
+        let shown = shown(bar);
+        (shown, shown.height())
+    });
+    match what {
+        Shown::Placeholder => el().w_full().h(height),
         // An element without height: the page keeps its place.
-        Shown::Hidden => el().h(0.0),
+        Shown::Hidden => el().h(height),
         Shown::Bar => with_source(|bar| {
             let theme = use_theme();
             let palette = toolbar_palette(&theme, bar.site_color());
@@ -104,12 +110,6 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
             })
         }),
     }
-}
-
-/// The layout placeholder (`BookmarksBar` prop `placeholder`, `BookmarksBar.tsx:24`): the height of the bar, and
-/// nothing in it.
-pub fn placeholder() -> El {
-    el().w_full().h(bookmarks_bar_height())
 }
 
 /// The poll of the bar, for the poll of the owner (`AppSpec::poll`): `now` is the clock of the frame. Returns `true`
@@ -421,7 +421,7 @@ fn other_hit(bar: &PlaceholderBar, local: f32) -> Option<DropSpot> {
     let other = bar.roots()?.other;
     let origin = bar.ui.rect(BAR)?[0];
     let other_x = bar.ui.rect(OTHER)?[0];
-    (local >= other_x - origin).then(|| DropSpot::Into(other))
+    (local >= other_x - origin).then_some(DropSpot::Into(other))
 }
 
 /// `zoneHitAt` over the chips that show, at `local` from the left edge of the bar. A slot is a slot of this bar.
@@ -606,9 +606,8 @@ mod tests {
             [0.0, -60.0, 0.0],
             "the chips after the dragged one close its room"
         );
-        assert_eq!(
-            laid.offsets(false, &size),
-            [],
+        assert!(
+            laid.offsets(false, &size).is_empty(),
             "without a drag every chip sits in its place"
         );
         assert_eq!(
