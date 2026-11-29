@@ -27,7 +27,7 @@ use ria_state::browser::tab_title;
 use ria_state::shared::custom_icon::symbol_icon;
 use rune::{Pixels, Tx};
 
-use super::scroll::{SCROLL_KEY, revealed};
+use super::scroll::{SCROLL_KEY, SELECTION_SCROLL, revealed};
 use crate::favicon::{FaviconProps, PlaceholderFavicons, favicon};
 use crate::host::Host;
 use crate::route::Route;
@@ -54,8 +54,6 @@ impl IconImages for SwitcherImages {
 
 /// The window of the placeholder. Ria draws one browser window per Rune layer.
 pub const WINDOW: &str = "w1";
-/// `MOUNT_AFTER_MS` (`switcher.ts:17`): Rune mounts at once, see the module notes.
-pub const MOUNT_AFTER_MS: u64 = 70;
 /// `SHOW_AFTER_MS` (`switcher.ts:18`).
 pub const SHOW_AFTER_MS: u64 = 140;
 
@@ -290,11 +288,6 @@ pub struct Switcher {
 }
 
 impl Switcher {
-    /// `mounted`: the Rune panel mounts with the session.
-    pub fn mounted(&self) -> bool {
-        true
-    }
-
     /// `visible` at the clock `now`.
     pub fn visible(&self, now: f64) -> bool {
         now >= self.shows_at
@@ -440,24 +433,24 @@ pub fn move_switcher(step: isize, tx: &mut Tx) {
     }) else {
         return;
     };
-    focus_row(index, true, tx);
+    focus_row(index, tx);
 }
 
 /// `focusSwitcherRow` (`switcher.ts:105-110`): select the row at `index`, wrapping at the ends.
-pub fn focus_row(index: isize, keyboard: bool, tx: &mut Tx) {
+pub fn focus_row(index: isize, tx: &mut Tx) {
     with_model(|m| {
         if let Some(s) = m.switcher.as_mut() {
             s.index = index.rem_euclid(s.ids.len() as isize) as usize;
         }
     });
-    reveal(tx, keyboard);
+    reveal(tx, true);
 }
 
-/// Bring the selected card into full view by the smallest scroll: on an index change, at the
-/// first offset of the row and after a resize (`TabSwitcher.tsx:66`, `:86-92`, `:110-114`).
-/// A card in full view, or a row that does not overflow, does not scroll. A keyboard move glides;
-/// a hover, the first layout and a resize jump.
-pub fn reveal(tx: &mut Tx, keyboard: bool) {
+/// Bring the selected card into full view by the smallest scroll. It runs on an index change
+/// (`TabSwitcher.tsx:86-92`), at the first offset of the row (`:66`) and after a resize
+/// (`:110-114`). The scroll glides on an index change, from the keyboard or from the pointer; the
+/// first layout and a resize jump. A card in full view does not scroll, nor a row that fits.
+pub fn reveal(tx: &mut Tx, glide: bool) {
     let Some(x) = with_model(|m| {
         let s = m.switcher.as_ref()?;
         let next = revealed(s.index, m.offset, m.viewport);
@@ -468,8 +461,8 @@ pub fn reveal(tx: &mut Tx, keyboard: bool) {
     }) else {
         return;
     };
-    if keyboard {
-        tx.scroll_to(SCROLL_KEY, x, 0.0);
+    if glide {
+        tx.scroll_to_with(SCROLL_KEY, x, 0.0, SELECTION_SCROLL);
     } else {
         tx.scroll_to_instant(SCROLL_KEY, x, 0.0);
     }
@@ -498,7 +491,7 @@ pub fn pointer_moved(index: usize, tx: &mut Tx) {
         (s.index != index).then_some(index)
     });
     if let Some(index) = focus {
-        focus_row(index as isize, false, tx);
+        focus_row(index as isize, tx);
     }
 }
 
@@ -614,7 +607,7 @@ mod tests {
     fn the_placeholder_state_shows_at_once_at_index_one() {
         fresh(1);
         let s = with_model(|m| m.switcher.clone().unwrap());
-        assert!(s.mounted() && s.visible(0.0) && !s.delayed());
+        assert!(s.visible(0.0) && !s.delayed());
         assert_eq!(s.index, 1);
     }
 }

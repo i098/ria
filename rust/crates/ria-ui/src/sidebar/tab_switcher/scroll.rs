@@ -5,8 +5,11 @@
 //! The scroll rule of the row of the tab switcher. It also ports `switcherScroll.test.mjs` as unit tests.
 //!
 //! Changes from Ardia: the stride (`STRIDE`, `TabSwitcher.tsx:19`), the key of the scroll view
-//! ([`SCROLL_KEY`]) and [`revealed`], the rule with the sizes of the switcher, are here and not in the
-//! overlay. So the session (`placeholder.rs`) does not read the overlay (`overlay.rs`).
+//! ([`SCROLL_KEY`]), the spring of the scroll ([`SELECTION_SCROLL`]) and [`revealed`], the rule with
+//! the sizes of the switcher, are here and not in the overlay. So the session (`placeholder.rs`)
+//! does not read the overlay (`overlay.rs`).
+
+use rune::Spring;
 
 use crate::sidebar::kit::tokens::{TAB_SWITCHER_SCROLL_ID, tab_switcher as t};
 
@@ -14,6 +17,9 @@ use crate::sidebar::kit::tokens::{TAB_SWITCHER_SCROLL_ID, tab_switcher as t};
 pub const STRIDE: f32 = t::CARD + t::GAP;
 /// The key of the scroll view of the row (`TAB_SWITCHER_SCROLL_ID`, `tokens.ts:101`).
 pub const SCROLL_KEY: &str = TAB_SWITCHER_SCROLL_ID;
+/// The spring of the scroll to a selected card: Ardia animates that scroll in 450 ms
+/// (`OWN_ANIMATED_SCROLL_MS`, `TabSwitcher.tsx:21`). Rune's default glide spring is 0.32 s.
+pub const SELECTION_SCROLL: Spring = Spring::new(0.45, 0.0);
 
 /// `revealedOffset` (`switcherScroll.ts:1-7`): the smallest scroll offset that shows the card at `index` in full.
 /// A card already in full view keeps `offset`.
