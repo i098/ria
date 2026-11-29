@@ -103,7 +103,7 @@ pub fn shown_items(
     };
     items
         .iter()
-        .filter(|item| matches(*item))
+        .filter(|item| matches(item))
         .filter(|item| match filter {
             Filter::All => true,
             Filter::Customized => {

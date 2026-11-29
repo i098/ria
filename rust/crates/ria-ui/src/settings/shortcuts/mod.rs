@@ -174,7 +174,7 @@ pub fn finish_recording(ui: &mut ShortcutsUi, combo: Option<Shortcut>, now: Inst
         ui.key_searching = false;
         ui.key_search_ended_at = Some(now);
         if let Some(combo) = combo {
-            ui.query.replace_text(&format_shortcut(&combo));
+            ui.query.replace_text(format_shortcut(&combo));
         }
         return;
     }
@@ -203,8 +203,10 @@ mod tests {
 
     #[test]
     fn a_recorded_default_clears_the_override_and_a_new_combo_saves_it() {
-        let mut ui = ShortcutsUi::default();
-        ui.recording = Some("newTab".into());
+        let mut ui = ShortcutsUi {
+            recording: Some("newTab".into()),
+            ..Default::default()
+        };
         finish_recording(&mut ui, Some(parse_shortcut("⌥⌘K")), Instant::now());
         assert_eq!(
             placeholder_shortcuts().resolved().keys_of("newTab"),
@@ -212,7 +214,7 @@ mod tests {
         );
         ui.recording = Some("newTab".into());
         finish_recording(&mut ui, Some(parse_shortcut("⌘T")), Instant::now());
-        assert!(placeholder::overrides().get("newTab").is_none());
+        assert!(!placeholder::overrides().contains_key("newTab"));
         assert!(ui.recording.is_none());
     }
 
