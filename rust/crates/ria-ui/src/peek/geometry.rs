@@ -91,8 +91,7 @@ pub fn peek_geometry(o: &PeekLayoutInput) -> PeekStageGeometry {
     let room_height = (o.height - 2.0 * iy - o.bar - o.inset).max(1.0);
     let k = (room_width / page.width)
         .min(room_height / page.height)
-        .min(1.0)
-        .max(0.05);
+        .clamp(0.05, 1.0);
     let (rest_width, rest_height) = (page.width * k, page.height * k);
     let card_width = rest_width + 2.0 * o.inset;
     let card_height = rest_height + o.bar + o.inset;

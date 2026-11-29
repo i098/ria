@@ -33,7 +33,6 @@ pub fn peek_mark(peek: Option<&TabRow>, size: f32) -> Option<El> {
             .radius(PEEK_MARK.radius)
             .padding(PEEK_MARK.plate)
             .fill(theme.panel)
-            .inert()
             .label("Has a Peek open")
             .child(favicon(&*PlaceholderFavicons::themed(theme.dark), &props)),
     )

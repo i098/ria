@@ -6,22 +6,26 @@
 //! its side buttons, and the placeholder data that stands in for the peek store.
 //!
 //! Changes from Ardia:
-//! - The stage is Rune, not the native `PeekStage`: the card enters on a scale from the link (the affine entrance;
-//!   Rune has no Genie mesh), or fades under Reduce Motion; the timings are [`PEEK_MOTION`]. Rune lets a transition
-//!   scale no lower than 0.5, so the entrance starts there, not at `startScale`.
+//! - The stage is the window under the tab strip, where the content card of Ardia is. The overlay layer is the last
+//!   child of the window column, so the stage is placed from the rects of the layer and of the window.
+//! - The card moves in Rune, not in the native `PeekStage`: it enters on a scale from the link (the affine
+//!   entrance; Rune has no Genie mesh), or fades under Reduce Motion; the timings are [`PEEK_MOTION`]. Rune lets
+//!   a transition scale no lower than 0.5, so the entrance starts there, not at `startScale`.
 //! - A pinch scales the card about its centre on the rubber band of `PeekMotion`, not along the rectangles of the
 //!   native stage.
 //! - The page draws at its rest rectangle in the card (the whole stage in full screen): the native stage scales a
 //!   tab-size page into it.
 //! - The zoomed corner (A-090) is not built: Ardia passes no `zoom`, so its path is dead.
+//! - `PageCoverGate` is not built: the page under a peek is a placeholder block until the page host lands.
 //! - shortcut: the backdrop is the theme's window tint without the grain and the vibrancy, as Little Ardia's;
 //!   upgrade when the kit ports `WindowBackdrop`.
-//! - shortcut: Rune gives a screen no timer, so the card begins on its layout report and a failed begin retries
-//!   on the next one, at most 30 times; upgrade when the host polls the screens.
+//! - Rune gives a screen no timer, so the poll hook of the host calls [`poll`]: it begins each shown card and asks
+//!   again after 16 ms while the page is not ready, at most 30 times.
 //! - The store, the page view, the actions and the settings are the placeholders [`DemoPeeks`], [`PlaceholderPage`],
 //!   [`RecordingHost`] and [`PeekSettings`] until `ria_state::peek`, `ria-surface` and `ria_state::settings` land.
 //!   A full screen tab is known only when it is a listed peek.
 //! - Closing the last peek closes the route, and the next open of the route shows the demo again.
+//! - A card ends its toolbar preview when its peek is done. Ardia also ends it when the card unmounts.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -31,8 +35,8 @@ use std::time::Duration;
 use ria_core::omnibox::omnibox::breadcrumb;
 use ria_state::shared::window_layout::CARD_INSET;
 use rune::{
-    Cx, El, GesturePhase, Icon, Key, KeyEvent, MagnifyEvent, Spring, SpringPair, Transition, Tx,
-    Vec2, col, el, icon,
+    Color, Cx, El, GesturePhase, Icon, Key, KeyEvent, MagnifyEvent, Spring, SpringPair, Transition,
+    Tx, Vec2, col, el, icon,
 };
 
 use super::geometry::{
@@ -41,7 +45,7 @@ use super::geometry::{
 use super::page_top::peeks_page_top;
 use super::tokens::{PEEK_MOTION, peek_scrim, pinch_follow_scale};
 use crate::commands::shortcuts::with_shortcut;
-use crate::host::Host;
+use crate::host::{Host, STRIP_HEIGHT};
 use crate::little_ardia::placeholder::TabRow;
 use crate::little_ardia::small_chrome::{SMALL_INSET, SmallBar, SmallBarButton, page_label};
 use crate::little_ardia::tokens::{
@@ -59,7 +63,10 @@ use crate::ui::theme::{ShadowLevel, hairline, shadow, space, use_theme};
 
 /// The id of the browser window the placeholder peeks belong to.
 pub const WINDOW: &str = "main";
-/// The layout key of the stage: the overlay reads its size from it.
+/// The layout keys of the shell: the window root and the overlay layer.
+const LAYOUT_WINDOW: &str = "window";
+const LAYOUT_LAYER: &str = "overlays";
+/// The layout key of the stage.
 const STAGE: &str = "peek-stage";
 const SIDE_GAP: f32 = space::M;
 const BEGIN_RETRIES: u32 = 30;
@@ -126,20 +133,27 @@ impl PeekList for DemoPeeks {
 
 /// The page of a peek at `rect` (the `page` prop of `PeekOverlay`).
 pub trait PeekPage {
-    fn page(&self, peek: &PeekModel, rect: PeekRect, shown: bool, fullscreen: bool) -> El;
+    fn page(&self, tab_id: &str, rect: PeekRect, shown: bool, fullscreen: bool) -> El;
 }
 
 /// A card-coloured block with the title of the tab, in place of the page view of `ria-surface`.
 pub struct PlaceholderPage;
 
 impl PeekPage for PlaceholderPage {
-    fn page(&self, peek: &PeekModel, _rect: PeekRect, _shown: bool, _fullscreen: bool) -> El {
+    fn page(&self, tab_id: &str, _rect: PeekRect, _shown: bool, _fullscreen: bool) -> El {
+        let title = with(|f| {
+            f.list
+                .as_ref()
+                .and_then(|l| l.peeks.first())
+                .filter(|p| p.tab_id == tab_id)
+                .map_or_else(String::new, |p| p.title.clone())
+        });
         let theme = use_theme();
         el().w_full()
             .h_full()
             .fill(theme.card)
             .center()
-            .child(Text::new(peek.title.clone()).lines(1).build())
+            .child(Text::new(title).lines(1).build())
     }
 }
 
@@ -175,10 +189,11 @@ pub trait PeekHost {
     fn note_done(&mut self, outcome: Outcome);
 }
 
-/// Records each call; the page is always ready.
+/// Records each call. `begin` answers no `not_ready` times, then yes.
 #[derive(Clone, Debug, Default)]
 pub struct RecordingHost {
     pub calls: Vec<String>,
+    pub not_ready: u32,
 }
 
 impl PeekHost for RecordingHost {
@@ -200,6 +215,10 @@ impl PeekHost for RecordingHost {
     fn begin(&mut self, generation: u64, animated: bool) -> bool {
         self.calls
             .push(format!("begin {generation} animated={animated}"));
+        if self.not_ready > 0 {
+            self.not_ready -= 1;
+            return false;
+        }
         true
     }
     fn register_motion(&mut self, window: &str, tab: &str) {
@@ -253,6 +272,17 @@ impl Default for PeekSettings {
     }
 }
 
+/// How a card shows (`donor` and `shown` of `PeekCard`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Sight {
+    /// Its source tab is not active, or another tab fills the screen.
+    Hidden,
+    /// It left the store while its motion still runs here.
+    Donor,
+    /// It shows and takes its gestures.
+    Live,
+}
+
 /// The refs and the motion values of one card (`PeekCard`'s `useRef`s and its stage).
 #[derive(Clone, Copy, Debug)]
 struct Card {
@@ -266,6 +296,20 @@ struct Card {
     scale: f32,
 }
 
+impl Card {
+    fn new(generation: u64, opened_before: bool) -> Card {
+        Card {
+            generation,
+            opened_before,
+            tries: 0,
+            started: false,
+            entered: false,
+            magnification: 0.0,
+            scale: 1.0,
+        }
+    }
+}
+
 /// The placeholder state of the overlay.
 #[derive(Default)]
 pub struct Fixture {
@@ -273,6 +317,8 @@ pub struct Fixture {
     pub list: Option<DemoPeeks>,
     pub host: RecordingHost,
     pub settings: PeekSettings,
+    /// Reduce Motion as the last view read it.
+    reduce: bool,
     /// The peeks listed last, for a donor that leaves the list (`known`).
     known: Vec<PeekModel>,
     cards: HashMap<String, Card>,
@@ -304,16 +350,45 @@ fn listed(
     out
 }
 
-/// A peek draws when its source tab is active, unless another tab fills the screen (`PeekOverlay.tsx:79`).
-fn is_shown(
+/// A peek shows over its active source tab unless another tab fills the screen; a donor always shows
+/// (`PeekOverlay.tsx:79`).
+fn sight_of(
     peek: &PeekModel,
     donor: bool,
     active: Option<&str>,
     fullscreen_tab: Option<&str>,
-) -> bool {
-    donor
-        || (active == Some(peek.source_id.as_str())
-            && fullscreen_tab.is_none_or(|t| t == peek.tab_id))
+) -> Sight {
+    if donor {
+        Sight::Donor
+    } else if active == Some(peek.source_id.as_str())
+        && fullscreen_tab.is_none_or(|t| t == peek.tab_id)
+    {
+        Sight::Live
+    } else {
+        Sight::Hidden
+    }
+}
+
+/// The peeks to draw with how each one shows (`PeekOverlay.tsx:61-83`). The full screen tab is a listed peek:
+/// Ardia reads it from the window.
+fn listed_now(f: &mut Fixture, active: Option<&str>) -> Vec<(PeekModel, Sight)> {
+    let peeks = f
+        .list
+        .as_ref()
+        .map(|l| listed(l.peeks(WINDOW), l.donor(WINDOW).as_deref(), &f.known))
+        .unwrap_or_default();
+    f.known = peeks.iter().map(|(p, _)| p.clone()).collect();
+    let fullscreen = peeks
+        .iter()
+        .find(|(p, _)| p.fullscreen)
+        .map(|(p, _)| p.tab_id.clone());
+    peeks
+        .into_iter()
+        .map(|(peek, donor)| {
+            let sight = sight_of(&peek, donor, active, fullscreen.as_deref());
+            (peek, sight)
+        })
+        .collect()
 }
 
 /// `sideRoomFor`.
@@ -383,82 +458,98 @@ fn face(icon_name: &str) -> Option<El> {
     })
 }
 
-/// `PeekOverlay`.
+/// `PeekOverlay`. The stage is the window under the tab strip; its size is the `width` and the `height` of Ardia.
 pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
-    let stage = el()
-        .key(STAGE)
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
-    let [width, height] = cx.layout_size(STAGE).unwrap_or_default();
+    let [wx, wy, ww, wh] = cx.layout(LAYOUT_WINDOW).unwrap_or_default();
+    let [lx, ly, lw, lh] = cx.layout(LAYOUT_LAYER).unwrap_or_default();
+    let [width, height] = [ww, wh - STRIP_HEIGHT];
+    let stage = el().key(STAGE).pin(
+        Some(wx - lx),
+        Some(wy + STRIP_HEIGHT - ly),
+        Some((lx + lw) - (wx + ww)),
+        Some((ly + lh) - (wy + wh)),
+    );
     if width <= 0.0 || height <= 0.0 {
         return stage.inert();
     }
     let active = state.tabs().into_iter().find(|t| t.active).map(|t| t.key);
     let reduce = reduce_motion().unwrap_or_else(|| cx.system_reduced_motion());
-    let (peeks, settings) = with(|f| {
-        let list = f.list.get_or_insert_with(|| {
-            let source = active.clone().unwrap_or_default();
-            let near_centre = [
-                f64::from(width) / 2.0 - 40.0,
-                f64::from(height) / 2.0 + 24.0,
-            ];
-            DemoPeeks::demo(&source, near_centre)
+    let (listed, settings, waiting) = with(|f| {
+        f.reduce = reduce;
+        f.list.get_or_insert_with(|| {
+            DemoPeeks::demo(
+                active.as_deref().unwrap_or_default(),
+                [
+                    f64::from(width) / 2.0 - 40.0,
+                    f64::from(height) / 2.0 + 24.0,
+                ],
+            )
         });
-        let peeks = listed(list.peeks(WINDOW), list.donor(WINDOW).as_deref(), &f.known);
-        f.known = peeks.iter().map(|(p, _)| p.clone()).collect();
-        (peeks, f.settings)
+        let mut listed = Vec::new();
+        let mut waiting = false;
+        for (peek, sight) in listed_now(f, active.as_deref()) {
+            let generation = f.generations + 1;
+            let card = *f
+                .cards
+                .entry(peek.tab_id.clone())
+                .or_insert_with(|| Card::new(generation, sight == Sight::Hidden));
+            f.generations = f.generations.max(card.generation);
+            waiting |= sight == Sight::Live && !card.started;
+            listed.push((peek, sight, card));
+        }
+        (listed, f.settings, waiting)
     });
-    if peeks.is_empty() {
+    if listed.is_empty() {
         return stage.inert();
     }
-    let fullscreen_tab = peeks
-        .iter()
-        .find(|(p, _)| p.fullscreen)
-        .map(|(p, _)| p.tab_id.clone());
-    let cards = peeks.iter().map(|(peek, donor)| {
-        let shown = is_shown(peek, *donor, active.as_deref(), fullscreen_tab.as_deref());
-        let card = with(|f| {
-            let generation = f.generations + 1;
-            let card = *f.cards.entry(peek.tab_id.clone()).or_insert(Card {
-                generation,
-                opened_before: !shown,
-                tries: 0,
-                started: false,
-                entered: false,
-                magnification: 0.0,
-                scale: 1.0,
+    let cards = listed
+        .into_iter()
+        .map(|(peek, sight, card)| {
+            let geometry = peek_geometry(&PeekLayoutInput {
+                width: f64::from(width),
+                height: f64::from(height),
+                page_top: peeks_page_top(&peek.url, false),
+                bar: f64::from(SMALL_BAR_HEIGHT),
+                inset: CARD_INSET,
+                rest_radius: f64::from(card_radius()),
+                pane_radius: f64::from(card_radius()),
+                from: peek.from,
+                fullscreen: peek.fullscreen,
+                page_at_tab_size: true,
+                side_room: side_room_for(settings.buttons),
             });
-            f.generations = f.generations.max(card.generation);
-            card
-        });
-        let geometry = peek_geometry(&PeekLayoutInput {
-            width: f64::from(width),
-            height: f64::from(height),
-            page_top: peeks_page_top(&peek.url, false),
-            bar: f64::from(SMALL_BAR_HEIGHT),
-            inset: CARD_INSET,
-            rest_radius: f64::from(card_radius()),
-            pane_radius: f64::from(card_radius()),
-            from: peek.from,
-            fullscreen: peek.fullscreen,
-            page_at_tab_size: true,
-            side_room: side_room_for(settings.buttons),
-        });
-        peek_card::<S>(
-            peek,
-            *donor,
-            shown,
-            &geometry,
-            settings,
-            reduce,
-            card,
-            &PlaceholderPage,
-        )
-    });
-    stage
+            peek_card::<S>(
+                &peek,
+                sight,
+                &geometry,
+                settings,
+                reduce,
+                card,
+                &PlaceholderPage,
+            )
+        })
+        .collect::<Vec<_>>();
+    let stage = stage
         .focusable(true)
         .autofocus()
         .on_key(|s: &mut S, key: &KeyEvent, _: &mut Tx| on_key(s, key))
-        .children(cards.collect::<Vec<_>>())
+        .children(cards);
+    if waiting {
+        // No timer in a screen: this asks for the first poll that begins the card.
+        stage.child(
+            el().key("peek-begin")
+                .pin(Some(0.0), Some(0.0), None, None)
+                .size(1.0, 1.0)
+                .inert()
+                .on_visible(|_: &mut S, shown: bool, tx: &mut Tx| {
+                    if shown {
+                        tx.wake_after(Duration::ZERO);
+                    }
+                }),
+        )
+    } else {
+        stage
+    }
 }
 
 /// Esc and ⌘W close the peek, ⌘O opens it as a tab.
@@ -475,18 +566,24 @@ fn on_key<S: Host>(s: &mut S, key: &KeyEvent) -> bool {
     true
 }
 
-/// A press on a peek button or its key, on the top peek of the window.
+/// A press on a peek button or its key, on the top peek of the window while it shows. A hidden peek has no
+/// registered stage, so the actions of Ardia do nothing for it.
 fn run<S: Host>(s: &mut S, press: Press) {
+    let active = s.tabs().into_iter().find(|t| t.active).map(|t| t.key);
     let tab = with(|f| {
+        let tab = f.list.as_ref().and_then(|l| l.peeks.last())?.tab_id.clone();
+        let shown = listed_now(f, active.as_deref())
+            .iter()
+            .any(|(p, sight)| p.tab_id == tab && *sight != Sight::Hidden);
+        if !shown {
+            return None;
+        }
         match press {
             Press::Split => f.host.open_split(WINDOW),
             Press::Tab => f.host.open_as_tab(WINDOW),
             Press::Close => f.host.dismiss(WINDOW),
         }
-        f.list
-            .as_ref()
-            .and_then(|l| l.peeks.last())
-            .map(|p| p.tab_id.clone())
+        Some(tab)
     });
     let Some(tab) = tab else { return };
     match press {
@@ -526,38 +623,72 @@ fn done<S: Host>(s: &mut S, tab: &str, outcome: Outcome) {
     }
 }
 
-/// `begin`: the first layout of a shown card begins its motion; a page that is not ready retries. Once begun, the
-/// card registers its close and promote handles and records its entrance once.
-fn begin(tab: &str, reduce: bool, tx: &mut Tx) {
-    let retry = with(|f| {
-        let Some(card) = f.cards.get_mut(tab) else {
-            return false;
-        };
-        if card.started || card.tries > BEGIN_RETRIES {
-            return false;
-        }
-        card.tries += 1;
-        if !f.host.begin(card.generation, !card.opened_before) {
-            return card.tries <= BEGIN_RETRIES;
-        }
-        card.started = true;
-        f.host.register_motion(WINDOW, tab);
-        if !card.entered {
-            card.entered = true;
-            let entrance = if reduce {
-                Entrance::Fade
-            } else {
-                Entrance::Affine
-            };
-            // The Genie mesh fell back to the affine entrance; the page was ready in time.
-            f.host
-                .note_entrance(entrance, entrance != Entrance::Fade, false);
-        }
-        false
-    });
-    if retry {
-        tx.wake_after(BEGIN_RETRY);
+/// What one attempt to begin a card did.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+enum Begin {
+    /// The card is begun already, ran out of tries, or has no card.
+    Skipped,
+    /// The page is not ready: ask again.
+    Retry,
+    /// The motion began.
+    Started,
+}
+
+/// `begin` (`PeekOverlay.tsx:160-170`): one attempt for a shown card. A page that is not ready is asked again on
+/// the next poll, at most `BEGIN_RETRIES` times. Once begun, the card registers its close and promote handles and
+/// records its entrance once.
+fn begin(f: &mut Fixture, tab: &str) -> Begin {
+    let Some(card) = f.cards.get_mut(tab) else {
+        return Begin::Skipped;
+    };
+    if card.started || card.tries > BEGIN_RETRIES {
+        return Begin::Skipped;
     }
+    card.tries += 1;
+    if !f.host.begin(card.generation, !card.opened_before) {
+        return if card.tries <= BEGIN_RETRIES {
+            Begin::Retry
+        } else {
+            Begin::Skipped
+        };
+    }
+    card.started = true;
+    f.host.register_motion(WINDOW, tab);
+    if !card.entered {
+        card.entered = true;
+        // The Genie mesh fell back to the affine entrance, and the page was ready in time.
+        let entrance = if f.reduce {
+            Entrance::Fade
+        } else {
+            Entrance::Affine
+        };
+        f.host
+            .note_entrance(entrance, entrance != Entrance::Fade, false);
+    }
+    Begin::Started
+}
+
+/// The poll hook of the host: it begins each card that shows and is not begun yet, and asks for the next poll
+/// while a page is not ready. It returns true when a card began, so the view runs again.
+pub fn poll<S: Host>(s: &S, tx: &mut Tx) -> bool {
+    if !with(|f| f.list.is_some() && f.cards.values().any(|c| !c.started)) {
+        return false;
+    }
+    let active = s.tabs().into_iter().find(|t| t.active).map(|t| t.key);
+    with(|f| {
+        let mut changed = false;
+        for (peek, sight) in listed_now(f, active.as_deref()) {
+            if sight != Sight::Live {
+                continue;
+            }
+            match begin(f, &peek.tab_id) {
+                Begin::Retry => tx.wake_after(BEGIN_RETRY),
+                Begin::Started => changed = true,
+                Begin::Skipped => {}
+            }
+        }
+        changed
+    })
 }
 
 /// The pinch of one card over the placeholder state.
@@ -651,44 +782,52 @@ fn on_magnify<S: Host>(
     true
 }
 
-/// `PeekCard`: the scrim, the side buttons, the card frame with its bar, and the page.
-#[allow(clippy::too_many_arguments)]
+/// `PeekCard`: the scrim and the side buttons, then the card with its frame, its bar and its page. A hidden card
+/// draws at no opacity and takes no input.
 fn peek_card<S: Host>(
     peek: &PeekModel,
-    donor: bool,
-    shown: bool,
+    sight: Sight,
     g: &PeekStageGeometry,
     settings: PeekSettings,
     reduce: bool,
     card: Card,
     page: &dyn PeekPage,
 ) -> El {
-    let theme = use_theme();
-    let radius = card_radius();
-    let rect = g.card;
-    let [x, y, w, h] = [rect.x, rect.y, rect.width, rect.height].map(|v| v as f32);
-    let scrim_spring = Spring::new(PEEK_MOTION.scrim_response, 0.0);
-    let close_tab = peek.tab_id.clone();
-    let mut layer = el()
+    let layer = el()
         .key(format!("peek:{}", peek.tab_id))
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .opacity(if shown { 1.0 } else { 0.0 })
-        .child(
-            el().key("peek-scrim")
-                .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-                .radius(radius)
-                .fill(peek_scrim(theme.dark))
-                .role("button")
-                .label("Close Peek")
-                .transition(
-                    Transition::opacity().springs(SpringPair::new(scrim_spring, scrim_spring)),
-                )
-                .on_press(move |s: &mut S| {
-                    with(|f| f.host.dismiss(WINDOW));
-                    done(s, &close_tab, Outcome::Closed);
-                }),
-        );
+        .child(scrim::<S>(peek, settings, g.card))
+        .child(peek_stage::<S>(
+            peek, sight, g, settings, reduce, card, page,
+        ));
+    if sight == Sight::Hidden {
+        layer.opacity(0.0).inert()
+    } else {
+        layer
+    }
+}
+
+/// The first block of the stage of `PeekCard`: the scrim that closes the peek, and under the card the side
+/// buttons, unless the peek is full screen or its buttons show at the top (`PeekOverlay.tsx:218-236`).
+fn scrim<S: Host>(peek: &PeekModel, settings: PeekSettings, card: PeekRect) -> El {
+    let theme = use_theme();
+    let spring = Spring::new(PEEK_MOTION.scrim_response, 0.0);
+    let close = peek.tab_id.clone();
+    let mut block = el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0)).child(
+        el().key("peek-scrim")
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .radius(card_radius())
+            .fill(peek_scrim(theme.dark))
+            .role("button")
+            .label("Close Peek")
+            .transition(Transition::opacity().springs(SpringPair::new(spring, spring)))
+            .on_press(move |s: &mut S| {
+                with(|f| f.host.dismiss(WINDOW));
+                done(s, &close, Outcome::Closed);
+            }),
+    );
     if !peek.fullscreen && settings.buttons != PeekButtons::Top {
+        let [x, y, w, _] = [card.x, card.y, card.width, card.height].map(|v| v as f32);
         let left = if settings.buttons == PeekButtons::Left {
             x - SIDE_GAP - SMALL_BAR_BUTTON
         } else {
@@ -696,7 +835,7 @@ fn peek_card<S: Host>(
         };
         let mut buttons = peek_button_list(settings);
         buttons.reverse();
-        layer = layer.child(
+        block = block.child(
             col()
                 .absolute(left, y + (SMALL_BAR_HEIGHT - SMALL_BAR_BUTTON) / 2.0)
                 .gap(SIDE_GAP)
@@ -708,47 +847,66 @@ fn peek_card<S: Host>(
                 ),
         );
     }
+    block
+}
 
+/// `PeekStage` with what it holds: the card frame with its bar, and the page. The scale of the card follows the
+/// pinch, and a live peek that is not full screen takes the gesture (`PeekOverlay.tsx:197-241`).
+fn peek_stage<S: Host>(
+    peek: &PeekModel,
+    sight: Sight,
+    g: &PeekStageGeometry,
+    settings: PeekSettings,
+    reduce: bool,
+    card: Card,
+    page: &dyn PeekPage,
+) -> El {
+    let theme = use_theme();
+    let c = g.card;
     let page_rect = if peek.fullscreen { g.page } else { g.rest };
-    let page_layer = el()
-        .absolute(page_rect.x as f32 - x, page_rect.y as f32 - y)
-        .size(page_rect.width as f32, page_rect.height as f32)
-        .child(page.page(peek, page_rect, shown, peek.fullscreen));
-    let page_layer = if donor {
-        page_layer
+    let background = if sight == Sight::Donor {
+        Color::TRANSPARENT
     } else {
-        page_layer.fill(theme.card)
+        theme.card
     };
-
-    let bar_buttons = if settings.buttons == PeekButtons::Top {
+    let buttons = if settings.buttons == PeekButtons::Top {
         peek_button_list(settings)
     } else {
         Vec::new()
     };
-    let mut moving = el()
+    let content = page.page(
+        &peek.tab_id,
+        page_rect,
+        sight != Sight::Hidden,
+        peek.fullscreen,
+    );
+    let mut stage = el()
         .key("peek-card")
-        .absolute(x, y)
-        .size(w, h)
+        .absolute(c.x as f32, c.y as f32)
+        .size(c.width as f32, c.height as f32)
         .scale(card.scale)
         .scale_motion(pinch_spring())
-        .child(card_chrome::<S>(peek, bar_buttons))
-        .child(page_layer);
+        .child(card_chrome::<S>(peek, buttons))
+        .child(page_layer(page_rect, c, background, content));
     if !card.opened_before {
-        moving = moving.transition(entrance(g, reduce));
+        stage = stage.transition(entrance(g, reduce));
     }
-    if shown && !donor {
-        let tab = peek.tab_id.clone();
-        moving = moving.on_layout_tx(move |_: &mut S, _, tx: &mut Tx| begin(&tab, reduce, tx));
-    }
-    if shown && !donor && !peek.fullscreen {
+    if sight == Sight::Live && !peek.fullscreen {
         let peek = peek.clone();
         let grow = (1.0 / peek_rest_scale(g)) as f32;
-        moving = moving.on_magnify(move |s: &mut S, ev: MagnifyEvent, tx: &mut Tx| {
+        stage = stage.on_magnify(move |s: &mut S, ev: MagnifyEvent, tx: &mut Tx| {
             on_magnify(s, &peek, grow, reduce, ev, tx)
         });
     }
-    layer = layer.child(moving);
-    if shown { layer } else { layer.inert() }
+    stage
+}
+
+/// `PeekPageLayer`: the page at `rect` of the stage, inside the card at `card`, over `background`.
+fn page_layer(rect: PeekRect, card: PeekRect, background: Color, page: El) -> El {
+    el().absolute((rect.x - card.x) as f32, (rect.y - card.y) as f32)
+        .size(rect.width as f32, rect.height as f32)
+        .fill(background)
+        .child(page)
 }
 
 /// The entrance of the card: a scale from the link, or a fade under Reduce Motion (C-014 to C-023).
@@ -777,7 +935,7 @@ fn card_chrome<S: Host>(peek: &PeekModel, buttons: Vec<PeekButton>) -> El {
     let frame = small_window_frame(theme.dark);
     let radius = small_window_radius();
     let shadow = ShadowLevel {
-        color: rune::Color::BLACK,
+        color: Color::BLACK,
         opacity: Some((frame.shadow_opacity, frame.shadow_opacity)),
         panel_share: None,
         radius: frame.shadow_radius,
@@ -910,14 +1068,39 @@ mod tests {
     #[test]
     fn a_peek_shows_over_its_active_source_unless_another_tab_fills_the_screen() {
         let p = peek("p", "s");
-        assert!(is_shown(&p, false, Some("s"), None));
-        assert!(!is_shown(&p, false, Some("t"), None));
-        assert!(!is_shown(&p, false, Some("s"), Some("other")));
-        assert!(is_shown(&p, false, Some("s"), Some("p")));
-        assert!(
-            is_shown(&p, true, None, Some("other")),
+        assert_eq!(sight_of(&p, false, Some("s"), None), Sight::Live);
+        assert_eq!(sight_of(&p, false, Some("t"), None), Sight::Hidden);
+        assert_eq!(sight_of(&p, false, Some("s"), Some("other")), Sight::Hidden);
+        assert_eq!(sight_of(&p, false, Some("s"), Some("p")), Sight::Live);
+        assert_eq!(
+            sight_of(&p, true, None, Some("other")),
+            Sight::Donor,
             "a donor always shows"
         );
+    }
+
+    #[test]
+    fn a_page_that_is_not_ready_is_asked_again_up_to_30_times() {
+        let tries = |not_ready: u32| {
+            with(|f| {
+                *f = Fixture::default();
+                f.list = Some(DemoPeeks::demo("tab", [400.0, 300.0]));
+                f.host.not_ready = not_ready;
+                f.cards.insert("peek-1".into(), Card::new(0, false));
+                let mut again = 0;
+                let last = loop {
+                    let last = begin(f, "peek-1");
+                    if last != Begin::Retry {
+                        break last;
+                    }
+                    again += 1;
+                    assert!(again <= BEGIN_RETRIES, "the tries never end");
+                };
+                (again, last, f.cards["peek-1"].started, f.host.calls.len())
+            })
+        };
+        assert_eq!(tries(3), (3, Begin::Started, true, 6));
+        assert_eq!(tries(u32::MAX), (30, Begin::Skipped, false, 31));
     }
 
     #[test]
