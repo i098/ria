@@ -574,8 +574,10 @@ pub fn site_controls_panel<S: 'static>(theme: &Theme, f: &Fixture, top: f32, lef
             } else {
                 space::XL
             };
+            // The panel's width, not `w_full`: a long row then wraps inside the panel instead of
+            // pushing the popover's scroll column past its surface.
             let mut body = col()
-                .w_full()
+                .w(site_panel::WIDTH)
                 .pt(metrics::INSET)
                 .child(tile_row(tiles))
                 .child(site_extensions::<S>(theme, WINDOW, columns, close::<S>));
