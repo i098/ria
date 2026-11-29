@@ -47,8 +47,8 @@ pub struct Timers {
     pub page: Option<String>,
     /// The shown key of the last poll (`switched`).
     pub switched: Option<String>,
-    /// The stamp of the reveal that waits one frame.
-    pub reveal_armed: Option<u64>,
+    /// The stamp of the reveal that waits for its anchor, whether its pane had just switched, and when it stops waiting.
+    pub reveal_armed: Option<(u64, bool, f64)>,
     /// The first command keys and when they settle; infinite once noted.
     pub key_settle: Option<(String, f64)>,
     /// The selected row and when its preview runs; infinite once run.

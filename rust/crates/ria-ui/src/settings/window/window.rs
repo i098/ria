@@ -54,6 +54,8 @@ use crate::ui::theme::use_theme;
 pub const HOLD_CAP: f64 = 0.250;
 /// `REVEAL_MARGIN` (SettingsWindow.tsx:47).
 pub const REVEAL_MARGIN: f32 = 16.0;
+/// The longest a reveal waits for its anchor's layout before it flashes without a scroll (Ria original).
+pub const REVEAL_WAIT: f64 = 0.2;
 /// `EMPTY_CHECK_MS` (UtilityWindow.tsx:9), in seconds.
 pub const EMPTY_CHECK: f64 = 2.0;
 /// The key of the pane's scroll view.
@@ -247,13 +249,22 @@ fn poll_reveal(
     if ui.nav.place.pane != pane {
         clear_settings_reveal(ui);
     } else if shown.is_some_and(|p| p.pane == pane) {
-        if ui.timers.reveal_armed != Some(reveal.at) {
-            ui.timers.reveal_armed = Some(reveal.at);
+        // Rune reports a new pane's layout a frame or two after it draws, so wait for the anchor, up to a cap.
+        let (switched, deadline) = match ui.timers.reveal_armed {
+            Some((at, switched_then, deadline)) if at == reveal.at => (switched_then, deadline),
+            _ => {
+                ui.timers.reveal_armed = Some((reveal.at, switched, now + REVEAL_WAIT));
+                wake.push(now);
+                return;
+            }
+        };
+        let anchor = anchor_view(reveal.id);
+        if anchor.is_none() && now < deadline {
             wake.push(now);
             return;
         }
         ui.timers.reveal_armed = None;
-        if let Some([_, y, _, h]) = anchor_view(reveal.id) {
+        if let Some([_, y, _, h]) = anchor {
             scroll_to_reveal(y, h, switched, tx);
         }
         flash_setting(ui, reveal.id);
@@ -437,10 +448,12 @@ pub fn window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
             }
             false
         });
+    // The sheets cover the window; as row children they would take the pane's width.
+    let cover = |sheet: El| el().absolute(0.0, 0.0).w_full().h_full().child(sheet);
     if let Some(sheet) = &settings.sheet {
-        root = root.child(sheet());
+        root = root.child(cover(sheet()));
     }
-    root.child(crate::plugins::consent::settings_sheet::view::<S>())
+    root.child(cover(crate::plugins::consent::settings_sheet::view::<S>()))
 }
 
 #[cfg(test)]
