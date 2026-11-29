@@ -164,28 +164,40 @@ impl ShortcutSource for PlaceholderShortcuts {
     }
 }
 
+/// The keys that `NSEvent` names with a control or private-use character.
+const NAMED_KEYS: [(Key, &str); 12] = [
+    (Key::Tab, "\t"),
+    (Key::Enter, "\r"),
+    (Key::Backspace, "\u{7f}"),
+    (Key::Delete, "\u{f728}"),
+    (Key::Up, "\u{f700}"),
+    (Key::Down, "\u{f701}"),
+    (Key::Left, "\u{f702}"),
+    (Key::Right, "\u{f703}"),
+    (Key::Home, "\u{f729}"),
+    (Key::End, "\u{f72b}"),
+    (Key::PageUp, "\u{f72c}"),
+    (Key::PageDown, "\u{f72d}"),
+];
+
+/// The key of an event as `NSEvent` gives it, or `None` for a key that no shortcut takes.
+fn key_name(key: &Key) -> Option<String> {
+    match key {
+        Key::Text(text) => Some(text.clone()),
+        Key::Command(c) => Some(c.to_string()),
+        Key::Function(n @ 1..=20) => {
+            char::from_u32(FIRST_FUNCTION_KEY + u32::from(*n) - 1).map(String::from)
+        }
+        _ => NAMED_KEYS
+            .iter()
+            .find(|(k, _)| k == key)
+            .map(|(_, name)| (*name).to_owned()),
+    }
+}
+
 /// The combo of a key event, in the notation of `NSEvent` (`storedShortcut`). Escape and lone modifiers give none.
 pub fn recorded_combo(event: &KeyEvent) -> Option<Shortcut> {
-    let key = match &event.key {
-        Key::Text(text) => text.clone(),
-        Key::Command(c) => c.to_string(),
-        Key::Function(n @ 1..=20) => {
-            char::from_u32(FIRST_FUNCTION_KEY + u32::from(*n) - 1)?.to_string()
-        }
-        Key::Tab => "\t".into(),
-        Key::Enter => "\r".into(),
-        Key::Backspace => "\u{7f}".into(),
-        Key::Delete => "\u{f728}".into(),
-        Key::Up => "\u{f700}".into(),
-        Key::Down => "\u{f701}".into(),
-        Key::Left => "\u{f702}".into(),
-        Key::Right => "\u{f703}".into(),
-        Key::Home => "\u{f729}".into(),
-        Key::End => "\u{f72b}".into(),
-        Key::PageUp => "\u{f72c}".into(),
-        Key::PageDown => "\u{f72d}".into(),
-        _ => return None,
-    };
+    let key = key_name(&event.key)?;
     let m = event.mods;
     let shifted = key.chars().count() == 1 && key != key.to_lowercase();
     let modifiers = [
