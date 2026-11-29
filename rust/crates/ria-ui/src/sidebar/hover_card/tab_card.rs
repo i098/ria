@@ -15,7 +15,7 @@ use ria_state::browser::plural;
 use rune::{Color, El, Tx, el, row};
 
 use super::card::{Favicons, WIDTH, act, card};
-use super::placeholder::{CardActions, CardFacts, CardFixture, FolderPeek, WINDOW};
+use super::placeholder::{CardActions, CardFacts, CardFixture, CardTab, FolderPeek, WINDOW};
 use super::summary::{away_from_pin, summary, title_of};
 use crate::host::Host;
 use crate::sidebar::hover_card::address::shown_url;
@@ -115,7 +115,6 @@ pub fn caption_tile<S: Host>(
 
 /// `TabCard` (`HoverCard.tsx:82-135`). Nothing shows when the tab is gone.
 pub fn tab_card<S: Host>(f: &CardFixture, id: &str, at: HoverCardBox) -> Option<El> {
-    let theme = use_theme();
     let tab = f.tab(id)?;
     let away = away_from_pin(&tab);
     let mut children = summary(&tab, f.full_url_in_card());
@@ -129,36 +128,63 @@ pub fn tab_card<S: Host>(f: &CardFixture, id: &str, at: HoverCardBox) -> Option<
                 .mt(space::XXS),
         );
     }
-    let mut actions = row().gap(space::XS).mt(space::M).w(CONTENT_WIDTH);
-    let tab_id = tab.id.clone();
-    let on = move |run: fn(&mut CardFixture, &str), reset: Option<bool>| {
-        let tab_id = tab_id.clone();
-        move |s: &mut S, tx: &mut Tx| {
-            act(s, tx, |st| {
-                st.fixture.note_card_press(reset.unwrap_or(false));
-                if reset.is_some() {
-                    st.store.dismiss_hover();
-                }
-                run(&mut st.fixture, &tab_id);
-            })
-        }
-    };
-    let (pin_icon, pin_label) = if tab.pinned {
-        ("pin.slash", "Unpin")
-    } else {
-        ("pin", "Pin")
-    };
-    actions = actions.child(caption_tile(
-        &theme,
-        pin_icon,
-        pin_label,
+    children.push(actions::<S>(f, id, &tab, away));
+    Some(card::<S>(at, children))
+}
+
+/// The caption tiles of the card (`HoverCard.tsx:82-135`), each one for an action that applies to the tab.
+fn actions<S: Host>(f: &CardFixture, id: &str, tab: &CardTab, away: bool) -> El {
+    let theme = use_theme();
+    let tiles = [
+        Some(pin_tile::<S>(&theme, tab)),
+        bookmark_tile::<S>(&theme, f, tab),
+        split_tile::<S>(&theme, f, id, tab),
+        pip_tile::<S>(&theme, f, id, tab),
+        away.then(|| reset_tile::<S>(&theme, tab)),
+    ];
+    row()
+        .gap(space::XS)
+        .mt(space::M)
+        .w(CONTENT_WIDTH)
+        .children(tiles.into_iter().flatten())
+}
+
+/// A press of a tile: it notes the press on the fixture, dismisses the card when `reset` is set, then runs
+/// `run` on the tab.
+fn press<S: Host, F: Fn(&mut CardFixture, &str) + 'static>(
+    tab_id: &str,
+    run: F,
+    reset: Option<bool>,
+) -> impl Fn(&mut S, &mut Tx) + 'static {
+    let tab_id = tab_id.to_owned();
+    move |s: &mut S, tx: &mut Tx| {
+        act(s, tx, |st| {
+            st.fixture.note_card_press(reset.unwrap_or(false));
+            if reset.is_some() {
+                st.store.dismiss_hover();
+            }
+            run(&mut st.fixture, &tab_id);
+        })
+    }
+}
+
+/// The pin tile: pin the tab, or unpin a pinned tab.
+fn pin_tile<S: Host>(theme: &Theme, tab: &CardTab) -> El {
+    caption_tile(
+        theme,
+        if tab.pinned { "pin.slash" } else { "pin" },
+        if tab.pinned { "Unpin" } else { "Pin" },
         None,
-        on(|f, id| f.toggle_pin(id), None),
-    ));
-    if !tab.url.is_empty() && f.bookmarks_shown() {
+        press::<S, _>(&tab.id, |f, id| f.toggle_pin(id), None),
+    )
+}
+
+/// The bookmark tile, when the tab has a page and the sidebar shows bookmarks.
+fn bookmark_tile<S: Host>(theme: &Theme, f: &CardFixture, tab: &CardTab) -> Option<El> {
+    (!tab.url.is_empty() && f.bookmarks_shown()).then(|| {
         let bookmarked = f.bookmarked(&tab.url);
-        actions = actions.child(caption_tile(
-            &theme,
+        caption_tile(
+            theme,
             if bookmarked {
                 "bookmark.fill"
             } else {
@@ -166,39 +192,47 @@ pub fn tab_card<S: Host>(f: &CardFixture, id: &str, at: HoverCardBox) -> Option<
             },
             "Bookmark",
             Some(bookmarked),
-            on(|f, id| f.toggle_bookmark(WINDOW, id), None),
-        ));
-    }
-    if !f.active(WINDOW, id) && !tab.pinned && f.split_available() {
-        actions = actions.child(caption_tile(
-            &theme,
+            press::<S, _>(&tab.id, |f, id| f.toggle_bookmark(WINDOW, id), None),
+        )
+    })
+}
+
+/// The split tile, for a tab that is not shown and not pinned, when a split can open.
+fn split_tile<S: Host>(theme: &Theme, f: &CardFixture, id: &str, tab: &CardTab) -> Option<El> {
+    (!f.active(WINDOW, id) && !tab.pinned && f.split_available()).then(|| {
+        caption_tile(
+            theme,
             "rectangle.split.2x1",
             "Split",
             None,
-            on(|f, id| f.open_in_split(id), Some(false)),
-        ));
-    }
-    if f.video(id) {
+            press::<S, _>(&tab.id, |f, id| f.open_in_split(id), Some(false)),
+        )
+    })
+}
+
+/// The picture in picture tile, for a tab with a video.
+fn pip_tile<S: Host>(theme: &Theme, f: &CardFixture, id: &str, tab: &CardTab) -> Option<El> {
+    f.video(id).then(|| {
         let pip = f.pip(id);
-        actions = actions.child(caption_tile(
-            &theme,
+        caption_tile(
+            theme,
             if pip { "pip.exit" } else { "pip.enter" },
             if pip { "Exit PiP" } else { "PiP" },
             None,
-            on(|f, id| f.toggle_pip(id), None),
-        ));
-    }
-    if away {
-        actions = actions.child(caption_tile(
-            &theme,
-            "arrow.uturn.backward",
-            "Reset",
-            None,
-            on(|f, id| f.return_to_pinned_url(id), Some(true)),
-        ));
-    }
-    children.push(actions);
-    Some(card::<S>(at, children))
+            press::<S, _>(&tab.id, |f, id| f.toggle_pip(id), None),
+        )
+    })
+}
+
+/// The reset tile, for a tab that is away from its pin.
+fn reset_tile<S: Host>(theme: &Theme, tab: &CardTab) -> El {
+    caption_tile(
+        theme,
+        "arrow.uturn.backward",
+        "Reset",
+        None,
+        press::<S, _>(&tab.id, |f, id| f.return_to_pinned_url(id), Some(true)),
+    )
 }
 
 /// `FolderPeek` (`HoverCard.tsx:142-161`). Nothing shows while the folder panel is open for the folder, or when

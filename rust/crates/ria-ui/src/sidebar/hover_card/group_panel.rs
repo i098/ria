@@ -21,10 +21,10 @@ use ria_state::browser::tab_title;
 use ria_state::shared::time::ago;
 use rune::{El, ScrollSpec, Tx, col, el, row};
 
-use super::card::{CardState, Favicons, sync, with_state};
-use super::placeholder::{CardActions, CardTab, GroupPanelKeys, GroupRows, SavedResponder, WINDOW};
+use super::card::{CardState, Favicons, HandBack, PanelState, hand_back, sync, with_state};
+use super::placeholder::{CardActions, CardTab, GroupPanelKeys, GroupRows, WINDOW};
 use crate::host::Host;
-use crate::sidebar::kit::hover::{HoverCardBox, HoverStore};
+use crate::sidebar::kit::hover::HoverCardBox;
 use crate::sidebar::kit::icons::{TabIcon, tab_icon};
 use crate::ui::controls::{FieldKeys, SearchField, SearchLook};
 use crate::ui::floating::popover::panel;
@@ -47,18 +47,8 @@ pub const LIST_PAD: f32 = panel::INSET - (ROW - panel::ICON_SLOT) / 2.0;
 pub const MAX_ROWS: usize = 7;
 /// `EDGE` (`GroupPanel.tsx:25`): the least space between the panel and the top or bottom of the window.
 pub const EDGE: f32 = 8.0;
-/// `NOW_TICK_MS` (`GroupPanel.tsx:26`).
-pub const NOW_TICK_MS: f64 = 30_000.0;
 /// The key of the field, for the focus handover.
 pub const FIELD_KEY: &str = "hover-card-group-field";
-
-/// A group as the walk reads it (`GroupPanelGroup`, `groupPanelRows.ts:3`), with its id.
-#[derive(Clone, Debug, PartialEq)]
-pub struct GroupNode {
-    pub id: String,
-    pub parent: Option<String>,
-    pub tab_ids: Vec<String>,
-}
 
 /// A row of the panel (`Row`, `GroupPanel.tsx:30`).
 #[derive(Clone, Debug, PartialEq)]
@@ -70,37 +60,6 @@ pub struct PanelRow {
     pub favicon: Option<String>,
     pub icon: Option<String>,
     pub profile_id: String,
-}
-
-/// `groupTabIds` (`groupPanelRows.ts:6-24`): the tabs of the group, then of its child groups depth first, each
-/// tab once.
-pub fn group_tab_ids(groups: &[GroupNode], group_id: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut seen_groups: Vec<&str> = Vec::new();
-    fn walk<'a>(
-        groups: &'a [GroupNode],
-        id: &str,
-        seen_groups: &mut Vec<&'a str>,
-        out: &mut Vec<String>,
-    ) {
-        let Some(group) = groups.iter().find(|g| g.id == id) else {
-            return;
-        };
-        if seen_groups.contains(&group.id.as_str()) {
-            return;
-        }
-        seen_groups.push(&group.id);
-        for tab in &group.tab_ids {
-            if !out.contains(tab) {
-                out.push(tab.clone());
-            }
-        }
-        for child in groups.iter().filter(|g| g.parent.as_deref() == Some(id)) {
-            walk(groups, &child.id, seen_groups, out);
-        }
-    }
-    walk(groups, group_id, &mut seen_groups, &mut out);
-    out
 }
 
 /// `byRecentUse` (`groupPanelRows.ts:26`): the newest use first; a stable sort, as `Array.prototype.sort` is.
@@ -186,22 +145,6 @@ pub fn reveal(index: usize, offset: f32, list_height: f32) -> Option<f32> {
     }
 }
 
-/// The state of the panel that Ardia keeps in refs and in React state (`GroupPanel.tsx:48-55`).
-#[derive(Clone, Debug, Default, PartialEq)]
-pub struct PanelState {
-    pub selected: usize,
-    /// The query that `selected` belongs to: a new query selects row 0 again.
-    pub selected_query: String,
-    /// `offset`: the scroll offset of the list.
-    pub offset: f32,
-    /// `focused`: the panel took the keyboard focus.
-    pub focused: bool,
-    /// `origin`: the key responder saved when it took the focus.
-    pub origin: Option<SavedResponder>,
-    /// The field had the focus in the last change, so losing it is a blur.
-    pub saw_focus: bool,
-}
-
 /// The selection that shows for `query`: row 0 unless the stored one belongs to it, clamped to the rows
 /// (`current`, `GroupPanel.tsx:58`).
 pub fn current(panel: &PanelState, query: &str, rows: usize) -> usize {
@@ -237,38 +180,6 @@ fn take_focus<S: Host>(s: &mut S) {
     });
     if took {
         s.ui_mut().hover_card.query.focused = true;
-    }
-}
-
-/// Where the focus goes when the panel lets it go (`handBack`, `GroupPanel.tsx:73-86`).
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum HandBack {
-    Origin,
-    Page,
-}
-
-/// `handBack` (`GroupPanel.tsx:73-86`): release the hold, then restore the saved responder, or hand the focus to
-/// the page after a choice or when nothing was saved or the restore failed.
-pub fn hand_back(st: &mut CardState, to: HandBack) {
-    if !st.panel.focused {
-        return;
-    }
-    st.panel.focused = false;
-    st.panel.saw_focus = false;
-    st.store.hold_hover(false);
-    let from = st.panel.origin.take();
-    match (to, from) {
-        (HandBack::Origin, Some(from)) => {
-            if !st.fixture.restore_key_responder(from) {
-                st.fixture.return_focus_to_page(WINDOW);
-            }
-        }
-        (_, from) => {
-            if let Some(from) = from {
-                st.fixture.discard_key_responder(from);
-            }
-            st.fixture.return_focus_to_page(WINDOW);
-        }
     }
 }
 
@@ -479,19 +390,4 @@ pub fn group_panel<S: Host>(
         .w(WIDTH)
         .h(height),
     )
-}
-
-impl CardState {
-    /// `live` (`GroupPanel.tsx:47`): the hover is on this group of the window.
-    pub fn store_live(&self, group: &str) -> bool {
-        live_in(&self.store, group)
-    }
-}
-
-/// The hover of `store` is on `group` in the window of the route.
-pub fn live_in(store: &HoverStore, group: &str) -> bool {
-    use crate::sidebar::kit::placeholder::HoverFeed;
-    store.hover().is_some_and(|h| {
-        h.kind == ria_state::sidebar::HoverKind::Group && h.id == group && h.window_id == WINDOW
-    })
 }

@@ -18,7 +18,6 @@ use std::collections::BTreeSet;
 use ria_state::browser::SidebarSide;
 use ria_state::sidebar::{Target, TargetKind};
 
-use super::group_panel::{GroupNode, group_tab_ids};
 use crate::sidebar::kit::hover::{HoverCardFrame, HoverStore, Rect, hover_card_at};
 use crate::sidebar::kit::placeholder::{HoverFeed, HoverTiming, RowAnchors, anchor};
 
@@ -169,6 +168,45 @@ impl CardKind {
             id: id.into(),
         }
     }
+}
+
+/// A group as the walk reads it (`GroupPanelGroup`, `groupPanelRows.ts:3`), with its id.
+#[derive(Clone, Debug, PartialEq)]
+pub struct GroupNode {
+    pub id: String,
+    pub parent: Option<String>,
+    pub tab_ids: Vec<String>,
+}
+
+/// `groupTabIds` (`groupPanelRows.ts:6-24`): the tabs of the group, then of its child groups depth first, each
+/// tab once.
+pub fn group_tab_ids(groups: &[GroupNode], group_id: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut seen_groups: Vec<&str> = Vec::new();
+    fn walk<'a>(
+        groups: &'a [GroupNode],
+        id: &str,
+        seen_groups: &mut Vec<&'a str>,
+        out: &mut Vec<String>,
+    ) {
+        let Some(group) = groups.iter().find(|g| g.id == id) else {
+            return;
+        };
+        if seen_groups.contains(&group.id.as_str()) {
+            return;
+        }
+        seen_groups.push(&group.id);
+        for tab in &group.tab_ids {
+            if !out.contains(tab) {
+                out.push(tab.clone());
+            }
+        }
+        for child in groups.iter().filter(|g| g.parent.as_deref() == Some(id)) {
+            walk(groups, &child.id, seen_groups, out);
+        }
+    }
+    walk(groups, group_id, &mut seen_groups, &mut out);
+    out
 }
 
 /// The placeholder state of every store the card reads, and the record of the actions that ran.
