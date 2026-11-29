@@ -34,9 +34,18 @@ use plugin_rows::{SETTING_ALIASES, plugin_rows};
 use profile_rows::profile_rows;
 use ria_state::settings::Settings;
 use ria_state::shared::platform_chrome::ADVANCED_PANE_SYMBOL;
+use rune::{Cx, El, el};
 use shortcut_rows::shortcut_rows;
 use tab_rows::tab_rows;
 use types::{SettingRow, SettingSection, SettingsEnv, Shown};
+
+use crate::host::Host;
+
+/// The Settings window screen that `shell.rs` shows for `Route::Settings`. It draws nothing until the
+/// window issue replaces it; this issue owns the index data, not the screen (scaffold stub of #217).
+pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
+    el()
+}
 
 /// Declares [`SettingId`] from `Variant = "<pane>.<rowKey>"` rows.
 macro_rules! setting_ids {
