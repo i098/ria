@@ -477,7 +477,12 @@ impl<S: 'static> Slider<S> {
         }));
         if self.stacked {
             let body = match self.child {
-                Some(child) => row().gap(space::M).items_center().child(track).child(child),
+                Some(child) => row()
+                    .w_full()
+                    .gap(space::M)
+                    .items_center()
+                    .child(track)
+                    .child(child),
                 None => track,
             };
             return labelled(&self.label, body);
@@ -550,8 +555,13 @@ fn track<S: 'static>(t: Track<S>) -> El {
         .inert()
         .child(el().w_frac(clamp01(value) as f32))
         .child(thumb);
-    let inner = col().h(20.0).justify_center().child(bar).child(thumbs);
-    let mut track = el().px(THUMB / 2.0).child(inner.grow(1.0)).on_drag(
+    let inner = col()
+        .w_full()
+        .h(20.0)
+        .justify_center()
+        .child(bar)
+        .child(thumbs);
+    let mut track = el().w_full().px(THUMB / 2.0).child(inner).on_drag(
         move |s: &mut S, d: &mut Drag, _: &mut Tx| {
             // The bar starts after the half-thumb padding (ThemeControls.tsx:279, 290).
             let width = f64::from(d.w - THUMB);
