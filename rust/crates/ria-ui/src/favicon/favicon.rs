@@ -230,26 +230,34 @@ pub fn favicon_fallback(
     )
 }
 
-/// `Favicon` (`Favicon.tsx:10-46`).
-pub fn favicon(src: &dyn FaviconSource, props: &FaviconProps) -> El {
-    let look = Look::of(src.dark());
+/// `useFavicon` and the `direct` override (`Favicon.tsx:29-30`).
+fn resolve_props(
+    src: &dyn FaviconSource,
+    props: &FaviconProps,
+) -> Option<super::source::ResolvedFavicon> {
+    if let (Some(uri), true) = (&props.favicon, props.direct) {
+        let pixels = src
+            .resolve(&props.url, None, None)
+            .map(|r| r.pixels)
+            .unwrap_or_default();
+        return Some(super::source::ResolvedFavicon {
+            uri: uri.clone(),
+            profile_id: String::new(),
+            pixels,
+        });
+    }
     let declared = if props.direct {
         None
     } else {
         props.favicon.as_deref()
     };
-    let cached = src.resolve(&props.url, declared, props.profile_id.as_deref());
-    let resolved = match (&props.favicon, props.direct) {
-        (Some(uri), true) => Some(super::source::ResolvedFavicon {
-            uri: uri.clone(),
-            profile_id: String::new(),
-            pixels: src
-                .resolve(&props.url, None, None)
-                .map(|r| r.pixels)
-                .unwrap_or_default(),
-        }),
-        _ => cached,
-    };
+    src.resolve(&props.url, declared, props.profile_id.as_deref())
+}
+
+/// `Favicon` (`Favicon.tsx:10-46`).
+pub fn favicon(src: &dyn FaviconSource, props: &FaviconProps) -> El {
+    let look = Look::of(src.dark());
+    let resolved = resolve_props(src, props);
     let shape: Option<IconTheme> = if look.dark || props.direct {
         None
     } else {
