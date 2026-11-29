@@ -457,10 +457,11 @@ impl BarUi {
         self.spot = spot;
     }
 
-    /// The spring delay is over for the folder under the drag: the folder to open, once for each visit.
+    /// The spring delay is over for the folder under the drag: the folder to open, once for each visit. The repeat
+    /// of Rune lands on the deadline, and the clock of the frames rounds: less than a millisecond short is due.
     pub fn spring_due(&mut self, now: f64) -> Option<String> {
         let since = self.spring.as_ref()?.since?;
-        if now - since < spring_open() {
+        if now - since < spring_open() - 0.001 {
             return None;
         }
         self.spring.as_mut()?.since = None;
@@ -962,6 +963,22 @@ mod tests {
         assert!(
             ui.spot.is_none() && ui.spring.is_none(),
             "the end of a drag clears the timer"
+        );
+    }
+
+    #[test]
+    fn the_spring_is_due_on_the_first_repeat_of_rune() {
+        let mut ui = BarUi::default();
+        // The clock of the frames adds its steps: the first repeat lands a fraction short of the deadline.
+        let mut since = 0.0;
+        for _ in 0..48 {
+            since += 1.0 / 60.0;
+        }
+        ui.set_spot(Some(DropSpot::Into("work".into())), since);
+        assert_eq!(
+            ui.spring_due(1.35),
+            Some("work".into()),
+            "the delay is over on the first repeat"
         );
     }
 
