@@ -430,37 +430,22 @@ fn lit(frame: El, theme: &Theme) -> El {
         .hover_motion(eased(true), eased(false))
 }
 
-/// `FolderRow` (`FolderMenu.tsx:244-323`): the icon, the title and the chevron of a folder. A press opens a folder
-/// or a link, a rest of `hoverOpenMs` opens a folder or closes the deeper menus, and a drag moves the bookmark.
-fn folder_row<S: Host>(
-    theme: &Theme,
-    d: &RowData,
-    panel_key: &str,
-    level: usize,
-    width: f32,
-    any_drag: bool,
-) -> El {
-    let radius = row_radius();
+/// A full-size layer of a row that eases in while `on`: the plate or the drop ring.
+fn row_layer(on: bool) -> El {
+    el().absolute(0.0, 0.0)
+        .w_full()
+        .h_full()
+        .radius(row_radius())
+        .opacity(if on { 1.0 } else { 0.0 })
+        .opacity_motion(eased(on))
+        .inert()
+}
+
+/// The frame of a row: the plate, the drop ring, the icon, the title and the chevron of a folder.
+fn row_body(theme: &Theme, d: &RowData, width: f32, any_drag: bool) -> El {
     // `(hovered && !anyDrag) || open || dropInto` shows the plate.
-    let forced = d.open || d.drop_into;
-    let plate = el()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .radius(radius)
-        .fill(menu_row_fill(theme, false))
-        .opacity(if forced { 1.0 } else { 0.0 })
-        .opacity_motion(eased(forced))
-        .inert();
-    let ring = el()
-        .absolute(0.0, 0.0)
-        .w_full()
-        .h_full()
-        .radius(radius)
-        .border(bookmarks_bar::DROP_RING, theme.accent)
-        .opacity(if d.drop_into { 1.0 } else { 0.0 })
-        .opacity_motion(eased(d.drop_into))
-        .inert();
+    let plate = row_layer(d.open || d.drop_into).fill(menu_row_fill(theme, false));
+    let ring = row_layer(d.drop_into).border(bookmarks_bar::DROP_RING, theme.accent);
     let mut frame = row_frame(width)
         .child(plate)
         .child(ring)
@@ -491,52 +476,61 @@ fn folder_row<S: Host>(
                 )),
         );
     }
-    if !any_drag {
-        frame = lit(frame, theme);
+    if any_drag { frame } else { lit(frame, theme) }
+}
+
+/// The press of a row: a link opens in the mode of the press, a folder opens its child menu. Rune also sends the
+/// release that ended the drag of the row as its press; that press does nothing.
+fn press_row<S: Host>(s: &mut S, id: &str, url: Option<&str>, panel_key: &str, mods: rune::Mods) {
+    if !with_source(|bar| bar.ui.takes_press(id)) {
+        return;
     }
-    let (id, url, key) = (d.id.clone(), d.url.clone(), panel_key.to_owned());
-    let press = {
-        let (id, url, key) = (id.clone(), url.clone(), key.clone());
-        move |s: &mut S, tx: &mut rune::Tx| {
-            // Rune also sends the release that ended the drag of this row as its press.
-            if !with_source(|bar| bar.ui.takes_press(&id)) {
-                return;
-            }
-            match &url {
-                Some(url) => press_link(s, url, tx.mods(), false),
-                None => with_fixture(|f| open_child(f, &key, &id, false)),
-            }
+    match url {
+        Some(url) => press_link(s, url, mods, false),
+        None => with_fixture(|f| open_child(f, panel_key, id, false)),
+    }
+}
+
+/// A rest of `hoverOpenMs` on a row without a drag: a folder opens its child menu, a link closes the deeper menus.
+fn rest_on_row(id: &str, folder: bool, panel_key: &str, level: usize) {
+    with_fixture(|f| {
+        if f.bar.ui.drag.is_some() {
+            return;
         }
-    };
-    let hover = {
-        let (id, key, folder) = (id.clone(), key.clone(), d.folder);
-        move |_: &mut S, on: bool, _: &mut rune::Tx| {
-            if !on {
-                return;
-            }
-            with_fixture(|f| {
-                if f.bar.ui.drag.is_some() {
-                    return;
-                }
-                if folder {
-                    open_child(f, &key, &id, false);
-                } else {
-                    f.menus.close_above(level);
-                }
-            })
+        if folder {
+            open_child(f, panel_key, id, false);
+        } else {
+            f.menus.close_above(level);
         }
-    };
-    let (drag_id, drag_key, menu_id) = (id.clone(), key, id.clone());
+    })
+}
+
+/// `FolderRow` (`FolderMenu.tsx:244-323`): the icon, the title and the chevron of a folder. A press opens a folder
+/// or a link, a rest of `hoverOpenMs` opens a folder or closes the deeper menus, and a drag moves the bookmark.
+fn folder_row<S: Host>(
+    theme: &Theme,
+    d: &RowData,
+    panel_key: &str,
+    level: usize,
+    width: f32,
+    any_drag: bool,
+) -> El {
+    let (id, url, key, folder) = (d.id.clone(), d.url.clone(), panel_key.to_owned(), d.folder);
+    let (press_id, press_url, press_key) = (id.clone(), url.clone(), key.clone());
+    let (hover_id, hover_key) = (id.clone(), key.clone());
+    let (drag_id, menu_id) = (id.clone(), id.clone());
     let mut out = el()
         .key(format!("folder-row-{level}-{id}"))
         .w(width)
-        .child(frame)
+        .child(row_body(theme, d, width, any_drag))
         .role("menuitem")
         .label(d.title.clone())
         .offset(0.0, d.offset)
         .offset_motion(slide())
         .opacity(if d.dragging { 0.0 } else { 1.0 })
-        .on_press_tx(press)
+        .on_press_tx(move |s: &mut S, tx: &mut rune::Tx| {
+            press_row(s, &press_id, press_url.as_deref(), &press_key, tx.mods())
+        })
         .on_secondary_press(move |s: &mut S, _, _| {
             context_menu(s, MenuTarget::Node(menu_id.clone()))
         })
@@ -544,9 +538,13 @@ fn folder_row<S: Host>(
             Duration::from_millis(folder_menu::HOVER_OPEN_MS),
             Duration::ZERO,
         )
-        .on_hover_change(hover)
+        .on_hover_change(move |_: &mut S, on: bool, _: &mut rune::Tx| {
+            if on {
+                rest_on_row(&hover_id, folder, &hover_key, level);
+            }
+        })
         .on_drag(move |s: &mut S, g: &mut rune::Drag, tx: &mut rune::Tx| {
-            drag_row(s, &drag_id, &drag_key, g, tx)
+            drag_row(s, &drag_id, &key, g, tx)
         });
     if let Some(url) = url {
         out = out
