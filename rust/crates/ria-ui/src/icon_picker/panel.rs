@@ -25,7 +25,8 @@ use super::search::{icon_symbol, matches_terms, search_emoji, search_terms, symb
 use super::source::{PickerAction, PickerSymbol, with_source};
 use super::tokens::{PAD, SHADOW, WIDTH};
 use crate::host::Host;
-use crate::ui::controls::{IconButton, IconSize, Lit, Pill, SearchField};
+use crate::ui::controls::button::IconButton;
+use crate::ui::controls::{IconSize, Lit, Pill, SearchField};
 use crate::ui::floating::Panel;
 use crate::ui::floating::popover::timing_spring;
 use crate::ui::motion::duration;

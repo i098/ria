@@ -22,8 +22,8 @@ use rune::{Color, El, GrowthSpec, ScrollSpec, Spring, Tx, col, el, row, text};
 
 use super::search::{icon_symbol, same_icon};
 use super::tokens::{CELL, COLUMNS, EMOJI, HEADER, ROWS, SYMBOL, SYMBOL_BOX, cell_hover};
-use crate::ui::controls::button::press_scale;
-use crate::ui::controls::{IconButton, IconSize, Lit};
+use crate::ui::controls::button::{IconButton, press_scale};
+use crate::ui::controls::{IconSize, Lit};
 use crate::ui::motion::press::button_motion;
 use crate::ui::primitives::symbol;
 use crate::ui::theme::tokens::icon_button;
