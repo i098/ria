@@ -22,7 +22,8 @@ use super::tokens::{
 };
 use crate::host::Host;
 use crate::plugins::chrome::page_bar_buttons::icon_palette;
-use crate::ui::controls::{ButtonHit, ContextMenu, IconButton, Lit};
+use crate::ui::controls::button::IconButton;
+use crate::ui::controls::{ButtonHit, ContextMenu, Lit};
 use crate::ui::motion::curve;
 use crate::ui::primitives::symbol;
 use crate::ui::theme::{Theme, ToolbarPalette, WeightName};

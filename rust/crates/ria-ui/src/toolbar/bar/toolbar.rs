@@ -43,7 +43,8 @@ use crate::plugins::chrome::fixture::WINDOW as PLUGINS_WINDOW;
 use crate::plugins::chrome::page_bar_buttons::icon_palette;
 use crate::plugins::chrome::toolbar_items::plugin_toolbar_items;
 use crate::sidebar::address_bar::field_fill::{field_site_button, load_fill, sidebar_field_fill};
-use crate::ui::controls::{ButtonHit, IconButton, IconLook, Lit};
+use crate::ui::controls::button::IconButton;
+use crate::ui::controls::{ButtonHit, IconLook, Lit};
 use crate::ui::floating::{GlassFill, GlassState, GlassSurface, use_glass};
 use crate::ui::motion::curve;
 use crate::ui::primitives::{Divider, Text, gradient_fill, symbol};
@@ -491,6 +492,71 @@ fn host_and_trail(palette: &ToolbarPalette, pane: &Pane, hovered: bool, full: bo
         }))
 }
 
+/// The plate behind the field: glass when the controls draw glass, else the pill fill on hover (Toolbar.tsx:223-226).
+fn field_plate(theme: &Theme, palette: &ToolbarPalette, radius: f32, hovered: bool) -> Option<El> {
+    let plate = if use_glass(GlassSurface::Controls) {
+        let state = if hovered {
+            GlassState::Lit
+        } else {
+            GlassState::Rest
+        };
+        GlassFill::new(radius).state(state).build(theme)
+    } else if hovered {
+        el().radius(radius).fill(palette.pill)
+    } else {
+        return None;
+    };
+    Some(
+        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+            .inert()
+            .child(plate.w_full().h_full()),
+    )
+}
+
+/// The insecure lock (Toolbar.tsx:228-237): destructive for a certificate error; a press opens Site Controls.
+fn lock_button<S: Host>(
+    theme: &Theme,
+    palette: &ToolbarPalette,
+    pane: &Pane,
+    height: f32,
+) -> Option<El> {
+    let color = match pane.insecure? {
+        Insecure::CertificateError => theme.destructive,
+        Insecure::Insecure => palette.secondary,
+    };
+    let tab = pane.tab.clone();
+    Some(
+        el().pl(LOCK_LEFT)
+            .role("button")
+            .label("Connection is not secure")
+            .help("Connection is not secure")
+            .on_press(move |s: &mut S| handlers::toggle_site_controls(s, &tab))
+            .child(el().size(LOCK_WIDTH, height).center().child(symbol(
+                LOCK_ICON,
+                12.0,
+                WeightName::Regular,
+                color,
+            ))),
+    )
+}
+
+/// The text of the field: the full url in monospace in developer mode (Toolbar.tsx:240-244), else the host and
+/// the trail.
+fn field_text(palette: &ToolbarPalette, pane: &Pane, hovered: bool, full: bool) -> El {
+    if !pane.developer_mode {
+        return host_and_trail(palette, pane, hovered, full);
+    }
+    let style = TextStyle {
+        family: mono_face(),
+        ..font(TypeSize::Body)
+    };
+    text(without_user_info(&pane.url))
+        .font(style)
+        .color(palette.text)
+        .single_line()
+        .truncate_middle()
+}
+
 /// `ToolbarUrlField` (Toolbar.tsx:210-279), laid out by its parent.
 fn url_field<S: Host>(
     look: &Look,
@@ -501,74 +567,31 @@ fn url_field<S: Host>(
 ) -> El {
     let (theme, palette, r) = (look.theme, look.palette, &look.reads);
     let hovered = pane.hovered || pane.site_controls;
-    let mut field = row()
-        .key(format!("toolbar-field-{}", pane.tab))
-        .h(row_.field)
-        .radius(row_.field_radius)
-        .items_center()
-        .no_window_drag();
-    if use_glass(GlassSurface::Controls) {
-        let state = if hovered {
-            GlassState::Lit
-        } else {
-            GlassState::Rest
-        };
-        field = field.child(GlassFill::new(row_.field_radius).state(state).build(theme));
-    } else if hovered {
-        field = field.fill(palette.pill);
-    }
-    if let (true, true, Some(w)) = (load_fill, pane.is_loading, width) {
+    let loading = width.filter(|_| load_fill && pane.is_loading).map(|w| {
         let color = load_fill_color(palette, theme.accent);
-        field = field.child(load_plates(
-            color,
-            pane.progress,
-            w,
-            row_.field,
-            row_.field_radius,
-        ));
-    }
-    if let Some(level) = pane.insecure {
-        let color = match level {
-            Insecure::CertificateError => theme.destructive,
-            Insecure::Insecure => palette.secondary,
-        };
-        let tab = pane.tab.clone();
-        field = field.child(
-            el().pl(LOCK_LEFT)
-                .role("button")
-                .label("Connection is not secure")
-                .help("Connection is not secure")
-                .on_press(move |s: &mut S| handlers::toggle_site_controls(s, &tab))
-                .child(el().size(LOCK_WIDTH, row_.field).center().child(symbol(
-                    LOCK_ICON,
-                    12.0,
-                    WeightName::Regular,
-                    color,
-                ))),
-        );
-    }
-    let text_left = if pane.insecure.is_some() {
+        load_plates(color, pane.progress, w, row_.field, row_.field_radius)
+    });
+    let lock = lock_button::<S>(theme, palette, pane, row_.field);
+    let text_left = if lock.is_some() {
         LOCK_GAP
     } else {
         url_text_left(false)
     };
-    let content = if pane.developer_mode {
-        let style = TextStyle {
-            family: mono_face(),
-            ..font(TypeSize::Body)
-        };
-        text(without_user_info(&pane.url))
-            .font(style)
-            .color(palette.text)
-            .single_line()
-            .truncate_middle()
-    } else {
-        host_and_trail(palette, pane, hovered, r.show_full_url)
-    };
-    field = field.child(address_press::<S>(content, pane, text_left, row_.field));
-    if field_buttons_shown(r.buttons, hovered) {
-        field = field.child(field_buttons::<S>(theme, palette, pane));
-    }
+    let content = field_text(palette, pane, hovered, r.show_full_url);
+    let field = row()
+        .key(format!("toolbar-field-{}", pane.tab))
+        .h(row_.field)
+        .radius(row_.field_radius)
+        .items_center()
+        .no_window_drag()
+        .children(field_plate(theme, palette, row_.field_radius, hovered))
+        .children(loading)
+        .children(lock)
+        .child(address_press::<S>(content, pane, text_left, row_.field))
+        .children(
+            field_buttons_shown(r.buttons, hovered)
+                .then(|| field_buttons::<S>(theme, palette, pane)),
+        );
     track_hover::<S>(field, &pane.tab)
 }
 
