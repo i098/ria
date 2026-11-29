@@ -13,6 +13,7 @@
 use rune::{Anim, AnimExt, Curve};
 
 use crate::ui::motion::motion::Ease;
+use crate::ui::motion::{curve, duration};
 use crate::ui::theme::layout;
 
 /// `DOCK_SLIDE_CURVE` and `DOCK_SLIDE` (`tokens.ts:94-95`): the dock slides 200 ms on this bezier (A-058).
