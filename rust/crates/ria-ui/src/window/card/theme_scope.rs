@@ -20,10 +20,9 @@ use ria_state::browser::is_incognito_profile;
 
 use crate::ui::floating::glass::GlassLook;
 use crate::ui::floating::{glass_look, set_glass_look};
+use crate::ui::theme::scope::with_toolbar_row;
 use crate::ui::theme::theme::{LookSource, Theme, scoped_theme};
-use crate::ui::theme::{
-    ToolbarRowKind, theme_source, with_page_theme, with_theme_override, with_toolbar_row,
-};
+use crate::ui::theme::{ToolbarRowKind, theme_source, with_page_theme, with_theme_override};
 
 /// `liquidGlass` (`Glass.tsx`): whether the platform draws liquid glass. Ria has no glass material yet.
 const LIQUID_GLASS: bool = false;

@@ -146,27 +146,31 @@ impl Default for PlaceholderCard {
     }
 }
 
+/// The `RIA_CARD` tokens and what each sets on the card.
+const SCENE: &[(&str, fn(&mut PlaceholderCard))] = &[
+    ("single", |c| c.split = false),
+    ("stacked", |c| c.stacked = true),
+    ("sidebar", PlaceholderCard::toggle_tab_layout),
+    ("small", |c| c.small_window = true),
+    ("minimal", |c| c.minimalism = true),
+    ("auto-hide", |c| c.hide_while_scrolling = true),
+    ("fullscreen", |c| c.fullscreen = true),
+    ("frameless", |c| c.page_frame_inset = 0.0),
+    ("developer", |c| c.developer_mode = true),
+    ("compact", |c| c.compact_toolbar = true),
+    ("bar-always", |c| c.bar_mode = BarMode::Always),
+    ("empty", |c| c.single_tab = "tab-empty".into()),
+    ("light", |c| c.dark = Some(false)),
+    ("dark", |c| c.dark = Some(true)),
+];
+
 impl PlaceholderCard {
     /// The card of the `RIA_CARD` tokens (see the module notes).
     pub fn from_scene(tokens: &str) -> PlaceholderCard {
         let mut card = PlaceholderCard::default();
         for token in tokens.split(',').map(str::trim) {
-            match token {
-                "single" => card.split = false,
-                "stacked" => card.stacked = true,
-                "sidebar" => card.toggle_tab_layout(),
-                "small" => card.small_window = true,
-                "minimal" => card.minimalism = true,
-                "auto-hide" => card.hide_while_scrolling = true,
-                "fullscreen" => card.fullscreen = true,
-                "frameless" => card.page_frame_inset = 0.0,
-                "developer" => card.developer_mode = true,
-                "compact" => card.compact_toolbar = true,
-                "bar-always" => card.bar_mode = BarMode::Always,
-                "empty" => card.single_tab = "tab-empty".into(),
-                "light" => card.dark = Some(false),
-                "dark" => card.dark = Some(true),
-                _ => {}
+            if let Some((_, apply)) = SCENE.iter().find(|(name, _)| *name == token) {
+                apply(&mut card);
             }
         }
         card
