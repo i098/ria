@@ -243,14 +243,13 @@ fn clocks(
                     r.demo = Some((id, Run::new(demo_for(id).duration)));
                 }
             }
-            None if r.demo.is_some() => {
-                if r.clearing
+            None if r.demo.is_some()
+                && r.clearing
                     .get_or_insert_with(|| Run::new(RETAIN_MS))
-                    .done(now)
-                {
-                    r.demo = None;
-                    r.clearing = None;
-                }
+                    .done(now) =>
+            {
+                r.demo = None;
+                r.clearing = None;
             }
             None => {}
         }
@@ -402,12 +401,14 @@ fn theme_backdrop(theme: &ProfileTheme, dark: bool) -> El {
     let props = backdrop_props(&resolve_theme(theme, dark), dark);
     let colors: Vec<Color> = props
         .theme_colors
-        .chunks_exact(4)
-        .map(|c| Color {
-            r: c[0] as f32,
-            g: c[1] as f32,
-            b: c[2] as f32,
-            a: c[3] as f32,
+        .as_chunks::<4>()
+        .0
+        .iter()
+        .map(|&[r, g, b, a]| Color {
+            r: r as f32,
+            g: g as f32,
+            b: b as f32,
+            a: a as f32,
         })
         .collect();
     let last = colors.len().saturating_sub(1).max(1) as f32;
