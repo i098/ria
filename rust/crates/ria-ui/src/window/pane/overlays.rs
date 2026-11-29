@@ -213,6 +213,7 @@ fn unresponsive_dialog<S: 'static>(tab: &str) -> El {
         .primary(true)
         .build(&theme, answer(false));
     let content = col()
+        .w_full()
         .child(dialog_title(
             "Page Unresponsive",
             None,
