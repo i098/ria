@@ -111,6 +111,7 @@ impl OnboardingFlow for FlowSeed {
     fn questions(&self, step: OnboardingStep) -> usize {
         match step {
             OnboardingStep::Layout => 3,
+            OnboardingStep::Tabs => 6,
             _ => 1,
         }
     }
