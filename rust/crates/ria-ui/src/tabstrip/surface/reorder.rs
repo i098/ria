@@ -56,7 +56,8 @@ mod tests {
             ],
             4.0,
         );
-        assert_eq!(reorder_offsets(&g, 0, 2), vec![134.0, -104.0, -104.0]);
+        // b and c close up by a's width and gap; a lands after c at 54 + 80 + 4.
+        assert_eq!(reorder_offsets(&g, 0, 2), vec![138.0, -104.0, -104.0]);
         assert_eq!(room_offset(&g, 0, Some(2), 1), -104.0);
         assert_eq!(room_offset(&g, 0, Some(2), 0), 0.0);
         assert_eq!(room_offset(&g, 0, None, 1), 0.0);

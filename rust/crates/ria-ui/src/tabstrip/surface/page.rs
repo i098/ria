@@ -174,7 +174,7 @@ fn tab_chip(theme: &Theme, title: &str, width: f32, selected: bool) -> El {
 }
 
 /// One top slot of the strip: a tab or the members of a group after its chip.
-fn slot_body<S: Host>(
+fn slot_body(
     theme: &Theme,
     store: &StripFixture,
     profile: &str,
@@ -302,7 +302,7 @@ pub fn strip_page<S: Host>(
         }
         let width = g.slots.get(index).map_or(0.0, |s| s.width);
         let mut slot = slot_look(
-            slot_body::<S>(theme, store, profile, &fit, entry),
+            slot_body(theme, store, profile, &fit, entry),
             &g,
             drag,
             index,
