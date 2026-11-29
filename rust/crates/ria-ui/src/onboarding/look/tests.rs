@@ -3,8 +3,12 @@
 // This file is a Rust port of that file, with changes.
 
 use ria_state::settings::SettingsInterfaceStyle as Style;
+use ria_state::shared::profile_look::ProfileColor;
 
-use super::look_step::{color_picked, frame_from_slider, frame_picked, style_picked, tint_amount};
+use super::look_step::{
+    accent, color_picked, frame_from_slider, frame_picked, style_picked, tint_amount,
+};
+use crate::settings::theme::placeholder::{placeholder_theme, preset};
 
 #[test]
 fn the_frame_picked_line_is_empty_for_the_default_and_names_edge_to_edge_and_other_widths() {
@@ -37,4 +41,18 @@ fn the_color_picked_line_names_the_theme_and_marks_an_edit() {
     assert_eq!(color_picked(Some("Blue"), false), ["Blue theme"]);
     assert_eq!(color_picked(Some("Blue"), true), ["Blue theme, edited"]);
     assert!(color_picked(None, false).is_empty());
+}
+
+#[test]
+fn the_preview_accent_is_the_swatch_of_the_color_unless_a_theme_gives_its_own() {
+    assert_eq!(
+        accent(None, Some(ProfileColor::Blue)),
+        preset(ProfileColor::Blue).swatch
+    );
+    assert_eq!(accent(None, None), preset(ProfileColor::Plum).swatch);
+    assert_ne!(
+        accent(Some(&placeholder_theme()), Some(ProfileColor::Blue)),
+        preset(ProfileColor::Blue).swatch,
+        "an edited theme wins over the color"
+    );
 }

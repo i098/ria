@@ -15,6 +15,8 @@
 //!   placeholder until a store slice calls [`set_swatches`].
 //! - `previewLive` changes the real window in Ardia. Until `state/settings` lands the mock window is the live
 //!   preview: it reads the draft on each frame, so each pick shows at once, and it crossfades light and dark.
+//! - `MockPanel` and `StylePanel` of the frame draw the sample profile until `state/profiles` lands. This step draws
+//!   both for the profile of the onboarding window, so the preview follows the picked colour (`useAccent`).
 //! - `liquidGlass` is true: Ria targets macOS 26, so the style question is always asked.
 //! - `noteOnboardingStyle` (telemetry) is not ported. `RIA_OPEN=onboarding-look` opens the card at this step.
 
@@ -27,21 +29,26 @@ use ria_state::settings::{
     Settings, SettingsAppearance, SettingsBookmarksBar, SettingsInterfaceStyle,
 };
 use ria_state::shared::platform_terms::PLATFORM_TERMS;
-use ria_state::shared::profile_look::{PresetLookFields, ProfileColor, ProfileTheme};
+use ria_state::shared::profile_look::{PresetLookFields, ProfileColor, ProfileTheme, theme_accent};
 use ria_state::shared::window_layout::{PAGE_FRAME, PageFrameSettings, page_frame_inset};
-use rune::{Cx, El, Tx, col, el, row};
+use rune::{Color, Cx, El, Tx, col, el, row};
 
 use crate::host::Host;
 use crate::onboarding::frame::choice_list::{ChoiceOption, choice_list, mock_focus};
 use crate::onboarding::frame::option_card::{Control, OptionCard};
 use crate::onboarding::frame::parts::{RowOption, card, close, option_row};
-use crate::onboarding::frame::screen::{mock_panel, screen_settings, style_panel};
+use crate::onboarding::frame::screen::{MOCK_SIZE, hovered_style, screen_settings};
 use crate::onboarding::frame::step_layout::{StepActions, StepLayout};
 use crate::onboarding::frame::with_flow;
-use crate::onboarding::preview_window::exports::PreviewId;
+use crate::onboarding::preview_window::exports::{
+    MockProfile, MockWindow, PreviewId, mock_window, sample_mock_profile, style_preview,
+};
 use crate::route::Route;
 use crate::settings::appearance::placeholder::{choose_app_icon, placeholder_app_icons};
-use crate::settings::theme::placeholder::{placeholder_presets, theme_source, update_theme_source};
+use crate::settings::theme::placeholder::{
+    placeholder_presets, preset, theme_source, update_theme_source,
+};
+use crate::settings::theme::theme_controls::hex_color;
 use crate::settings::theme::{Slider, ThemePicker};
 use crate::ui::primitives::Text;
 use crate::ui::theme::look::{RadiusName, TypeSize, radius};
@@ -177,8 +184,12 @@ pub trait ThemeSwatches {
     fn presets(&self) -> Vec<(ProfileColor, String)>;
     /// The profile's colour (`p?.color`).
     fn current(&self) -> Option<ProfileColor>;
+    /// The profile's edited theme (`p?.theme`).
+    fn theme(&self) -> Option<ProfileTheme>;
     /// Whether the profile has an edited theme (`!!p?.theme`).
-    fn edited(&self) -> bool;
+    fn edited(&self) -> bool {
+        self.theme().is_some()
+    }
     /// `previewColor`.
     fn preview_color(&mut self, color: ProfileColor);
     /// `previewTheme`.
@@ -223,8 +234,8 @@ impl ThemeSwatches for SwatchSeed {
     fn current(&self) -> Option<ProfileColor> {
         SwatchSeed::fields().map(|f| f.color)
     }
-    fn edited(&self) -> bool {
-        SwatchSeed::fields().is_some_and(|f| f.theme.is_some())
+    fn theme(&self) -> Option<ProfileTheme> {
+        SwatchSeed::fields().and_then(|f| f.theme)
     }
     fn preview_color(&mut self, color: ProfileColor) {
         self.record();
@@ -333,6 +344,18 @@ pub fn color_picked(name: Option<&str>, edited: bool) -> Vec<String> {
     }
 }
 
+/// `useAccent` (Screen.tsx:25-28): the accent of the profile of the onboarding window. An edited theme gives its
+/// own accent; else the swatch of the colour, and plum without a colour.
+pub fn accent(theme: Option<&ProfileTheme>, color: Option<ProfileColor>) -> Color {
+    theme.map_or_else(
+        || preset(color.unwrap_or(ProfileColor::Plum)).swatch,
+        |t| hex_color(&theme_accent(&t.look)),
+    )
+}
+
+/// `windowCornerRadius()` of the style preview, as the frame's screen module takes it.
+const CORNER: f32 = 16.0;
+
 /// The look step: the step inside the onboarding card, or for `Route::OnboardingLook` the card itself, opened at
 /// this step.
 pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
@@ -377,10 +400,34 @@ fn step_view<S: Host>(cx: &mut Cx<S>) -> El {
         QuestionId::SiteColor => site_color_page::<S>(&values),
         QuestionId::LookMore => look_more_page::<S>(&values),
     };
+    let (color, theme) = with_swatches(|w| (w.current(), w.theme()));
+    let profile = MockProfile {
+        accent: accent(theme.as_ref(), color),
+        theme,
+        system_dark: sample_mock_profile().system_dark,
+    };
+    let focus = mock_focus();
     let preview = if page.style_preview {
-        style_panel(&mock, mock_focus())
+        style_preview(
+            &mock,
+            profile.accent,
+            None,
+            hovered_style(focus),
+            profile.system_dark,
+            CORNER,
+        )
     } else {
-        mock_panel(cx, "onboarding-look-mock", &mock, mock_focus(), None)
+        // `MockPanel` without an overlay (Screen.tsx:34-57).
+        el().center()
+            .child(el().size(MOCK_SIZE.0, MOCK_SIZE.1).child(mock_window(
+                cx,
+                MockWindow {
+                    key: "onboarding-look-mock",
+                    settings: &mock,
+                    profile: &profile,
+                    focus,
+                },
+            )))
     };
     build_page(cx, page, preview)
 }
@@ -659,7 +706,7 @@ fn frame_page<S: Host>(values: &Settings) -> Page {
         body: col()
             .gap(space::ML)
             .children(cards)
-            .child(el().pt(space::M).child(slider)),
+            .child(slider.mt(space::M)),
         style_preview: false,
     }
 }
