@@ -58,6 +58,10 @@ const NOISE_PIXELS: u32 = 256;
 pub type OnValue<S> = Rc<dyn Fn(&mut S, f64, bool)>;
 /// A theme change handler: the state, the new theme and whether the gesture settled.
 pub type OnTheme<S> = Rc<dyn Fn(&mut S, ProfileTheme, bool)>;
+/// A press handler.
+pub type OnPress<S> = Rc<dyn Fn(&mut S)>;
+/// A selection handler: the state and the picked index.
+pub type OnSelect<S> = Rc<dyn Fn(&mut S, usize)>;
 
 fn clamp01(v: f64) -> f64 {
     v.clamp(0.0, 1.0)
@@ -282,9 +286,9 @@ fn knob_at(stops: &[ThemeStop], (x, y): (f64, f64)) -> Option<usize> {
 pub struct ColorPad<S> {
     pub theme: ProfileTheme,
     pub selected: usize,
-    pub on_select: Rc<dyn Fn(&mut S, usize)>,
+    pub on_select: OnSelect<S>,
     pub on_change: OnTheme<S>,
-    pub on_begin: Option<Rc<dyn Fn(&mut S)>>,
+    pub on_begin: Option<OnPress<S>>,
     /// The stops a dragged knob snaps back to.
     pub start: Option<Vec<ThemeStop>>,
 }

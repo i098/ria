@@ -28,8 +28,8 @@ use rune::{El, SpringPair, Transition, col, el, row};
 
 use super::placeholder::{placeholder_presets, preset, theme_source, update_theme_source};
 use super::theme_controls::{
-    ColorPad, LABEL, OnTheme, Slider, direction_dial, hex_color, labelled, lightness_bar, preview,
-    stop_colors, theme_swatch,
+    ColorPad, LABEL, OnPress, OnTheme, Slider, direction_dial, hex_color, labelled, lightness_bar,
+    preview, stop_colors, theme_swatch,
 };
 use crate::settings::form::{Row, SectionHeader, group, hovered, track_hover};
 use crate::settings::index::SettingId;
@@ -43,6 +43,11 @@ use crate::ui::primitives::{Swatch, Text};
 use crate::ui::theme::look::TypeSize;
 use crate::ui::theme::tokens::{space, swatch};
 use crate::ui::theme::use_theme;
+
+/// A preset handler: the state and the picked preset colour.
+pub type OnPreset<S> = Rc<dyn Fn(&mut S, ProfileColor)>;
+/// A theme write handler: the state and the theme to store (`None` clears it).
+pub type OnThemeWrite<S> = Rc<dyn Fn(&mut S, Option<ProfileTheme>)>;
 
 /// The modes of the Appearance row (ThemeEditor.tsx:20-24).
 const MODES: [(ThemeMode, &str, &str); 3] = [
@@ -286,12 +291,12 @@ pub fn theme_section<S: 'static>(key: &str, profile_id: &str, anchor: SettingId)
     .edits(draft.profile.clone())
     .key(key)
     .build();
-    let reset: Option<Rc<dyn Fn(&mut S)>> = draft.stored.is_some().then(|| {
+    let reset: Option<OnPress<S>> = draft.stored.is_some().then(|| {
         let draft = Rc::clone(&draft);
         Rc::new(move |_: &mut S| {
             draft.cancel();
             update_theme_source(|s| s.reset_preset(&draft.profile_id));
-        }) as Rc<dyn Fn(&mut S)>
+        }) as OnPress<S>
     });
     let editor = ThemeEditor {
         key: format!("{key}:editor"),
@@ -328,7 +333,7 @@ fn on_draft_change<S: 'static>(draft: &Rc<ThemeDraft>) -> OnTheme<S> {
     })
 }
 
-fn on_begin<S: 'static>(draft: &Rc<ThemeDraft>) -> Rc<dyn Fn(&mut S)> {
+fn on_begin<S: 'static>(draft: &Rc<ThemeDraft>) -> OnPress<S> {
     let draft = Rc::clone(draft);
     Rc::new(move |_: &mut S| draft.begin())
 }
@@ -338,9 +343,9 @@ pub struct ThemePicker<S> {
     pub window_id: String,
     pub size: f32,
     pub gap: f32,
-    pub on_preset: Option<Rc<dyn Fn(&mut S, ProfileColor)>>,
+    pub on_preset: Option<OnPreset<S>>,
     /// Takes the theme writes in place of the profile.
-    pub on_theme: Option<Rc<dyn Fn(&mut S, Option<ProfileTheme>)>>,
+    pub on_theme: Option<OnThemeWrite<S>>,
 }
 
 impl<S: 'static> ThemePicker<S> {
@@ -406,7 +411,7 @@ impl<S: 'static> ThemePicker<S> {
                 }
             })
         };
-        let reset: Option<Rc<dyn Fn(&mut S)>> = draft.stored.is_some().then(|| {
+        let reset: Option<OnPress<S>> = draft.stored.is_some().then(|| {
             let draft = Rc::clone(&draft);
             Rc::new(move |s: &mut S| {
                 draft.cancel();
@@ -414,7 +419,7 @@ impl<S: 'static> ThemePicker<S> {
                     Some(f) => f(s, None),
                     None => update_theme_source(|src| src.reset_preset(&draft.profile_id)),
                 }
-            }) as Rc<dyn Fn(&mut S)>
+            }) as OnPress<S>
         });
         let editor = ThemeEditor {
             key: format!("{key}:editor"),
@@ -452,7 +457,7 @@ fn fade_in(key: String, child: El) -> El {
 /// `ThemeSwatches` (ThemeEditor.tsx:145-173): one swatch per preset colour, in a wrapping radio group.
 pub struct ThemeSwatches<S> {
     pub color: Option<ProfileColor>,
-    pub on_preset: Rc<dyn Fn(&mut S, ProfileColor)>,
+    pub on_preset: OnPreset<S>,
     /// The profile whose edited presets draw as gradients.
     pub edits: Option<PresetLookFields>,
     pub size: f32,
@@ -549,9 +554,9 @@ pub struct ThemeEditor<S> {
     pub theme: ProfileTheme,
     pub full: Option<Full>,
     pub on_change: OnTheme<S>,
-    pub on_reset: Option<Rc<dyn Fn(&mut S)>>,
+    pub on_reset: Option<OnPress<S>>,
     pub reset_label: Option<String>,
-    pub on_begin: Option<Rc<dyn Fn(&mut S)>>,
+    pub on_begin: Option<OnPress<S>>,
     pub start: Option<ProfileTheme>,
 }
 
