@@ -67,6 +67,7 @@ pub fn view<S: Host>() -> El {
     };
     sheet::<S>(SheetSize::S, true, |s: &mut S, _| close(s)).build("reset-id-sheet", || {
         col()
+            .w_full()
             .child(dialog_title(
                 identity_copy::RESET_TITLE,
                 None,

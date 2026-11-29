@@ -178,6 +178,7 @@ pub fn whats_sent_sheet<S: Host>() -> El {
         .build(&use_theme(), close::<S>);
     sheet::<S>(SheetSize::L, true, |s: &mut S, _| close(s)).build("whats-sent-sheet", || {
         col()
+            .w_full()
             .min_h(0.0)
             .shrink()
             .child(dialog_title(
