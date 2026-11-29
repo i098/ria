@@ -133,6 +133,27 @@ fn is_ancestor(ancestor: usize, host: usize, views: &[Measured]) -> bool {
     false
 }
 
+/// The shift of a view that sits beside openings and moved and narrowed by exactly what they took.
+fn squeeze(beside: &[&Opening], was: Frame, now: Frame) -> Option<f32> {
+    let grow_of = |side: Align| {
+        beside
+            .iter()
+            .filter(|o| o.side == side)
+            .map(|o| o.grow)
+            .sum::<f32>()
+    };
+    let (dx, dw) = (grow_of(Align::Start), -grow_of(Align::End));
+    let before = beside.iter().any(|o| {
+        o.side == Align::Start && near(right(o.was), was[0]) && near(right(o.now), now[0])
+    });
+    let after = beside.iter().any(|o| {
+        o.side == Align::End && near(o.was[0], right(was)) && near(o.now[0], right(now))
+    });
+    let dw = -dx + dw;
+    let fits = near(now[0] - was[0], dx) && near(now[2] - was[2], dw);
+    ((before || after) && fits).then_some(dx)
+}
+
 /// `hoverSlotOpenings` (`hoverShift.ts:136-163`): the hosts whose change a slot opening
 /// explains. Each is the slot itself, a view beside it that gave up as much width as the slot
 /// took, or a view inside such a neighbour that moved with it and kept its size.
@@ -152,27 +173,9 @@ pub fn hover_slot_openings(views: &[Measured]) -> Vec<usize> {
             continue;
         }
         let beside: Vec<&Opening> = openings.iter().filter(|o| o.parent == v.parent).collect();
-        let grow_of = |side: Align| {
-            beside
-                .iter()
-                .filter(|o| o.side == side)
-                .map(|o| o.grow)
-                .sum::<f32>()
+        let Some(dx) = squeeze(&beside, *was, *now) else {
+            continue;
         };
-        let (dx, dw) = (grow_of(Align::Start), -grow_of(Align::End));
-        let before = beside.iter().any(|o| {
-            o.side == Align::Start && near(right(o.was), was[0]) && near(right(o.now), now[0])
-        });
-        let after = beside.iter().any(|o| {
-            o.side == Align::End && near(o.was[0], right(*was)) && near(o.now[0], right(*now))
-        });
-        if !(before || after) {
-            continue;
-        }
-        let dw = -dx + dw;
-        if !near(now[0] - was[0], dx) || !near(now[2] - was[2], dw) {
-            continue;
-        }
         allowed.push(v.host);
         squeezed.push((v.host, dx));
     }
