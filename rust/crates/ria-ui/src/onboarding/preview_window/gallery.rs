@@ -319,10 +319,144 @@ fn pager<S: 'static>(index: usize, count: usize, ink: Color, go: fn(usize)) -> E
         .child(Push::new("Next").build(&theme, move |_: &mut S| go((index + 1).min(count - 1))))
 }
 
-/// The sample settings of the live mock (`setGalleryMock`).
+/// One sample setting of the live mock (`setGalleryMock`): its caption, control id, options, value and setter.
+struct Control {
+    name: &'static str,
+    id: &'static str,
+    options: &'static [(&'static str, &'static str)],
+    get: fn(&GalleryMock) -> &'static str,
+    set: fn(&mut GalleryMock, &'static str),
+}
+
+/// The accents the live mock offers.
+const ACCENTS: [(&str, ProfileColor); 4] = [
+    ("plum", ProfileColor::Plum),
+    ("blue", ProfileColor::Blue),
+    ("green", ProfileColor::Green),
+    ("orange", ProfileColor::Orange),
+];
+
+/// The value of a two-way control: `on` when `flag` is set, else `off`.
+fn pick_of(flag: bool, on: &'static str, off: &'static str) -> &'static str {
+    if flag { on } else { off }
+}
+
+const CONTROLS: &[Control] = &[
+    Control {
+        name: "Tabs",
+        id: "preview-gallery-tabs",
+        options: &[("sidebar", "Sidebar"), ("top", "Top")],
+        get: |m| {
+            pick_of(
+                m.settings.tab_layout == SettingsTabLayout::Top,
+                "top",
+                "sidebar",
+            )
+        },
+        set: |m, v| {
+            m.settings.tab_layout = if v == "top" {
+                SettingsTabLayout::Top
+            } else {
+                SettingsTabLayout::Sidebar
+            };
+        },
+    },
+    Control {
+        name: "Address",
+        id: "preview-gallery-address",
+        options: &[("toolbar", "Toolbar"), ("sidebar", "Sidebar")],
+        get: |m| {
+            pick_of(
+                m.settings.address_bar == SettingsAddressBar::Sidebar,
+                "sidebar",
+                "toolbar",
+            )
+        },
+        set: |m, v| {
+            m.settings.address_bar = if v == "sidebar" {
+                SettingsAddressBar::Sidebar
+            } else {
+                SettingsAddressBar::Toolbar
+            };
+        },
+    },
+    Control {
+        name: "Appearance",
+        id: "preview-gallery-appearance",
+        options: &[("auto", "Auto"), ("light", "Light"), ("dark", "Dark")],
+        get: |m| match m.settings.appearance {
+            SettingsAppearance::Auto => "auto",
+            SettingsAppearance::Light => "light",
+            SettingsAppearance::Dark => "dark",
+        },
+        set: |m, v| {
+            m.settings.appearance = match v {
+                "auto" => SettingsAppearance::Auto,
+                "dark" => SettingsAppearance::Dark,
+                _ => SettingsAppearance::Light,
+            };
+        },
+    },
+    Control {
+        name: "System",
+        id: "preview-gallery-system",
+        options: &[("light", "Light"), ("dark", "Dark")],
+        get: |m| pick_of(m.profile.system_dark, "dark", "light"),
+        set: |m, v| m.profile.system_dark = v == "dark",
+    },
+    Control {
+        name: "Website color",
+        id: "preview-gallery-site",
+        options: &[("on", "On"), ("off", "Off")],
+        get: |m| pick_of(m.settings.extend_website_color, "on", "off"),
+        set: |m, v| m.settings.extend_website_color = v == "on",
+    },
+    Control {
+        name: "Page frame",
+        id: "preview-gallery-frame",
+        options: &[("0", "0"), ("4", "4"), ("9", "9"), ("12", "12")],
+        get: |m| match m.settings.page_frame.0 as u8 {
+            0 => "0",
+            4 => "4",
+            12 => "12",
+            _ => "9",
+        },
+        set: |m, v| m.settings.page_frame = Number(v.parse().unwrap_or(9.0)),
+    },
+    Control {
+        name: "Accent",
+        id: "preview-gallery-accent",
+        options: &[
+            ("plum", "Plum"),
+            ("blue", "Blue"),
+            ("green", "Green"),
+            ("orange", "Orange"),
+        ],
+        get: |m| {
+            ACCENTS
+                .iter()
+                .find(|&&(_, c)| accent(c) == m.profile.accent)
+                .map_or("plum", |&(v, _)| v)
+        },
+        set: |m, v| {
+            let color = ACCENTS
+                .iter()
+                .find(|&&(name, _)| name == v)
+                .map_or(ProfileColor::Plum, |&(_, c)| c);
+            m.profile.accent = accent(color);
+        },
+    },
+    Control {
+        name: "Custom theme",
+        id: "preview-gallery-theme",
+        options: &[("off", "Off"), ("on", "On")],
+        get: |m| pick_of(m.profile.theme.is_some(), "on", "off"),
+        set: |m, v| m.profile.theme = (v == "on").then(|| starting_theme(SAMPLE_THEME)),
+    },
+];
+
+/// The sample settings of the live mock, and its focus: none, or a preview id.
 fn live_controls<S: 'static>(mock: &GalleryMock, ink: Color) -> El {
-    let s = &mock.settings;
-    let p = &mock.profile;
     let line = |name: &'static str, control: El| {
         row()
             .gap(space::S)
@@ -334,133 +468,15 @@ fn live_controls<S: 'static>(mock: &GalleryMock, ink: Color) -> El {
     let focus_index = mock.focus.map_or(0, |id| id as usize + 1);
     col()
         .gap(space::XS)
-        .child(line(
-            "Tabs",
-            segment::<S>(
-                "preview-gallery-tabs",
-                &[("sidebar", "Sidebar"), ("top", "Top")],
-                if s.tab_layout == SettingsTabLayout::Top {
-                    "top"
-                } else {
-                    "sidebar"
-                },
-                live(|m, v| {
-                    m.settings.tab_layout = if v == "top" {
-                        SettingsTabLayout::Top
-                    } else {
-                        SettingsTabLayout::Sidebar
-                    };
+        .children(CONTROLS.iter().map(|c| {
+            let set = c.set;
+            line(
+                c.name,
+                segment::<S>(c.id, c.options, (c.get)(mock), move |v| {
+                    with_gallery(|_, m| set(m, v));
                 }),
-            ),
-        ))
-        .child(line(
-            "Address",
-            segment::<S>(
-                "preview-gallery-address",
-                &[("toolbar", "Toolbar"), ("sidebar", "Sidebar")],
-                if s.address_bar == SettingsAddressBar::Sidebar {
-                    "sidebar"
-                } else {
-                    "toolbar"
-                },
-                live(|m, v| {
-                    m.settings.address_bar = if v == "sidebar" {
-                        SettingsAddressBar::Sidebar
-                    } else {
-                        SettingsAddressBar::Toolbar
-                    };
-                }),
-            ),
-        ))
-        .child(line(
-            "Appearance",
-            segment::<S>(
-                "preview-gallery-appearance",
-                &[("auto", "Auto"), ("light", "Light"), ("dark", "Dark")],
-                match s.appearance {
-                    SettingsAppearance::Auto => "auto",
-                    SettingsAppearance::Light => "light",
-                    SettingsAppearance::Dark => "dark",
-                },
-                live(|m, v| {
-                    m.settings.appearance = match v {
-                        "auto" => SettingsAppearance::Auto,
-                        "dark" => SettingsAppearance::Dark,
-                        _ => SettingsAppearance::Light,
-                    };
-                }),
-            ),
-        ))
-        .child(line(
-            "System",
-            segment::<S>(
-                "preview-gallery-system",
-                &[("light", "Light"), ("dark", "Dark")],
-                if p.system_dark { "dark" } else { "light" },
-                live(|m, v| m.profile.system_dark = v == "dark"),
-            ),
-        ))
-        .child(line(
-            "Website color",
-            segment::<S>(
-                "preview-gallery-site",
-                &[("on", "On"), ("off", "Off")],
-                if s.extend_website_color { "on" } else { "off" },
-                live(|m, v| m.settings.extend_website_color = v == "on"),
-            ),
-        ))
-        .child(line(
-            "Page frame",
-            segment::<S>(
-                "preview-gallery-frame",
-                &[("0", "0"), ("4", "4"), ("9", "9"), ("12", "12")],
-                match s.page_frame.0 as u8 {
-                    0 => "0",
-                    4 => "4",
-                    12 => "12",
-                    _ => "9",
-                },
-                live(|m, v| m.settings.page_frame = Number(v.parse().unwrap_or(9.0))),
-            ),
-        ))
-        .child(line(
-            "Accent",
-            segment::<S>(
-                "preview-gallery-accent",
-                &[
-                    ("plum", "Plum"),
-                    ("blue", "Blue"),
-                    ("green", "Green"),
-                    ("orange", "Orange"),
-                ],
-                [
-                    ("plum", ProfileColor::Plum),
-                    ("blue", ProfileColor::Blue),
-                    ("green", ProfileColor::Green),
-                    ("orange", ProfileColor::Orange),
-                ]
-                .into_iter()
-                .find(|&(_, c)| accent(c) == p.accent)
-                .map_or("plum", |(v, _)| v),
-                live(|m, v| {
-                    m.profile.accent = accent(match v {
-                        "blue" => ProfileColor::Blue,
-                        "green" => ProfileColor::Green,
-                        "orange" => ProfileColor::Orange,
-                        _ => ProfileColor::Plum,
-                    });
-                }),
-            ),
-        ))
-        .child(line(
-            "Custom theme",
-            segment::<S>(
-                "preview-gallery-theme",
-                &[("off", "Off"), ("on", "On")],
-                if p.theme.is_some() { "on" } else { "off" },
-                live(|m, v| m.profile.theme = (v == "on").then(|| starting_theme(SAMPLE_THEME))),
-            ),
-        ))
+            )
+        }))
         .child(line(
             "Focus",
             pager::<S>(focus_index, PREVIEW_IDS.len() + 1, ink, |i| {
@@ -468,11 +484,6 @@ fn live_controls<S: 'static>(mock: &GalleryMock, ink: Color) -> El {
             }),
         ))
         .child(caption(format!("focus: {focus}"), ink))
-}
-
-/// The setter of a live mock control: `f` applies the chosen value to the live mock.
-fn live(f: fn(&mut GalleryMock, &'static str)) -> impl Fn(&'static str) + 'static {
-    move |v| with_gallery(|_, m| f(m, v))
 }
 
 /// The page kind, the page arrows and the placement of the frames.
