@@ -98,25 +98,7 @@ pub fn act<S: Host>(state: &mut S, action: DialogAction) {
         }
         DialogAction::NewFolder => d.prompt = Some(TextEdit::new("")),
         DialogAction::CancelPrompt => d.prompt = None,
-        DialogAction::CreateFolder => {
-            // `if (!title || !profileId) return`: an empty name creates nothing and selects nothing.
-            let title = d.prompt.take().map(|e| e.text).unwrap_or_default();
-            if title.is_empty() {
-                return;
-            }
-            let parent = d.folder.clone();
-            let made = with_source(|s| {
-                s.act(BookmarkDialogAction::AddFolder {
-                    title,
-                    parent,
-                    index: None,
-                })
-                .map(|id| (id, s.bookmarks()))
-            });
-            if let Some((id, b)) = made {
-                d.select(&b, id);
-            }
-        }
+        DialogAction::CreateFolder => new_folder(d),
         DialogAction::Remove => {
             if let Some(Form::Page { bookmark }) = d.form.clone() {
                 with_source(|s| s.act(BookmarkDialogAction::Remove { id: bookmark }));
@@ -133,6 +115,27 @@ pub fn act<S: Host>(state: &mut S, action: DialogAction) {
                 close(state);
             }
         }
+    }
+}
+
+/// `newFolder` after the prompt (`BookmarkDialog.tsx:63-68`): create the folder in the selected one, then select it.
+fn new_folder(d: &mut DialogUi) {
+    // `if (!title || !profileId) return`: an empty name creates nothing and selects nothing.
+    let title = d.prompt.take().map(|e| e.text.clone()).unwrap_or_default();
+    if title.is_empty() {
+        return;
+    }
+    let parent = d.folder.clone();
+    let made = with_source(|s| {
+        s.act(BookmarkDialogAction::AddFolder {
+            title,
+            parent,
+            index: None,
+        })
+        .map(|id| (id, s.bookmarks()))
+    });
+    if let Some((id, b)) = made {
+        d.select(&b, id);
     }
 }
 

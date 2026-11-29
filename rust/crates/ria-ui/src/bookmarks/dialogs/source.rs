@@ -166,83 +166,86 @@ pub fn with_source<R>(body: impl FnOnce(&mut dyn BookmarkDialogSource) -> R) -> 
 /// Apply `action` to `b` as the actions of `state/bookmarks/actions.ts` do, in memory.
 pub fn apply(b: &mut Bookmarks, action: BookmarkDialogAction) -> Option<String> {
     match action {
-        BookmarkDialogAction::Update { id, title, url } => {
-            match b.nodes.get_mut(&id) {
-                Some(BookmarkNode::Url {
-                    title: t, url: u, ..
-                }) => {
-                    *t = title;
-                    if let Some(url) = url {
-                        *u = url;
-                    }
-                }
-                Some(BookmarkNode::Folder { title: t, .. }) => *t = title,
-                None => {}
-            }
-            None
-        }
-        BookmarkDialogAction::Move { id, parent } => {
-            // A folder never moves into itself or below itself.
-            if id == parent || ancestors(b, &parent).contains(&id) {
-                return None;
-            }
-            detach(b, &id);
-            match b.nodes.get_mut(&id) {
-                Some(BookmarkNode::Url { parent_id, .. }) => *parent_id = parent.clone(),
-                Some(BookmarkNode::Folder { parent_id, .. }) => *parent_id = Some(parent.clone()),
-                None => return None,
-            }
-            attach(b, &id, &parent, None);
-            None
-        }
-        BookmarkDialogAction::Remove { id } => {
-            detach(b, &id);
-            let mut gone = vec![id];
-            while let Some(id) = gone.pop() {
-                if let Some(BookmarkNode::Folder { children, .. }) = b.nodes.remove(&id) {
-                    gone.extend(children);
-                }
-            }
-            None
-        }
+        BookmarkDialogAction::Update { id, title, url } => update_bookmark(b, &id, title, url),
+        BookmarkDialogAction::Move { id, parent } => move_bookmark(b, &id, &parent),
+        BookmarkDialogAction::Remove { id } => remove_bookmark(b, id),
         BookmarkDialogAction::AddTree {
             title,
             links,
             parent,
         } => {
-            let folder = add(b, parent, None, |id, parent| BookmarkNode::Folder {
-                id,
-                parent_id: Some(parent),
-                title,
-                children: Vec::new(),
-                added_at: Default::default(),
-                sync_key: None,
-            })?;
+            let made = add(b, parent, None, |id, parent| folder(id, parent, title))?;
             for l in links {
-                add(b, Some(folder.clone()), None, |id, parent| {
+                add(b, Some(made.clone()), None, |id, parent| {
                     link(id, parent, l.title, l.url)
                 });
             }
-            Some(folder)
+            return Some(made);
         }
         BookmarkDialogAction::AddFolder {
             title,
             parent,
             index,
-        } => add(b, parent, index, |id, parent| BookmarkNode::Folder {
-            id,
-            parent_id: Some(parent),
-            title,
-            children: Vec::new(),
-            added_at: Default::default(),
-            sync_key: None,
-        }),
+        } => return add(b, parent, index, |id, parent| folder(id, parent, title)),
         BookmarkDialogAction::AddLink {
             title,
             url,
             parent,
             index,
-        } => add(b, parent, index, |id, parent| link(id, parent, title, url)),
+        } => return add(b, parent, index, |id, parent| link(id, parent, title, url)),
+    }
+    None
+}
+
+/// `updateBookmark`: a new title, and a new URL for a link.
+fn update_bookmark(b: &mut Bookmarks, id: &str, title: String, url: Option<String>) {
+    match b.nodes.get_mut(id) {
+        Some(BookmarkNode::Url {
+            title: t, url: u, ..
+        }) => {
+            *t = title;
+            if let Some(url) = url {
+                *u = url;
+            }
+        }
+        Some(BookmarkNode::Folder { title: t, .. }) => *t = title,
+        None => {}
+    }
+}
+
+/// `moveBookmark` to the end of `parent`. A folder never moves into itself or below itself.
+fn move_bookmark(b: &mut Bookmarks, id: &str, parent: &str) {
+    if id == parent || ancestors(b, parent).iter().any(|a| a == id) {
+        return;
+    }
+    match b.nodes.get_mut(id) {
+        Some(BookmarkNode::Url { parent_id, .. }) => *parent_id = parent.to_owned(),
+        Some(BookmarkNode::Folder { parent_id, .. }) => *parent_id = Some(parent.to_owned()),
+        None => return,
+    }
+    detach(b, id);
+    attach(b, id, parent, None);
+}
+
+/// `removeBookmark`: the node and, for a folder, every node below it.
+fn remove_bookmark(b: &mut Bookmarks, id: String) {
+    detach(b, &id);
+    let mut gone = vec![id];
+    while let Some(id) = gone.pop() {
+        if let Some(BookmarkNode::Folder { children, .. }) = b.nodes.remove(&id) {
+            gone.extend(children);
+        }
+    }
+}
+
+fn folder(id: String, parent: String, title: String) -> BookmarkNode {
+    BookmarkNode::Folder {
+        id,
+        parent_id: Some(parent),
+        title,
+        children: Vec::new(),
+        added_at: Default::default(),
+        sync_key: None,
     }
 }
 
