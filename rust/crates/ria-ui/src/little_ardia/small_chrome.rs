@@ -31,6 +31,9 @@ use crate::ui::controls::button::IconButton;
 use crate::ui::primitives::{Text, symbol};
 use crate::ui::theme::{RadiusName, WeightName, radius, space, use_theme};
 
+/// The press handler of a bar button.
+pub type OnPress<S> = Rc<dyn Fn(&mut S, &mut Tx)>;
+
 /// `SMALL_INSET`.
 pub const SMALL_INSET: f32 = CARD_INSET as f32;
 
@@ -41,7 +44,7 @@ pub struct SmallBarButton<S> {
     /// A face drawn in place of the symbol of `icon`, for a glyph the kit's symbol table lacks.
     pub face: Option<El>,
     pub disabled: bool,
-    pub on_press: Rc<dyn Fn(&mut S, &mut Tx)>,
+    pub on_press: OnPress<S>,
 }
 
 /// The parts of a `SmallBar`.

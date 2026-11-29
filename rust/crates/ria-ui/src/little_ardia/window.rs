@@ -118,31 +118,22 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         scaled
     };
 
-    let [top, bottom] = theme.window_tint;
-    let rims = small_window_frame(theme.dark);
-    let backdrop = el()
+    let mut moving = el()
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .linear_gradient(std::f32::consts::PI, [(0.0, top), (1.0, bottom)])
-        .radius(window_radius)
-        .border(1.0, rims.outer_rim)
-        .child(
-            el().pin(Some(1.0), Some(1.0), Some(1.0), Some(1.0))
-                .radius(window_radius - 1.0)
-                .border(1.0, rims.inner_rim),
-        );
+        .offset(fx.swipe.x, 0.0)
+        .opacity(1.0 - (fx.swipe.x / SWIPE_FADE_OVER).clamp(0.0, 1.0))
+        .child(window_backdrop(
+            theme.window_tint,
+            theme.dark,
+            window_radius,
+        ))
+        .child(pinch_area);
     let leave = if fx.swipe.leaving {
         Anim::new(Curve::ease_in_out(SWIPE_LEAVE_MS as f32 / 1000.0))
     } else {
         pinch_spring()
     };
-    let mut moving = el()
-        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .offset(fx.swipe.x, 0.0)
-        .offset_motion(leave)
-        .opacity(1.0 - (fx.swipe.x / SWIPE_FADE_OVER).clamp(0.0, 1.0))
-        .opacity_motion(leave)
-        .child(backdrop)
-        .child(pinch_area);
+    moving = moving.offset_motion(leave).opacity_motion(leave);
     if gestures {
         moving = moving.on_wheel(|_: &mut S, ev: WheelEvent, tx: &mut Tx| on_swipe(ev, tx));
     }
@@ -157,6 +148,21 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         root = root.child(overlays.inert());
     }
     root
+}
+
+/// `WindowBackdrop`: the theme tint of the window, inside the two rims of the small window frame.
+fn window_backdrop(tint: [rune::Color; 2], dark: bool, window_radius: f32) -> El {
+    let [top, bottom] = tint;
+    let rims = small_window_frame(dark);
+    el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .linear_gradient(std::f32::consts::PI, [(0.0, top), (1.0, bottom)])
+        .radius(window_radius)
+        .border(1.0, rims.outer_rim)
+        .child(
+            el().pin(Some(1.0), Some(1.0), Some(1.0), Some(1.0))
+                .radius(window_radius - 1.0)
+                .border(1.0, rims.inner_rim),
+        )
 }
 
 /// `zoomedCorner`: the corner of the content while the window pinches, divided by the scale so that it draws even.
@@ -258,31 +264,7 @@ fn on_swipe(ev: WheelEvent, tx: &mut Tx) -> bool {
         return false;
     }
     let now = tx.clock();
-    let swipe = placeholder::with(|f| {
-        let s = &mut f.swipe;
-        match ev.phase {
-            GesturePhase::Began => {
-                *s = placeholder::Swipe {
-                    last_at: now,
-                    ..Default::default()
-                };
-            }
-            GesturePhase::Moved => {
-                if !s.active && ev.dx.abs() > ev.dy.abs() {
-                    s.active = true;
-                }
-                if s.active {
-                    let dt = (now - s.last_at).max(1e-3) as f32;
-                    s.velocity = ev.dx / dt;
-                    s.distance += ev.dx;
-                    s.x = s.distance.max(0.0);
-                }
-                s.last_at = now;
-            }
-            GesturePhase::Ended => {}
-        }
-        *s
-    });
+    let swipe = placeholder::with(|f| swipe_step(&mut f.swipe, &ev, now));
     if !swipe.active {
         return false;
     }
@@ -300,6 +282,31 @@ fn on_swipe(ev: WheelEvent, tx: &mut Tx) -> bool {
         GesturePhase::Began => {}
     }
     true
+}
+
+/// One wheel event of the swipe: a horizontal scroll claims the gesture, then each move tracks its distance and
+/// speed. Returns the swipe after the event.
+fn swipe_step(s: &mut placeholder::Swipe, ev: &WheelEvent, now: f64) -> placeholder::Swipe {
+    match ev.phase {
+        GesturePhase::Began => {
+            *s = placeholder::Swipe {
+                last_at: now,
+                ..Default::default()
+            };
+        }
+        GesturePhase::Moved => {
+            s.active |= ev.dx.abs() > ev.dy.abs();
+            if s.active {
+                let dt = (now - s.last_at).max(1e-3) as f32;
+                s.velocity = ev.dx / dt;
+                s.distance += ev.dx;
+                s.x = s.distance.max(0.0);
+            }
+            s.last_at = now;
+        }
+        GesturePhase::Ended => {}
+    }
+    *s
 }
 
 /// The swipe passed the threshold: leave to the right, then close; at once under Reduce Motion.
