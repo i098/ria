@@ -7,9 +7,9 @@
 //! (`RIA_OPEN=clear-data-dialog`; `RIA_CLEAR_DATA` picks the fixture of [`source::PlaceholderClearData`]).
 //!
 //! The dialog reads its profile and runs its clear through [`source`]; its range, choices and pending request are
-//! [`clear_data_dialog::ClearDataUi`].
+//! [`clear_data_dialog::ClearDataUi`]. The app's poll hook calls [`poll`] to settle a request when it is due.
 
 pub mod clear_data_dialog;
 pub mod source;
 
-pub use clear_data_dialog::{ClearDataUi, view};
+pub use clear_data_dialog::{ClearDataUi, poll, view};

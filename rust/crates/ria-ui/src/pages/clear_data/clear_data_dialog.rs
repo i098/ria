@@ -10,8 +10,9 @@
 //!   they are [`ClearDataUi`], kept by this module for the one dialog of the window; closing the dialog resets it,
 //!   as React drops the state of an unmounted dialog.
 //! - `clear` awaits a promise. Here it keeps the outcome of the request and when it is due. The view asks for a
-//!   wake at that time, then shows its content under a new key whose `on_visible` settles it, as the Connect
-//!   Account sheet does. A dismissal drops the pending request, so a late result changes nothing (`left`).
+//!   wake at that time; the app's poll hook calls [`poll`], which settles a due request. A view that runs after
+//!   the due time also settles it, through the `on_visible` of a marker keyed by the phase. A dismissal drops the
+//!   pending request, so a late result changes nothing (`left`).
 //! - The dialog is the `Route::ClearDataDialog` overlay of the window, for the profile of the History tab.
 //! - `skipInRunningImports`, `pruneEngineFavicons` and the telemetry calls are not here: Ria has no import runner,
 //!   favicon cache or telemetry yet; the store behind [`super::source`] owns the clear.
@@ -19,7 +20,7 @@
 use std::cell::RefCell;
 use std::time::{Duration, Instant};
 
-use rune::{El, col, row};
+use rune::{El, Tx, col, el, row};
 
 use super::source::{BrowsingDataType, ClearDataAction, ClearRange, with_source};
 use crate::host::Host;
@@ -168,30 +169,48 @@ fn settle<S: Host>(s: &mut S) {
     }
 }
 
-/// The content under a key of its phase: a due request settles when it shows, a running one asks for a wake at its
-/// due time.
-fn phased<S: Host>(ui: &ClearDataUi, body: El) -> El {
+/// The poll of the dialog, for the app's poll hook: settle a due request, else ask for a wake at its due time.
+/// True when the view must run again.
+pub fn poll<S: Host>(s: &mut S, tx: &mut Tx) -> bool {
+    let Some(due) = with_ui(|ui| ui.pending.and_then(|p| p.due)) else {
+        return false;
+    };
     let now = Instant::now();
+    if due > now {
+        tx.wake_after(due - now);
+        return false;
+    }
+    settle(s);
+    true
+}
+
+/// A 1 pt marker under a key of the request's phase, so the content itself never remounts: a due request settles
+/// when its marker shows, a running one asks for a wake at its due time.
+fn phase_marker<S: Host>(ui: &ClearDataUi) -> El {
+    let now = Instant::now();
+    let marker = el().absolute(0.0, 0.0).size(1.0, 1.0);
     match ui.pending.and_then(|p| p.due) {
-        Some(due) if due <= now => body
-            .key("clear-data-due")
-            .on_visible(|s: &mut S, shown, _| {
-                if shown {
-                    settle(s);
-                }
-            }),
+        Some(due) if due <= now => {
+            marker
+                .key("clear-data-due")
+                .on_visible(|s: &mut S, shown, _| {
+                    if shown {
+                        settle(s);
+                    }
+                })
+        }
         Some(due) => {
-            // One frame late, so the wake finds the request due and the content changes key.
+            // One frame late, so the wake finds the request due and the marker changes key.
             let wait = due - now + Duration::from_millis(16);
-            body.key("clear-data-busy")
+            marker
+                .key("clear-data-busy")
                 .on_visible(move |_: &mut S, shown, tx| {
                     if shown {
                         tx.wake_after(wait);
                     }
                 })
         }
-        None if ui.busy() => body.key("clear-data-waiting"),
-        None => body.key("clear-data-idle"),
+        None => marker.key("clear-data-idle"),
     }
 }
 
@@ -304,8 +323,8 @@ pub fn clear_data_dialog<S: Host>(ui: &ClearDataUi) -> El {
                 .build()
                 .mt(space::ML)
         }))
-        .child(dialog_actions(None, None, actions));
-    let content = phased::<S>(ui, content);
+        .child(dialog_actions(None, None, actions))
+        .child(phase_marker::<S>(ui));
 
     Dialog::new(SheetSize::M)
         .on_dismiss(|s: &mut S, _| close(s))
