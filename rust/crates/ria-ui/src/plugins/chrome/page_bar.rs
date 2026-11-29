@@ -29,7 +29,7 @@ use crate::ui::theme::{TypeSize, font, is_light, toolbar_palette, use_theme, wit
 pub const PAGE_BAR_HEIGHT: f32 = bar::HEIGHT;
 
 /// The width of the stripe image: wider than any window, as the bar clips it.
-const STRIPE_WIDTH: u32 = 2560;
+pub const STRIPE_WIDTH: u32 = 2560;
 /// The side of the stripe tile in pixels (`@2x` of 28 points).
 const TILE: u32 = 56;
 
@@ -48,7 +48,7 @@ thread_local! {
 }
 
 /// `STRIPES[ink]`: white stripes for light ink, black for dark, tiled at 2x.
-fn stripes(light_ink: bool) -> Pixels {
+pub fn stripes(light_ink: bool) -> Pixels {
     STRIPES.with(|s| {
         s.borrow_mut()
             .entry(light_ink)
