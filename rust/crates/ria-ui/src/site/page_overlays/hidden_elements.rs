@@ -3,19 +3,82 @@
 // This file is a Rust port of that file, with changes.
 
 //! The hidden-elements panel: the rules that hide elements on the current site.
-//!
-//! Not built yet: the glass `Popover` anchored to the page, `PanelHeader`, `MenuRow` and `MenuSeparator`, and the
-//! shared popover dismiss (A-008, A-021). They are kit-floating parts (#226), not on main.
 
 use ria_core::url::idn::display_host;
-use rune::El;
+use rune::{El, ScrollSpec, col};
 
-use super::fixture::{self, HiddenElement};
+use super::fixture::{self, HiddenElement, PageOverlays};
+use crate::favicon::favicon::{FaviconProps, favicon};
+use crate::favicon::source::PlaceholderFavicons;
 use crate::ui::controls::Pill;
-use crate::ui::theme::Theme;
+use crate::ui::floating::popover::panel;
+use crate::ui::floating::{MenuRow, PanelHeader, Popover, PopoverWidth, menu_separator};
+use crate::ui::theme::{Theme, use_theme};
 
+/// `HIDDEN_ELEMENTS_WIDTH`: `POPOVER_WIDTH.l`.
+pub const WIDTH: PopoverWidth = PopoverWidth::L;
 /// The cap of the list height (`LIST_HEIGHT`).
 pub const LIST_HEIGHT: f32 = 300.0;
+
+/// `close` (`HiddenElements.tsx:29`): `setPopover(tabId, null)`.
+pub fn close() {
+    fixture::with(|o| o.panel_open = false);
+}
+
+/// `HiddenElementsPanel` (`HiddenElements.tsx:16-66`): the glass popover placed `top` points down and `right`
+/// points in from the page's right edge. A press outside it or Escape dismisses it, as `dismissPopoverByPress`.
+pub fn panel<S: 'static>(o: &PageOverlays, top: f32, right: f32, dark: bool) -> El {
+    let count = o.elements.len();
+    let (title, subtitle) = heading(&o.host, Some(count));
+    let mut props = FaviconProps::new(o.url.clone());
+    props.size = panel::ICON_SLOT;
+    let icon = favicon(&*PlaceholderFavicons::themed(dark), &props);
+    let elements = o.elements.clone();
+    Popover::<S>::new(WIDTH, top)
+        .right(right)
+        .fit_height(true)
+        .glass(true)
+        .on_dismiss(|_: &mut S, _| close())
+        .build("hidden-elements", move || {
+            let theme = use_theme();
+            let mut body = col()
+                .pt(panel::INSET)
+                .pb(panel::ROW_INSET)
+                .child(PanelHeader::new(icon, title).subtitle(subtitle).build());
+            if count > 0 {
+                let rows = elements.iter().map(|e| {
+                    MenuRow::new(title_of(&e.selector))
+                        .icon("eye.slash")
+                        .tooltip(tooltip(e))
+                        .accessory(show_button::<S>(&theme, e.filter.clone()))
+                        .build()
+                });
+                body = body.child(
+                    col()
+                        .max_h(LIST_HEIGHT)
+                        .scroll(ScrollSpec {
+                            stick_bottom: false,
+                        })
+                        .children(rows),
+                );
+            }
+            body = body.child(menu_separator()).child(
+                MenuRow::new(hide_title(count))
+                    .icon("eye.slash")
+                    .on_press(|_: &mut S| hide_another(close))
+                    .build(),
+            );
+            if offers_show_all(count) {
+                body = body.child(
+                    MenuRow::new("Show All Again")
+                        .icon("eye")
+                        .on_press(|_: &mut S| show_all())
+                        .build(),
+                );
+            }
+            body
+        })
+}
 
 /// The row tooltip (`HiddenElements.tsx:54`).
 pub fn tooltip(e: &HiddenElement) -> String {
@@ -63,7 +126,7 @@ pub fn hide_another(close: impl FnOnce()) {
 
 /// The row title of a selector (`hiddenElementTitle`, `hiddenElements.ts:74-77`): its last compound, with
 /// `:nth-of-type(n)` as ` #n` and escapes removed.
-pub fn title(selector: &str) -> String {
+pub fn title_of(selector: &str) -> String {
     let last = selector
         .split(['>', ' '])
         .rfind(|s| !s.trim().is_empty())
@@ -139,9 +202,9 @@ mod tests {
 
     #[test]
     fn titles() {
-        assert_eq!(title("body > div.cookie-banner"), "div.cookie-banner");
-        assert_eq!(title("main > section aside:nth-of-type(2)"), "aside #2");
-        assert_eq!(title("#newsletter\\-popup"), "#newsletter-popup");
-        assert_eq!(title("a>b"), "b");
+        assert_eq!(title_of("body > div.cookie-banner"), "div.cookie-banner");
+        assert_eq!(title_of("main > section aside:nth-of-type(2)"), "aside #2");
+        assert_eq!(title_of("#newsletter\\-popup"), "#newsletter-popup");
+        assert_eq!(title_of("a>b"), "b");
     }
 }

@@ -4,14 +4,17 @@
 
 //! The selection search bar: a glass Search chip above or below the selected text.
 //!
-//! Not built yet: the glass `PopoverSurface` (#226) and the `ChipButton` of the site controls (#304), not on main.
+//! Changes from Ardia: the chip is the kit chip pill at the site footer height, because `ChipButton` of the site
+//! controls (#304) is not on main; the show delay is Rune's enter delay on a bar keyed by the selection rectangle,
+//! so a new selection starts a new delay.
 
-use super::fixture::{self, ClickModifiers, PageSelection, Rect};
+use rune::{El, Spring, SpringPair, Transition, Vec2, el};
 
-/// The selection the bar shows for: none when selection search is off (`SelectionPopover.tsx:14-15`).
-pub fn shown_selection() -> Option<PageSelection> {
-    fixture::with(|o| o.selection_search.then(|| o.selection.clone()).flatten())
-}
+use super::fixture::{self, ClickModifiers, PageOverlays, Rect};
+use crate::ui::controls::Pill;
+use crate::ui::floating::{popover_surface, timing_spring};
+use crate::ui::motion::duration;
+use crate::ui::theme::{space, use_theme};
 
 /// The press of the Search chip (`SelectionPopover.tsx:80`): the selected text and the click modifiers.
 pub fn search(text: &str, modifiers: ClickModifiers) {
@@ -24,14 +27,64 @@ pub fn unmount() {
 }
 
 /// `selectionBar.showDelay` (`site/tokens.ts:51`), in milliseconds.
-pub const SHOW_DELAY_MS: u64 = 150;
+pub const SHOW_DELAY_MS: f32 = 150.0;
+/// `SITE_PANEL.footerControl`.
+const FOOTER_CONTROL: f32 = 26.0;
 /// `SITE_PANEL.footerControl + 2 * space.xs`.
-pub const HEIGHT: f32 = 26.0 + 2.0 * 4.0;
+pub const HEIGHT: f32 = FOOTER_CONTROL + 2.0 * space::XS;
 const GAP: f32 = 6.0;
 /// The start scale of the open motion.
 pub const START_SCALE: f32 = 0.94;
 /// The start offset of the open motion, away from the anchor.
 pub const START_SHIFT: f32 = 3.0;
+
+/// The open motion (`SelectionPopover.tsx:37`, `:55-60`), A-204: `POPOVER_MOTION.open`, a fade and a scale from
+/// 0.94 about the edge nearest the selection, moving 3 points in from the anchor side. It has no exit motion.
+pub fn bar_transition(above: bool) -> Transition {
+    Transition::scale_anchor(START_SCALE, Vec2::new(0.5, if above { 1.0 } else { 0.0 }))
+        .combined(Transition::offset(
+            0.0,
+            if above { START_SHIFT } else { -START_SHIFT },
+        ))
+        .springs(SpringPair::new(timing_spring(duration::BASE), Spring::NONE))
+}
+
+/// `SelectionPopover` and `Bar` (`SelectionPopover.tsx:13-68`): the bar over the page area of `o`, or nothing.
+pub fn bar<S: 'static>(o: &PageOverlays) -> Option<El> {
+    let selection = o
+        .selection_search
+        .then_some(o.selection.as_ref())
+        .flatten()?;
+    let place = place(selection.rect, o.zoom, o.viewport, o.bar_width)?;
+    let r = selection.rect;
+    let text = selection.text.clone();
+    let chip = Pill {
+        height: Some(FOOTER_CONTROL),
+        ..Pill::chip("Search").icon("magnifyingglass")
+    }
+    .build(&use_theme(), |_: &mut S| {})
+    .help(tooltip(&o.engine, &text))
+    .label(format!("Search {}", o.engine))
+    .on_press_tx(move |_: &mut S, tx| search(&text, tx.mods()));
+    let surface = popover_surface(true, || {
+        el().h(HEIGHT).padding(space::XS).center_y().child(chip)
+    });
+    Some(
+        el().key(format!("selection-bar-{},{}", r.x, r.y))
+            .absolute(place.x, place.y)
+            .opacity(if o.bar_width > 0.0 { 1.0 } else { 0.0 })
+            .on_layout(|_: &mut S, [_, _, w, _]| {
+                fixture::with(|o| {
+                    if o.bar_width != w {
+                        o.bar_width = w;
+                    }
+                })
+            })
+            .child(surface)
+            .enter_delay(SHOW_DELAY_MS / 1000.0)
+            .transition(bar_transition(place.above)),
+    )
+}
 
 /// Where the bar draws (`SelectionPopover.tsx:39-46`).
 #[derive(Clone, Copy, Debug, PartialEq)]

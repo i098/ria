@@ -65,6 +65,10 @@ pub struct PageOverlays {
     pub searched: Option<(String, ClickModifiers)>,
     /// Selection mode started by Hide an Element.
     pub hiding: bool,
+    /// The hidden-elements panel shows (`pageState` popover `hiddenElements`).
+    pub panel_open: bool,
+    /// The measured width of the selection bar; 0 until it lays out once.
+    pub bar_width: f32,
 }
 
 impl PageOverlays {
@@ -98,7 +102,7 @@ fn element(filter: &str, selector: &str, session: bool) -> HiddenElement {
     }
 }
 
-/// The one fixture page: three hidden rules (one private), a selection near the top, zoom 1.25.
+/// The one fixture page: three hidden rules (one private), a selection near the top, zoom 1.25, the panel open.
 pub fn site_page_overlays_fixture() -> PageOverlays {
     PageOverlays {
         url: "https://news.example.com/world/2026/11/storm".to_owned(),
@@ -137,5 +141,7 @@ pub fn site_page_overlays_fixture() -> PageOverlays {
         selection_search: true,
         searched: None,
         hiding: false,
+        panel_open: true,
+        bar_width: 0.0,
     }
 }
