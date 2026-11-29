@@ -550,70 +550,91 @@ fn open_row_menu<S: Host>(s: &mut S, id: &str, anchor: PopupAnchor, tx: &mut Tx)
         vec![id.clone()]
     };
     tx.popup_menu(popup_of(items), anchor, move |s: &mut S, picked, tx| {
-        let Some(choice) = picked else {
-            return;
-        };
-        let b = with_source(|src| src.bookmarks());
-        if let Some((mode, all)) = open_choice(choice) {
-            let links = links_of(&b, &rows);
-            let links = if all {
-                links
-            } else {
-                links.into_iter().take(1).collect()
-            };
-            return open_urls(links, mode);
-        }
-        let folder = matches!(b.nodes.get(&id), Some(BookmarkNode::Folder { .. }));
-        match choice {
-            // `copyLinks` (`linkMenus.ts:61-65`).
-            "copy" => {
-                let lines: Vec<String> = links_of(&b, &rows).iter().map(|u| clean_url(u)).collect();
-                tx.copy(lines.join("\n"));
-            }
-            "edit" => crate::bookmarks::dialogs::open(
-                s,
-                Form::Editor {
-                    bookmark: Some(id.clone()),
-                    folder,
-                    parent: None,
-                    index: None,
-                },
-            ),
-            "newFolder" => {
-                let parent = parent_of(&b, &id);
-                let index = parent.as_ref().and_then(|p| {
-                    crate::bookmarks::bar::source::children_of(&b, p)
-                        .iter()
-                        .position(|c| *c == id)
-                        .map(|i| i + 1)
-                });
-                crate::bookmarks::dialogs::open(
-                    s,
-                    Form::Editor {
-                        bookmark: None,
-                        folder: true,
-                        parent,
-                        index,
-                    },
-                );
-            }
-            "addGroup" | "restoreArc" => {
-                with_source(|src| {
-                    src.act(BookmarksPageAction::Menu {
-                        choice: choice.to_owned(),
-                        ids: vec![id.clone()],
-                    })
-                });
-            }
-            "show" => {
-                if let Some(parent) = parent_of(&b, &id) {
-                    open_folder(s, &parent);
-                }
-            }
-            "delete" => remove(s, doomed.clone()),
-            _ => {}
+        if let Some(choice) = picked {
+            run_row_choice(s, choice, &id, &rows, doomed, tx);
         }
     });
+}
+
+/// `runLinkChoice` (`linkMenus.ts:43-59`): open or copy the links of `rows`. Whether `choice` was one of those.
+fn run_link_choice(b: &Bookmarks, choice: &str, rows: &[String], tx: &mut Tx) -> bool {
+    let links = links_of(b, rows);
+    if let Some((mode, all)) = open_choice(choice) {
+        let links = if all {
+            links
+        } else {
+            links.into_iter().take(1).collect()
+        };
+        open_urls(links, mode);
+        return true;
+    }
+    if choice != "copy" {
+        return false;
+    }
+    // `copyLinks` (`linkMenus.ts:61-65`).
+    let lines: Vec<String> = links.iter().map(|u| clean_url(u)).collect();
+    tx.copy(lines.join("\n"));
+    true
+}
+
+/// New Folder… of a row (`bookmarkMenus.ts:94-98`): a folder after the row in its folder.
+fn new_folder_after<S: Host>(s: &mut S, b: &Bookmarks, id: &str) {
+    let parent = parent_of(b, id);
+    let index = parent.as_ref().and_then(|p| {
+        crate::bookmarks::bar::source::children_of(b, p)
+            .iter()
+            .position(|c| c == id)
+            .map(|i| i + 1)
+    });
+    let form = Form::Editor {
+        bookmark: None,
+        folder: true,
+        parent,
+        index,
+    };
+    crate::bookmarks::dialogs::open(s, form);
+}
+
+/// The pick of the row menu of `id` (`bookmarkMenus.ts:91-102`).
+fn run_row_choice<S: Host>(
+    s: &mut S,
+    choice: &str,
+    id: &str,
+    rows: &[String],
+    doomed: Vec<String>,
+    tx: &mut Tx,
+) {
+    let b = with_source(|src| src.bookmarks());
+    if run_link_choice(&b, choice, rows, tx) {
+        return;
+    }
+    match choice {
+        "edit" => {
+            let folder = matches!(b.nodes.get(id), Some(BookmarkNode::Folder { .. }));
+            let form = Form::Editor {
+                bookmark: Some(id.to_owned()),
+                folder,
+                parent: None,
+                index: None,
+            };
+            crate::bookmarks::dialogs::open(s, form);
+        }
+        "newFolder" => new_folder_after(s, &b, id),
+        "addGroup" | "restoreArc" => {
+            let action = BookmarksPageAction::Menu {
+                choice: choice.to_owned(),
+                ids: vec![id.to_owned()],
+            };
+            with_source(|src| src.act(action));
+        }
+        "show" => {
+            if let Some(parent) = parent_of(&b, id) {
+                open_folder(s, &parent);
+            }
+        }
+        "delete" => remove(s, doomed),
+        _ => {}
+    }
 }
 
 /// The header actions (`BookmarksPage.tsx:108-116`): the selected count with Delete, or the Organize menu.
