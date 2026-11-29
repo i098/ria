@@ -2,7 +2,7 @@
 // Copyright 2026 Mantra Patel, Apache-2.0.
 // This file is a Rust port of that file, with changes.
 
-//! `Receipt` (PrivacyStep.tsx:75-154): the itemized card over the mock window of the crash-report question, and the
+//! `Receipt` (PrivacyStep.tsx:84-153): the itemized card over the mock window of the crash-report question, and the
 //! lines that it lists.
 //!
 //! Changes from Ardia:
@@ -19,7 +19,7 @@ use crate::ui::theme::{
 };
 
 /// One line of the receipt: its label, the mark at its right edge and whether it draws dimmed (`line`,
-/// PrivacyStep.tsx:84-95).
+/// PrivacyStep.tsx:87-99).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ReceiptLine {
     pub label: &'static str,
@@ -28,7 +28,7 @@ pub struct ReceiptLine {
 }
 
 /// The lines of the receipt for one sharing state, in the order of the card (`SENT` with `ALWAYS`, then `NEVER`;
-/// PrivacyStep.tsx:75-77).
+/// PrivacyStep.tsx:78-80).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Receipt {
     pub sent: &'static [ReceiptLine],
@@ -36,7 +36,7 @@ pub struct Receipt {
     pub never: &'static [ReceiptLine],
 }
 
-/// `line` of the receipt (PrivacyStep.tsx:84).
+/// `line` of the receipt (PrivacyStep.tsx:87).
 const fn marked(label: &'static str, mark: &'static str, dimmed: bool) -> ReceiptLine {
     ReceiptLine {
         label,
@@ -73,18 +73,18 @@ pub(super) const SHARING_ON: Receipt = Receipt {
     ..SHARING_OFF
 };
 
-/// `RECEIPT_WIDTH` (PrivacyStep.tsx:79).
+/// `RECEIPT_WIDTH` (PrivacyStep.tsx:82).
 const RECEIPT_WIDTH: f32 = 250.0;
-/// The leader of a line (PrivacyStep.tsx:91): `".".repeat(40)`, cut where its space ends.
+/// The leader of a line (PrivacyStep.tsx:92): `".".repeat(40)`, cut where its space ends.
 const LEADER: &str = "........................................";
-/// The opacity of a dimmed line (PrivacyStep.tsx:85).
+/// The opacity of a dimmed line (PrivacyStep.tsx:88).
 const DIMMED: f32 = 0.35;
 /// The dash and the gap of a rule: React Native dashes a 1 pt border in runs of 3 pt.
 const RULE_DASH: (f32, f32) = (3.0, 3.0);
-/// `borderWidth` of the stamp (PrivacyStep.tsx:145).
+/// `borderWidth` of the stamp (PrivacyStep.tsx:142).
 const STAMP_BORDER: f32 = 1.5;
 
-/// `Receipt` (PrivacyStep.tsx:79-154). `lines` are the lines of the card while sharing is `on`.
+/// `Receipt` (PrivacyStep.tsx:84-153). `lines` are the lines of the card while sharing is `on`.
 pub fn view(lines: Receipt, on: bool) -> El {
     let c = colors();
     let caption = with_mono(font(TypeSize::Caption));
@@ -157,7 +157,7 @@ pub fn view(lines: Receipt, on: bool) -> El {
         )
 }
 
-/// The lines of one group, with a gap of `space.s` between them (PrivacyStep.tsx:98, :104).
+/// The lines of one group, with a gap of `space.s` between them (PrivacyStep.tsx:121, :126).
 fn group(
     lines: impl Iterator<Item = &ReceiptLine>,
     caption: TextStyle,
@@ -169,7 +169,7 @@ fn group(
         .children(lines.map(|l| line(l, caption, title, leader)))
 }
 
-/// `line` (PrivacyStep.tsx:84-95): the label, a dotted leader that is cut at its space and never wraps, and the mark.
+/// `line` (PrivacyStep.tsx:87-99): the label, a dotted leader that is cut at its space and never wraps, and the mark.
 fn line(l: &ReceiptLine, caption: TextStyle, title: Color, leader: Color) -> El {
     row()
         .center_y()

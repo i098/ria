@@ -59,7 +59,7 @@ pub struct Seed {
     sharing: bool,
 }
 
-/// `BUILT_IN_ENGINES` (packages/core/src/engines.ts:22-71) as `(id, name, engineHost)`.
+/// `BUILT_IN_ENGINES` (packages/core/src/engines.ts:26-87) as `(id, name, engineHost)`.
 const BUILT_IN_ENGINES: [(&str, &str, &str); 12] = [
     ("google", "Google", "google.com"),
     ("bing", "Bing", "bing.com"),

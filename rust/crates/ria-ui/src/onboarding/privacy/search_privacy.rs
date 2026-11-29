@@ -2,7 +2,7 @@
 // Copyright 2026 Mantra Patel, Apache-2.0.
 // This file is a Rust port of that file, with changes.
 
-//! `SearchPrivacyStep` (PrivacyStep.tsx:22-72): the search engine question at question 0 and the crash-report
+//! `SearchPrivacyStep` (PrivacyStep.tsx:23-67): the search engine question at question 0 and the crash-report
 //! question at question 1, each a `Page` with a live mock window, Continue and Skip.
 //!
 //! Changes from Ardia:
@@ -35,7 +35,7 @@ use crate::ui::theme::{space, use_theme};
 
 /// The product name in the copy.
 const APP: &str = "Ria";
-/// `ENGINES` (PrivacyStep.tsx:20): the engines that the question lists, by id.
+/// `ENGINES` (PrivacyStep.tsx:21): the engines that the question lists, by id.
 const ENGINES: [&str; 7] = [
     "google",
     "duckduckgo",
@@ -45,13 +45,13 @@ const ENGINES: [&str; 7] = [
     "brave",
     "startpage",
 ];
-/// `SHARING_COPY` as the step reads it (`state/telemetry/copy.ts`).
+/// `SHARING_COPY` as the step reads it (`state/telemetry/copy.ts:3-29`).
 const TOGGLE: &str = "Share anonymous crash reports and usage stats";
 const TITLE: &str = "Help us fix what breaks";
 const ROW: &str = "Crashes, errors, feature counts and speed. Never your sites, typing or tabs.";
 /// The symbol of the crash row (see the module note); Ardia draws `stethoscope`.
 const ROW_SYMBOL: &str = "hammer";
-/// `EngineTile` (PrivacyStep.tsx:64-72): the height of a tile and the size of its logo.
+/// `EngineTile` (PrivacyStep.tsx:69-76): the height of a tile and the size of its logo.
 const TILE_HEIGHT: f32 = 64.0;
 const LOGO: f32 = 18.0;
 /// The crash-report question is question 1 of the step (`questionList.ts:50-53`).
@@ -101,14 +101,14 @@ fn current_engine() -> String {
     with_step(|t| t.draft.clone()).unwrap_or_else(|| with_choices(|c| c.search_engine()))
 }
 
-/// `engines` (PrivacyStep.tsx:38): the engines of [`ENGINES`] in the order of the list, plus the current engine
+/// `engines` (PrivacyStep.tsx:32): the engines of [`ENGINES`] in the order of the list, plus the current engine
 /// when it is outside them.
 fn engines_for(mut all: Vec<Engine>, current: &str) -> Vec<Engine> {
     all.retain(|e| ENGINES.contains(&e.id.as_str()) || e.id == current);
     all
 }
 
-/// `share !== isSharing() || !redo` (PrivacyStep.tsx:46): the switch is saved on a first run, and on a redo only
+/// `share !== isSharing() || !redo` (PrivacyStep.tsx:43): the switch is saved on a first run, and on a redo only
 /// when it changed.
 fn saves_sharing(share: bool, stored: bool, redo: bool) -> bool {
     share != stored || !redo
@@ -122,7 +122,7 @@ fn record(question: &'static str, lines: Vec<String>) {
     });
 }
 
-/// `SearchPrivacyStep` (PrivacyStep.tsx:22-62). A missing question draws the engine question.
+/// `SearchPrivacyStep` (PrivacyStep.tsx:23-67). A missing question draws the engine question.
 pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
     let (session, sub) = with_flow(|f| (f.session(), f.sub()));
     mount(session);
@@ -133,7 +133,7 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
     }
 }
 
-/// The engine question (PrivacyStep.tsx:49-62).
+/// The engine question (PrivacyStep.tsx:50-66).
 fn engine_question<S: Host>(cx: &mut Cx<S>) -> El {
     let current = current_engine();
     let all = with_choices(|c| c.search_engines());
@@ -164,7 +164,8 @@ fn engine_question<S: Host>(cx: &mut Cx<S>) -> El {
     layout.build(cx)
 }
 
-/// `EngineTile` (PrivacyStep.tsx:64-72): a radio tile with the logo of its engine. A press drafts the engine.
+/// `EngineTile` (PrivacyStep.tsx:69-76): a radio tile with the logo of its engine. A press drafts the engine
+/// (`setOnboardingDraft`, onboarding.ts:161-163).
 fn engine_tile<S: Host>(engine: &Engine, current: &str) -> El {
     let url = format!("https://{}", engine.host);
     let selected = engine.id == current;
@@ -182,7 +183,7 @@ fn engine_tile<S: Host>(engine: &Engine, current: &str) -> El {
     )
 }
 
-/// The crash-report question (PrivacyStep.tsx:35-48).
+/// The crash-report question (PrivacyStep.tsx:34-49).
 fn crash_question<S: Host>(cx: &mut Cx<S>) -> El {
     let share = with_step(|t| t.share).unwrap_or_else(|| with_choices(|c| c.sharing()));
     let lines = with_choices(|c| c.receipt_lines(share));
@@ -210,7 +211,8 @@ fn crash_question<S: Host>(cx: &mut Cx<S>) -> El {
     layout.build(cx)
 }
 
-/// The check row of the crash-report question (PrivacyStep.tsx:48). A press flips `extras.share`.
+/// The check row of the crash-report question (PrivacyStep.tsx:47). A press flips `extras.share`
+/// (`setOnboardingExtras`, onboarding.ts:165-167).
 fn crash_row<S: Host>(share: bool) -> El {
     let mut card = OptionCard::<S>::new("privacy-share", TOGGLE, Control::Check);
     card.subtitle = Some(ROW.to_owned());
@@ -219,7 +221,7 @@ fn crash_row<S: Host>(share: bool) -> El {
     card.build(move |_, _| with_step(|t| t.share = Some(!share)))
 }
 
-/// `nextStep` after an answer; the end of the flow closes the onboarding.
+/// `nextStep` (onboarding.ts:129-135) after an answer; the end of the flow closes the onboarding.
 fn next<S: Host>(s: &mut S) {
     if !with_flow(|f| f.next()) {
         close_step(s);
