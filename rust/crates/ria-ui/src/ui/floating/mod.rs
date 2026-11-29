@@ -15,18 +15,20 @@ pub mod popover;
 pub mod source;
 pub mod toast;
 
-pub use dialog::{Dialog, Note, Place, SHEET_MARGIN, SheetSize, Subtitle, dialog_actions, dialog_title, sheet};
+pub use dialog::{
+    Dialog, Note, Place, SHEET_MARGIN, SheetSize, Subtitle, dialog_actions, dialog_title, sheet,
+};
 pub use gallery::gallery;
 pub use glass::{
-    GlassFill, GlassLook, GlassState, GlassSurface, control_glass_tint, panel_glass_tint, use_glass,
-    use_glass_look,
+    GlassFill, GlassLook, GlassState, GlassSurface, control_glass_tint, panel_glass_tint,
+    use_glass, use_glass_look,
 };
 pub use menu::{MenuRow, menu_row_fill, menu_separator};
 pub use overlays::{SHOW_DELAY_MS, SPAN, hover_card, tooltip_above, tooltip_transition};
 pub use panel::{Panel, over_page, shadow_of};
 pub use popover::{
-    POPOVER_MARGIN, PanelHeader, Popover, PopoverWidth, panel_radius, popover_surface, popover_transition,
-    popover_value, row_radius, timing_spring,
+    PANEL_CLOSE_OFFSET, POPOVER_MARGIN, PanelHeader, Popover, PopoverWidth, panel_close_button,
+    panel_radius, popover_surface, popover_transition, popover_value, row_radius, timing_spring,
 };
 pub use source::{glass_look, set_glass_look};
 pub use toast::{Toast, toast_transition};

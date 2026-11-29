@@ -82,7 +82,10 @@ fn profile_tinted(color: Color, tinted: bool, share: f32, toward: Color) -> Colo
     if !tinted {
         return from_srgb(c.map(f32::round), color.a);
     }
-    from_srgb([0, 1, 2].map(|i| (c[i] + (p[i] - c[i]) * share).round()), color.a)
+    from_srgb(
+        [0, 1, 2].map(|i| (c[i] + (p[i] - c[i]) * share).round()),
+        color.a,
+    )
 }
 
 /// `controlGlassTint` (`Glass.tsx:38-42`): the pinned resting fill at the state's share, lifted and moved toward
@@ -185,14 +188,22 @@ mod tests {
         assert_eq!(rgba(rest)[..3], rgba(theme.pinned_resting)[..3]);
         let tinted = control_glass_tint(&theme, GlassState::Rest, 1.0);
         assert!((tinted.a - (a * 0.15 + 0.25).min(1.0)).abs() < 1e-4);
-        assert_eq!(rgba(tinted)[..3], rgba(theme.accent)[..3], "a full tint is the accent");
+        assert_eq!(
+            rgba(tinted)[..3],
+            rgba(theme.accent)[..3],
+            "a full tint is the accent"
+        );
     }
 
     #[test]
     fn a_pane_tint_is_more_opaque_the_more_opaque_its_fill() {
         let theme = theme_for("plum:light", None);
         let opaque = panel_glass_tint(&theme, from_srgb([128.0; 3], 1.0), 0.0);
-        assert!((opaque.a - 0.925).abs() < 1e-4, "1 - 0.15 * 0.5, got {}", opaque.a);
+        assert!(
+            (opaque.a - 0.925).abs() < 1e-4,
+            "1 - 0.15 * 0.5, got {}",
+            opaque.a
+        );
         let clear = panel_glass_tint(&theme, from_srgb([128.0; 3], 0.0), 0.0);
         assert!((clear.a - 0.5).abs() < 1e-4);
     }

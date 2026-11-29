@@ -152,7 +152,9 @@ impl<S: 'static> Dialog<S> {
         if let Some(dismiss) = self.on_dismiss {
             sheet = sheet.modal_tx(outside, move |s: &mut S, tx| dismiss(s, tx));
         }
-        let layer = el().key(key).pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
+        let layer = el()
+            .key(key)
+            .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0));
         if let Some(p) = self.place {
             return layer.child(sheet.pin(p.left, p.top, p.right, p.bottom));
         }

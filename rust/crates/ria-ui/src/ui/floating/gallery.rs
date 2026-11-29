@@ -15,7 +15,9 @@ use super::glass::GlassLook;
 use super::menu::{MenuRow, menu_separator};
 use super::overlays::{hover_card, tooltip_above};
 use super::panel::Panel;
-use super::popover::{PanelHeader, Popover, PopoverWidth, panel, panel_radius, popover_surface};
+use super::popover::{
+    PanelHeader, Popover, PopoverWidth, panel, panel_close_button, panel_radius, popover_surface,
+};
 use super::source::{glass_look, set_glass_look};
 use super::toast::Toast;
 use crate::ui::primitives::{Text, symbol};
@@ -36,7 +38,10 @@ pub fn gallery() -> El {
         .gap(space::XL)
         .child(glass_switch(&theme))
         .child(section("Panel: flat, then pane glass", panels(&theme)))
-        .child(section("Menu: rows, a separator, states", menu_panel(&theme)))
+        .child(section(
+            "Menu: rows, a separator, states",
+            menu_panel(&theme),
+        ))
         .child(section("Popover: opens and closes", popover_stage(&theme)))
         .child(section("Dialog", dialog_stage(&theme)))
         .child(section("Toast", toast_stage(&theme)))
@@ -169,26 +174,31 @@ fn menu_panel(_theme: &Theme) -> El {
 
 fn popover_stage(theme: &Theme) -> El {
     let open = POPOVER_OPEN.with(Cell::get);
-    let label = if open { "Close popover" } else { "Open popover" };
+    let label = if open {
+        "Close popover"
+    } else {
+        "Open popover"
+    };
     let mut stage = el()
         .w(420.0)
         .h(360.0)
         .child(on_tap(plate(theme, label), toggle(&POPOVER_OPEN)));
     if open {
-        stage = stage.child(
-            Popover::<()>::new(PopoverWidth::S, 40.0)
-                .left(0.0)
-                .build("gallery-popover", || {
-                    let icon = symbol("puzzlepiece.fill", 16.0, WeightName::Regular, theme.icon);
-                    col()
-                        .child(
-                            PanelHeader::new(icon, "Extension")
-                                .subtitle("Can read this site")
-                                .build(),
-                        )
-                        .child(menu_rows())
-                }),
-        );
+        stage = stage.child(Popover::<()>::new(PopoverWidth::S, 40.0).left(0.0).build(
+            "gallery-popover",
+            || {
+                let icon = symbol("puzzlepiece.fill", 16.0, WeightName::Regular, theme.icon);
+                col()
+                    .child(
+                        PanelHeader::new(icon, "Extension")
+                            .subtitle("Can read this site")
+                            .build(),
+                    )
+                    .child(menu_rows())
+                    // Inert: its handler is typed for `()`, not the host's state (see `on_tap`).
+                    .child(panel_close_button::<()>(None, |_| {}).inert())
+            },
+        ));
     }
     stage
 }
@@ -228,11 +238,17 @@ fn toast_stage(theme: &Theme) -> El {
     let label = if shown { "Hide toast" } else { "Show toast" };
     let mut stage = el().w(560.0).h(120.0);
     if shown {
+        // Inert: the chip's handler is typed for `()`, not the host's state (see `on_tap`).
         stage = stage.child(
-            Toast::new("Downloaded")
-                .message("report.pdf is in Downloads")
-                .icon("arrow.down.circle")
-                .build("gallery-toast"),
+            el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+                .inert()
+                .child(
+                    Toast::new("Downloaded")
+                        .message("report.pdf is in Downloads")
+                        .icon("arrow.down.circle")
+                        .action::<()>("Show", |_| {})
+                        .build("gallery-toast"),
+                ),
         );
     }
     col()
@@ -243,26 +259,25 @@ fn toast_stage(theme: &Theme) -> El {
 
 fn card_and_tooltip(theme: &Theme) -> El {
     let active = TOOLTIP_ACTIVE.with(Cell::get);
-    let label = if active { "Tooltip: active" } else { "Tooltip: off" };
+    let label = if active {
+        "Tooltip: active"
+    } else {
+        "Tooltip: off"
+    };
     let point = 140.0;
-    let mut stage = el()
-        .w(280.0)
-        .h(120.0)
-        .child(
-            el().pin(Some(point - 3.0), None, None, Some(27.0))
-                .size(6.0, 6.0)
-                .radius(3.0)
-                .fill(theme.destructive),
-        );
+    let mut stage = el().w(280.0).h(120.0).child(
+        el().pin(Some(point - 3.0), None, None, Some(27.0))
+            .size(6.0, 6.0)
+            .radius(3.0)
+            .fill(theme.destructive),
+    );
     if let Some(tip) = tooltip_above("gallery-tooltip", "Reload this page", active, point, 36.0) {
         stage = stage.child(tip);
     }
     row()
         .gap(space::XL)
         .items_center()
-        .child(
-            hover_card(220.0, Some(panel::INSET)).child(sample_text(theme, "A hover card")),
-        )
+        .child(hover_card(220.0, Some(panel::INSET)).child(sample_text(theme, "A hover card")))
         .child(stage)
         .child(on_tap(plate(theme, label), toggle(&TOOLTIP_ACTIVE)))
 }

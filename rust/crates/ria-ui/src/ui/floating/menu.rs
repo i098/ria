@@ -138,7 +138,11 @@ impl MenuRow {
             .radius(r)
             .items_center()
             .gap(panel::ICON_GAP)
-            .opacity(if self.disabled { opacity::DISABLED } else { 1.0 });
+            .opacity(if self.disabled {
+                opacity::DISABLED
+            } else {
+                1.0
+            });
         if self.selected {
             body = body.fill(theme.row_selected);
         }
@@ -149,12 +153,11 @@ impl MenuRow {
         if let Some(leading) = self.leading {
             body = body.child(slot.child(leading));
         } else if let Some(icon) = &self.icon {
-            let color = self.icon_color.unwrap_or(if self.destructive {
-                tint
-            } else {
-                theme.icon
-            });
-            body = body.child(slot.child(symbol(icon, panel::ICON_SIZE, WeightName::Regular, color)));
+            let color = self
+                .icon_color
+                .unwrap_or(if self.destructive { tint } else { theme.icon });
+            body =
+                body.child(slot.child(symbol(icon, panel::ICON_SIZE, WeightName::Regular, color)));
         }
         let mut text = col()
             .grow(1.0)

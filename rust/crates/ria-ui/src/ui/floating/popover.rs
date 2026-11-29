@@ -21,9 +21,13 @@
 //! - The `fitHeight` room is the overlay layer under the popover: the popover is pinned from `top` to
 //!   [`POPOVER_MARGIN`] above the bottom and is as tall as its content up to that room.
 
-use rune::{El, ScrollSpec, Spring, SpringPair, SystemMaterial, Transition, Tx, Vec2, col, el, row};
+use rune::{
+    El, ScrollSpec, Spring, SpringPair, SystemMaterial, Transition, Tx, Vec2, col, el, row,
+};
 
 use super::panel::Panel;
+use crate::ui::controls::button_kinds::PANEL_CLOSE_SIZE;
+use crate::ui::controls::{Close, CloseLook};
 use crate::ui::motion::duration;
 use crate::ui::primitives::{Text, symbol};
 use crate::ui::theme::{
@@ -171,12 +175,7 @@ impl<S: 'static> Popover<S> {
         }
         let placed = if self.fit_height {
             col()
-                .pin(
-                    self.left,
-                    Some(self.top),
-                    self.right,
-                    Some(POPOVER_MARGIN),
-                )
+                .pin(self.left, Some(self.top), self.right, Some(POPOVER_MARGIN))
                 .w(width)
                 .child(surface.min_h(0.0).shrink())
         } else {
@@ -352,16 +351,40 @@ pub fn popover_value<S: 'static>(
                 .tone(|r| r.text_secondary)
                 .build(),
         )
-        .child(
-            el().size(8.0, 14.0)
-                .center()
-                .child(symbol(chevron, 9.0, glyph_weight, theme.text_secondary)),
-        )
+        .child(el().size(8.0, 14.0).center().child(symbol(
+            chevron,
+            9.0,
+            glyph_weight,
+            theme.text_secondary,
+        )))
         .on_press(on_press);
     match tooltip {
         Some(tip) => value.help(tip),
         None => value,
     }
+}
+
+/// `PANEL_CLOSE_GLYPH` (ButtonKinds.tsx:171): the width of the close glyph.
+const PANEL_CLOSE_GLYPH: f32 = 7.0;
+/// `PANEL_CLOSE_OFFSET` (`Popover.tsx:240`): the glyph lines up with the panel inset.
+pub const PANEL_CLOSE_OFFSET: f32 = panel::INSET - (PANEL_CLOSE_SIZE - PANEL_CLOSE_GLYPH) / 2.0;
+
+/// `PanelCloseButton` (`Popover.tsx:243-245`): the panel close button pinned at the top right of its panel.
+/// `tooltip` is "Dismiss" when `None`.
+pub fn panel_close_button<S: 'static>(
+    tooltip: Option<&str>,
+    on_press: impl Fn(&mut S) + 'static,
+) -> El {
+    let mut close = Close::new(CloseLook::Panel);
+    if let Some(tip) = tooltip {
+        close = close.tooltip(tip);
+    }
+    close.build(&use_theme(), on_press).pin(
+        None,
+        Some(PANEL_CLOSE_OFFSET),
+        Some(PANEL_CLOSE_OFFSET),
+        None,
+    )
 }
 
 /// The real Rune runtime, headless: Escape and a press outside the popover both dismiss it.

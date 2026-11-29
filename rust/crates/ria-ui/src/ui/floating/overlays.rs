@@ -11,7 +11,7 @@
 //!   active on a window's first frame shows without the delay.
 //! - The hover card returns its panel; the caller adds its children, as a `Panel`'s style does.
 
-use rune::{El, SpringPair, Spring, Transition, el};
+use rune::{El, Spring, SpringPair, Transition, el};
 
 use super::panel::{Panel, shadow_of};
 use super::popover::timing_spring;
@@ -48,7 +48,13 @@ pub fn tooltip_transition() -> Transition {
 /// `TooltipAbove` (`TooltipAbove.tsx:26-67`): one line of `text` in a ringed tooltip, centred on `center_x` and
 /// standing on `bottom` points above the bottom of the layer. Build it while the pointer rests on its owner
 /// (`active`); it shows after the delay, draws nothing for an empty text, and never takes input.
-pub fn tooltip_above(key: &str, text: &str, active: bool, center_x: f32, bottom: f32) -> Option<El> {
+pub fn tooltip_above(
+    key: &str,
+    text: &str,
+    active: bool,
+    center_x: f32,
+    bottom: f32,
+) -> Option<El> {
     if !active || text.is_empty() {
         return None;
     }

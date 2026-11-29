@@ -15,6 +15,7 @@ use rune::{El, SpringPair, SystemMaterial, Transition, col, el, row};
 
 use super::panel::Panel;
 use super::popover::timing_spring;
+use crate::ui::controls::Pill;
 use crate::ui::motion::duration;
 use crate::ui::primitives::{Text, symbol};
 use crate::ui::theme::{
@@ -55,6 +56,15 @@ impl Toast {
     }
     pub fn icon(mut self, name: impl Into<String>) -> Self {
         self.icon = Some(name.into());
+        self
+    }
+    /// A chip button titled `title` at the end of the toast; with it the toast takes input.
+    pub fn action<S: 'static>(
+        mut self,
+        title: impl Into<String>,
+        on_action: impl Fn(&mut S) + 'static,
+    ) -> Self {
+        self.action = Some(Pill::chip(title).build(&use_theme(), on_action));
         self
     }
 
