@@ -57,8 +57,8 @@ pub trait OnboardingFlow {
     fn reset(&mut self);
 }
 
-/// The placeholder flow: seven steps after `intro`, step `layout` with three questions, step `tabs` with six and
-/// step `home` with two (questionList.ts:55-58), two picked answers, no redo.
+/// The placeholder flow: seven steps after `intro`, step `layout` with three questions, steps `tabs` and `look` with
+/// six and step `home` with two (questionList.ts:42-58), two picked answers, no redo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FlowSeed {
     step: OnboardingStep,
@@ -113,7 +113,7 @@ impl OnboardingFlow for FlowSeed {
     fn questions(&self, step: OnboardingStep) -> usize {
         match step {
             OnboardingStep::Layout => 3,
-            OnboardingStep::Tabs => 6,
+            OnboardingStep::Tabs | OnboardingStep::Look => 6,
             OnboardingStep::Home => 2,
             _ => 1,
         }
