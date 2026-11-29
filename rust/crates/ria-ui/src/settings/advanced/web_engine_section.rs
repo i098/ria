@@ -453,6 +453,7 @@ pub fn engines_differ_sheet<S: Host>() -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::host::{StripAction, StripTab, TabAction, Ui};
 
     #[test]
     fn a_site_is_the_lower_case_web_origin() {
@@ -491,5 +492,71 @@ mod tests {
             sorted_sites(&rules),
             ["https://alpha.com", "http://beta.com", "https://zeta.com"]
         );
+    }
+
+    #[derive(Default)]
+    struct State {
+        ui: Ui,
+        address: TextEdit,
+    }
+
+    impl Host for State {
+        fn ui(&self) -> &Ui {
+            &self.ui
+        }
+        fn ui_mut(&mut self) -> &mut Ui {
+            &mut self.ui
+        }
+        fn address(&self) -> &TextEdit {
+            &self.address
+        }
+        fn address_mut(&mut self) -> &mut TextEdit {
+            &mut self.address
+        }
+        fn can_go_back(&self) -> bool {
+            false
+        }
+        fn can_go_forward(&self) -> bool {
+            false
+        }
+        fn tabs(&self) -> Vec<StripTab> {
+            Vec::new()
+        }
+        fn strip(&mut self, _: StripAction) {}
+        fn tab(&mut self, _: TabAction) {}
+    }
+
+    #[test]
+    fn a_rule_saved_for_a_new_address_drops_the_old_one() {
+        let mut s = State::default();
+        let netflix = (
+            "https://netflix.com".to_owned(),
+            SettingsWebsiteEnginesValue::Webkit,
+        );
+        show_sheet(&mut s, AdvancedSheet::Rule(RuleSheet::new(Some(netflix))));
+        rule_sheet_mut(&mut s).address = TextEdit::new("https://www.netflix.com");
+        save_rule(&mut s);
+        assert!(
+            s.ui.advanced.sheet.is_none(),
+            "a saved rule closes the sheet"
+        );
+        let rules = placeholder_advanced_settings().settings().website_engines;
+        assert_eq!(
+            rules.get("https://www.netflix.com"),
+            Some(&SettingsWebsiteEnginesValue::Webkit)
+        );
+        assert!(!rules.contains_key("https://netflix.com"));
+    }
+
+    #[test]
+    fn an_address_that_is_no_website_keeps_the_sheet_with_an_error() {
+        let mut s = State::default();
+        show_sheet(&mut s, AdvancedSheet::Rule(RuleSheet::new(None)));
+        rule_sheet_mut(&mut s).address = TextEdit::new("file:///tmp/a");
+        save_rule(&mut s);
+        assert!(matches!(
+            &s.ui.advanced.sheet,
+            Some(AdvancedSheet::Rule(sheet)) if sheet.error == Some(RULE_ERROR)
+        ));
     }
 }
