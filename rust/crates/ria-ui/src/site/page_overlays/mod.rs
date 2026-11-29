@@ -1,9 +1,9 @@
-// Ported from ardia apps/browser/src/components/site/HiddenElements.tsx and SelectionPopover.tsx at 551d3c13c.
+// Ported from ardia apps/browser/src/components/site/HiddenElements.tsx at 551d3c13c.
 // Copyright 2026 Mantra Patel, Apache-2.0.
 // This file is a Rust port of that file, with changes.
 
 //! The screen of `Route::SitePageOverlays`: one fixture page with both overlay triggers, the hidden-elements
-//! panel and the selection search bar.
+//! panel and the selection search bar (also `SelectionPopover.tsx`).
 //!
 //! Changes from Ardia:
 //! - The page is a drawn fixture: the selection is a tinted rectangle at the zoom-scaled selection bounds.
