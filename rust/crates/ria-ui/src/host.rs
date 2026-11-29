@@ -192,6 +192,7 @@ pub struct Ui {
     pub bookmark_dialogs: crate::bookmarks::dialogs::source::DialogUi, // The bookmark dialogs and their fields (issue #263).
     pub settings: crate::settings::window::SettingsUi, // Nav, search, sheet and effects of the Settings window (issue #257).
     pub air_traffic: crate::settings::air_traffic::AirTrafficUi, // The link routing rule sheet (issue #269).
+    pub surface_kit: crate::plugins::surface_kit::fixture::SurfaceKitUi, // The placeholder plugin surfaces (issue #262).
 }
 
 impl Ui {
