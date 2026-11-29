@@ -12,8 +12,9 @@
 //!   is interactive (`:150-170`).
 //!
 //! Changes from Ardia:
-//! - The tab chip body is the plate of the strip: the favicon, the fade title and the selected plate. The full
-//!   `TabChip` (badges, mute toggle, hover card) is issue #318's.
+//! - The tab chip body is the plate of the strip: the favicon, the fade title and the selected plate. The
+//!   `TabChip` of `crate::tabstrip::chips` sends its press, close and drag to the chip store, not to the group
+//!   store, so a member does not draw it.
 //! - A press on a folder chip records "Show Folder" in the placeholder store: `openFolderMenu` reads the tab
 //!   store, which has no port.
 //! - The drag runs inside its group only; the drag out of a group is the strip drag engine (issue #316).
