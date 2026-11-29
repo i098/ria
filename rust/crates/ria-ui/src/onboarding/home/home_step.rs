@@ -362,25 +362,22 @@ fn phased<S: Host>(body: El, now: Instant) -> El {
                 }
             })
         }
-        (Some(Some(due)), _) => {
-            body.key("home-busy")
-                .on_visible(move |_: &mut S, shown, tx: &mut Tx| {
-                    if shown {
-                        tx.wake_after(due - now);
-                    }
-                })
-        }
+        (Some(Some(due)), _) => waiting::<S>(body, "home-busy", due - now),
         (Some(None), _) => body.key("home-busy-held"),
-        (None, Some(due)) => {
-            body.key("home-probing")
-                .on_visible(move |_: &mut S, shown, tx: &mut Tx| {
-                    if shown {
-                        tx.wake_after(due - now);
-                    }
-                })
-        }
+        (None, Some(due)) => waiting::<S>(body, "home-probing", due - now),
         (None, None) => body.key("home-idle"),
     }
+}
+
+/// A body that wakes Rune when `left` has passed. The key holds the time left, so a wake that comes early (a headless
+/// run steps a virtual clock) builds a new key and asks again.
+fn waiting<S: Host>(body: El, phase: &str, left: Duration) -> El {
+    body.key(format!("{phase}-{}", left.as_micros()))
+        .on_visible(move |_: &mut S, shown, tx: &mut Tx| {
+            if shown {
+                tx.wake_after(left);
+            }
+        })
 }
 
 /// A check row of the default question (OptionCard `control="check"`).
