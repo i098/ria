@@ -323,7 +323,7 @@ fn page(title: &str, url: &str) -> El {
 }
 
 /// The developer bar of a pane without a toolbar (`DEVELOPER_BAR`): the address in small type.
-fn developer(url: &str) -> El {
+pub fn developer(url: &str) -> El {
     el().key("developer-bar")
         .w_full()
         .h(developer_bar::HEIGHT)
@@ -340,7 +340,7 @@ fn developer(url: &str) -> El {
 
 /// The toolbar row of a pane at its geometry: the sidebar button, back, forward and reload at their centres, and
 /// the address field from `url_left` to the trailing room.
-fn toolbar(g: ToolbarGeometry, width: f32, split: bool, row: ToolbarRow, url: &str) -> El {
+pub fn toolbar(g: ToolbarGeometry, width: f32, split: bool, row: ToolbarRow, url: &str) -> El {
     let theme = use_theme();
     let button = |name: &'static str, center: f32| {
         el().key(name)
