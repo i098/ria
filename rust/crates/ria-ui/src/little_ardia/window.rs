@@ -178,19 +178,22 @@ fn zoomed_corner(
     if inset <= 0.0 || width <= 0.0 || height <= 0.0 {
         return None;
     }
-    let spreading = 1.0 + SPREAD_STARTS;
-    let touches_edge = (1.0 + 2.0 * inset / width.max(height)).max(spreading + SPREAD_STARTS);
+    // In f64 as Ardia's JS numbers: in f32, `scale - 1` near the spread start loses most of its digits.
+    let (scale, starts) = (f64::from(scale), f64::from(SPREAD_STARTS));
+    let (card, window) = (f64::from(card_radius), f64::from(window_radius));
+    let spreading = 1.0 + starts;
+    let touches_edge =
+        (1.0 + 2.0 * f64::from(inset) / f64::from(width.max(height))).max(spreading + starts);
     let corner = if scale <= 1.0 {
         0.0
     } else if scale <= spreading {
-        card_radius * (scale - 1.0) / SPREAD_STARTS
+        card * (scale - 1.0) / starts
     } else if scale < touches_edge {
-        card_radius
-            + (window_radius - card_radius) * (scale - spreading) / (touches_edge - spreading)
+        card + (window - card) * (scale - spreading) / (touches_edge - spreading)
     } else {
-        window_radius
+        window
     };
-    Some(corner / scale)
+    Some((corner / scale) as f32)
 }
 
 /// `closeLittleArdia`: the window closes and stays closing.
