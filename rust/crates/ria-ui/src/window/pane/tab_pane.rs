@@ -149,9 +149,6 @@ pub fn tab_pane<S: Host>(state: &S, cx: &mut Cx<S>, props: PaneProps) -> El {
     } else {
         frame
     };
-    let prewarmed =
-        f.visible && f.new_tab && !f.empty_card && !f.mounted && !f.small && !f.in_split;
-    let toolbar_shown = props.chrome != CardChrome::None;
     let bar = pane_bar(
         props.chrome,
         PaneFacts {
@@ -195,41 +192,9 @@ pub fn tab_pane<S: Host>(state: &S, cx: &mut Cx<S>, props: PaneProps) -> El {
         pane = pane.child(bookmarks_bar(state, cx, f.visible));
     }
 
-    let mut page = el().w_full().grow(1.0);
-    if f.mounted || prewarmed {
-        page = page.child(web_view::<S>(PageProps {
-            tab,
-            visible: f.visible && !f.new_tab_shown && !f.new_tab,
-            selected: f.focused,
-            warm: props.warm.is_some() && !f.new_tab_shown && !f.new_tab,
-            peek_of: None,
-        }));
-    }
-    if f.visible && f.new_tab && !f.small {
-        let content = if f.in_split {
-            empty_pane::view::<S>(&state.ui().split, tab, f.focused)
-        } else if f.empty_card {
-            empty_card::view::<S>(tab)
-        } else {
-            new_tab_page(state, cx, &DemoWindow, toolbar_shown)
-        };
-        page = page.child(
-            el().absolute(0.0, 0.0)
-                .w_full()
-                .h_full()
-                .child(new_tab_drop_area::<S>(tab, !f.covered, content)),
-        );
-    }
-    if f.visible {
-        let loading = with_panes(|p| p.is_loading(tab));
-        page = page
-            .child(status_bubble(tab, (frame.width / 2.0).max(160.0)))
-            .child(sad_tab::<S>(tab));
-        // `loadingPill` (`TabPane.tsx:175`): only while no address field shows the load.
-        if !f.new_tab_shown && !f.small && (bar == PaneBar::None || away) {
-            page = page.child(loading_pill(loading));
-        }
-    }
+    // `loadingPill` (`TabPane.tsx:175`): only while no address field shows the load.
+    let pill = bar == PaneBar::None || away;
+    let page = pane_page(state, cx, &props, &f, pill, frame.width);
 
     let mut body = col().w_full().grow(1.0);
     if f.visible && !f.fullscreen {
@@ -248,20 +213,7 @@ pub fn tab_pane<S: Host>(state: &S, cx: &mut Cx<S>, props: PaneProps) -> El {
         } else {
             0.0
         };
-        let room = cover_room(row.height, extra);
-        // A-078: the group slides up by the room, and the cover hides the top of the page.
-        group = group
-            .offset(0.0, if away { -room } else { 0.0 })
-            .offset_motion(toolbar_motion())
-            .child(
-                el().absolute(0.0, 0.0)
-                    .w_full()
-                    .h(room)
-                    .fill(theme.card)
-                    .inert()
-                    .opacity(if away { 1.0 } else { 0.0 })
-                    .opacity_motion(toolbar_motion()),
-            );
+        group = page_cover(group, cover_room(row.height, extra), away);
         tail.push(auto_hide_backdrop(row.height, away, !f.url.is_empty()));
         if matches!(
             bar,
@@ -298,6 +250,73 @@ pub fn tab_pane<S: Host>(state: &S, cx: &mut Cx<S>, props: PaneProps) -> El {
         out = out.on_press(move |_: &mut S| with_panes_mut(|p| p.activate(&tab)));
     }
     out
+}
+
+/// A-078: the group slides up by `room` while the bar is away, and the cover hides the top of the page.
+fn page_cover(group: El, room: f32, away: bool) -> El {
+    let theme = use_theme();
+    group
+        .offset(0.0, if away { -room } else { 0.0 })
+        .offset_motion(toolbar_motion())
+        .child(
+            el().absolute(0.0, 0.0)
+                .w_full()
+                .h(room)
+                .fill(theme.card)
+                .inert()
+                .opacity(if away { 1.0 } else { 0.0 })
+                .opacity_motion(toolbar_motion()),
+        )
+}
+
+/// The page area of a pane (`TabPane.tsx:154-176`): the page slot, the new tab page, and the overlays of the pane.
+fn pane_page<S: Host>(
+    state: &S,
+    cx: &mut Cx<S>,
+    props: &PaneProps,
+    f: &Facts,
+    pill: bool,
+    width: f32,
+) -> El {
+    let tab = props.tab;
+    let prewarmed =
+        f.visible && f.new_tab && !f.empty_card && !f.mounted && !f.small && !f.in_split;
+    let mut page = el().w_full().grow(1.0);
+    if f.mounted || prewarmed {
+        page = page.child(web_view::<S>(PageProps {
+            tab,
+            visible: f.visible && !f.new_tab_shown && !f.new_tab,
+            selected: f.focused,
+            warm: props.warm.is_some() && !f.new_tab_shown && !f.new_tab,
+            peek_of: None,
+        }));
+    }
+    if f.visible && f.new_tab && !f.small {
+        let content = if f.in_split {
+            empty_pane::view::<S>(&state.ui().split, tab, f.focused)
+        } else if f.empty_card {
+            empty_card::view::<S>(tab)
+        } else {
+            new_tab_page(state, cx, &DemoWindow, props.chrome != CardChrome::None)
+        };
+        page = page.child(
+            el().absolute(0.0, 0.0)
+                .w_full()
+                .h_full()
+                .child(new_tab_drop_area::<S>(tab, !f.covered, content)),
+        );
+    }
+    if !f.visible {
+        return page;
+    }
+    let loading = with_panes(|p| p.is_loading(tab));
+    page = page
+        .child(status_bubble(tab, (width / 2.0).max(160.0)))
+        .child(sad_tab::<S>(tab));
+    if pill && !f.new_tab_shown && !f.small {
+        page = page.child(loading_pill(loading));
+    }
+    page
 }
 
 /// The bookmarks bar of the pane; a pane that does not show keeps its height and draws nothing

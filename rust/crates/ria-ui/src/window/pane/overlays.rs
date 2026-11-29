@@ -16,7 +16,7 @@ use std::cell::RefCell;
 
 use ria_core::omnibox::omnibox::url_for_display;
 use ria_core::url::app_urls::to_app_url;
-use rune::{Align, Anim, El, col, el};
+use rune::{Align, Anim, AnimExt, El, col, el};
 
 use super::state::{with_page, with_panes, with_panes_mut};
 use crate::ui::controls::Pill;
