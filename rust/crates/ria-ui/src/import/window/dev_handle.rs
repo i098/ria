@@ -6,10 +6,9 @@
 //! that puts the window in each fixture state.
 //!
 //! Changes from Ardia:
-//! - `devRegister("acImport", ...)` gives a script the handle; Ria has no dev registry yet, so [`handle`] returns the
-//!   fields and [`dev_bar`] draws the states as chips in debug builds only.
-//! - The actions of the steps that `import/steps` owns (`unlock`, `skipEncrypted`, kinds, spaces, extensions, the
-//!   search engine) are not here; that module adds them with its steps.
+//! - `devRegister("acImport", ...)` gives a script the handle and its actions; Ria has no dev registry yet, so
+//!   [`handle`] returns the fields, [`select_state`] sets the fixture states and [`dev_bar`] draws them as chips in
+//!   debug builds only. The actions stay in [`super::model`].
 
 use rune::{El, row};
 
@@ -74,12 +73,6 @@ pub fn handle() -> DevHandle {
         log: f.log,
     }
 }
-
-/// The actions of the handle (importDevHandle.ts:15-29), by their Ardia names.
-pub use model::{
-    back_to_choose as back, choose_source as select, close_import as close,
-    continue_import as next, import_safari_direct, import_safari_export as import_safari,
-};
 
 /// A fixture state that the dev row selects.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
