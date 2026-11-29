@@ -404,8 +404,7 @@ impl ContextMenuSource {
                 let item = &items[i];
                 if item.selectable() && item.is_parent() {
                     let sub = submenu(item).unwrap_or_default();
-                    let first =
-                        step(&sub, &shown(&sub, open.alt), None, Nav::First);
+                    let first = step(&sub, &shown(&sub, open.alt), None, Nav::First);
                     open.path.push(i);
                     open.highlight.push(first);
                 }

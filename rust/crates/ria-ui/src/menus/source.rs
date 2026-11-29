@@ -124,7 +124,10 @@ pub fn sections(parts: Vec<Vec<MenuItem>>) -> Vec<MenuItem> {
 
 /// The default key of a command (`commandCatalog.ts`), for the hints of the menus.
 pub fn shortcut(command: &str) -> Option<&'static str> {
-    SHORTCUTS.iter().find(|(c, _)| *c == command).map(|(_, k)| *k)
+    SHORTCUTS
+        .iter()
+        .find(|(c, _)| *c == command)
+        .map(|(_, k)| *k)
 }
 
 const SHORTCUTS: [(&str, &str); 19] = [
