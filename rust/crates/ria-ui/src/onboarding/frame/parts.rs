@@ -319,7 +319,7 @@ pub fn step_title(title: &str, subtitle: Option<&str>) -> El {
     };
     let mut column = col()
         .gap(if compact { space::S } else { space::ML })
-        .child(text(title).font(style).color(c.title));
+        .child(text(title).font(style).color(c.title).wrap().shrink());
     if let Some(subtitle) = subtitle {
         column = column.child(
             text(subtitle)
