@@ -27,7 +27,7 @@ use super::mini_player::{
 };
 use super::tokens::media_tokens;
 use crate::host::Host;
-use crate::sidebar::kit::tokens::sidebar_tokens;
+use crate::sidebar::kit::tokens::{SidebarTokens, sidebar_tokens};
 use crate::ui::controls::button::{IconButton, Lit};
 use crate::ui::controls::{ClickModifiers, IconSize};
 use crate::ui::floating::{GlassFill, GlassState, GlassSurface, Panel, use_glass};
@@ -35,6 +35,7 @@ use crate::ui::motion::motion::curve;
 use crate::ui::motion::press::{button_motion, press_scale};
 use crate::ui::motion::reduce_motion;
 use crate::ui::primitives::{dot, symbol};
+use crate::ui::theme::Theme;
 use crate::ui::theme::look::{RadiusName, TypeSize, WeightName, radius, text_style, weight};
 use crate::ui::theme::scope::use_theme;
 use crate::ui::theme::tokens::space;
@@ -123,6 +124,23 @@ pub fn sidebar_player_tab() -> Option<MediaTab> {
     fixture::write(|p| p.sidebar_player_tab().and_then(|id| p.tab(&id).cloned()))
 }
 
+/// `usePinnedTrailing` (`SidebarPlayer.tsx:142-160`): the trailing control pins when the pointer reaches it while
+/// the player is a row (`over`, not `want`), and fades out when the pointer leaves it. Returns `(pinned, fading)`.
+fn pinned_trailing(key: &str, over: bool, want: bool) -> (bool, bool) {
+    PINS.with_borrow_mut(|pins| {
+        let pin = pins.entry(key.to_owned()).or_default();
+        if over && !pin.pinned && !want {
+            pin.pinned = true;
+        } else if !over && pin.pinned {
+            pin.pinned = false;
+            pin.fading = want;
+        } else if !want {
+            pin.fading = false;
+        }
+        (pin.pinned, pin.fading)
+    })
+}
+
 /// `SidebarPlayer` (`SidebarPlayer.tsx:291-356`): the player of `tab` in a sidebar `width` points wide. `key` names
 /// the instance's hover state; `docked` drops the hover slop below a player at the bottom edge; `expanded` holds the
 /// player open (the screen's picture of the expanded state).
@@ -139,48 +157,12 @@ pub fn sidebar_player<S: Host>(
     let seeking = session.live.drag.lock().unwrap().is_some();
     let want = expanded || hovered(key) || seeking;
     let trailing_key = format!("{key}:trailing");
-    let (pinned, fading) = PINS.with_borrow_mut(|pins| {
-        let pin = pins.entry(key.to_owned()).or_default();
-        let over = hovered(&trailing_key);
-        if over && !pin.pinned && !want {
-            pin.pinned = true;
-        } else if !over && pin.pinned {
-            pin.pinned = false;
-            pin.fading = want;
-        } else if !want {
-            pin.fading = false;
-        }
-        (pin.pinned, pin.fading)
-    });
+    let (pinned, fading) = pinned_trailing(key, hovered(&trailing_key), want);
     let below = if docked { 0.0 } else { HOVER_SLOP };
     let slot = if want { EXPANDED_HEIGHT } else { ROW_HEIGHT };
     let r = radius(RadiusName::Panel);
     let motion = stage(want, 0.0, 1.0);
-    let fill = if want {
-        tokens.group_fill_emphasized
-    } else {
-        tokens.group_fill
-    };
-    let panel = if use_glass(GlassSurface::Panes) {
-        GlassFill::new(r)
-            .state(if want {
-                GlassState::Lit
-            } else {
-                GlassState::Rest
-            })
-            .build(&theme)
-    } else {
-        Panel::new(r)
-            .fill(fill)
-            .border(Some(tokens.group_stroke))
-            .build()
-    };
-    let panel = panel
-        .pin(Some(0.0), Some(0.0), None, None)
-        .size(width, EXPANDED_HEIGHT)
-        .offset(0.0, if want { 0.0 } else { -GROWTH })
-        .offset_motion(motion)
-        .inert();
+    let panel = panel(want, width, &theme, &tokens).offset_motion(motion);
     let mut controls = el()
         .pin(Some(0.0), Some(ROW_HEIGHT), None, None)
         .offset(0.0, if want { 0.0 } else { -GROWTH + CONTROLS_LIFT })
@@ -225,22 +207,7 @@ pub fn sidebar_player<S: Host>(
         .child(panel)
         .child(controls)
         .child(player_row);
-    let trailing_anim = if fading {
-        if reduce_motion() != Some(false) {
-            Anim::INSTANT
-        } else {
-            curve::FADE.tween(UNPIN_MS).into()
-        }
-    } else {
-        stage(want, 0.0, 0.5)
-    };
-    let mut trailing_control = el()
-        .opacity(if pinned || !want { 1.0 } else { 0.0 })
-        .opacity_motion(trailing_anim)
-        .child(trailing::<S>(key, tab, session));
-    if want && !pinned {
-        trailing_control = trailing_control.inert();
-    }
+    let trailing_control = trailing_control::<S>(key, tab, session, want, pinned, fading);
     let trailing = hover_tracked::<S>(
         el().pin(None, None, Some(0.0), Some(0.0))
             .h(ROW_HEIGHT)
@@ -261,6 +228,63 @@ pub fn sidebar_player<S: Host>(
         key,
     );
     Some(el().w(width).h(slot).child(hover))
+}
+
+/// The panel under the player (`SidebarPlayer.tsx:317-323`): the kit's `Panel`, or its glass fill, raised out of
+/// sight above the row until the player expands.
+fn panel(want: bool, width: f32, theme: &Theme, tokens: &SidebarTokens) -> El {
+    let r = radius(RadiusName::Panel);
+    let panel = if use_glass(GlassSurface::Panes) {
+        let state = if want {
+            GlassState::Lit
+        } else {
+            GlassState::Rest
+        };
+        GlassFill::new(r).state(state).build(theme)
+    } else {
+        let fill = if want {
+            tokens.group_fill_emphasized
+        } else {
+            tokens.group_fill
+        };
+        Panel::new(r)
+            .fill(fill)
+            .border(Some(tokens.group_stroke))
+            .build()
+    };
+    panel
+        .pin(Some(0.0), Some(0.0), None, None)
+        .size(width, EXPANDED_HEIGHT)
+        .offset(0.0, if want { 0.0 } else { -GROWTH })
+        .inert()
+}
+
+/// The trailing control with its fade: hidden while expanded unless the pointer pinned it, and a fade out when the
+/// pin is released.
+fn trailing_control<S: Host>(
+    key: &str,
+    tab: &MediaTab,
+    session: &Session,
+    want: bool,
+    pinned: bool,
+    fading: bool,
+) -> El {
+    let anim = if !fading {
+        stage(want, 0.0, 0.5)
+    } else if reduce_motion() != Some(false) {
+        Anim::INSTANT
+    } else {
+        curve::FADE.tween(UNPIN_MS).into()
+    };
+    let control = el()
+        .opacity(if pinned || !want { 1.0 } else { 0.0 })
+        .opacity_motion(anim)
+        .child(trailing::<S>(key, tab, session));
+    if want && !pinned {
+        control.inert()
+    } else {
+        control
+    }
 }
 
 /// The width the trailing control takes in the row (`TimeLeftRoom`).
