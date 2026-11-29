@@ -271,15 +271,22 @@ pub fn move_target(b: &Bookmarks, id: &str, spot: &DropSpot) -> Option<(String, 
     if is_within(b, parent, id) {
         return None;
     }
-    let slot = match spot {
-        DropSpot::Into(_) => return (parent != node_parent).then(|| (parent.clone(), children.len())),
-        DropSpot::Slot { slot, .. } => (*slot).min(children.len()),
-    };
-    let from = if node_parent == parent { children.iter().position(|c| c == id) } else { None };
+    match spot {
+        DropSpot::Into(_) => (parent != node_parent).then(|| (parent.clone(), children.len())),
+        DropSpot::Slot { slot, .. } => {
+            slot_target(children, id, node_parent == parent, *slot).map(|index| (parent.clone(), index))
+        }
+    }
+}
+
+/// The index of a move to `slot` in `children`; `None` when the node is at that slot already (`barDrop.ts:43-47`).
+fn slot_target(children: &[String], id: &str, same_parent: bool, slot: usize) -> Option<usize> {
+    let from = if same_parent { children.iter().position(|c| c == id) } else { None };
+    let slot = slot.min(children.len());
     match from {
         Some(f) if slot == f || slot == f + 1 => None,
-        Some(f) if slot > f => Some((parent.clone(), slot - 1)),
-        _ => Some((parent.clone(), slot)),
+        Some(f) if slot > f => Some(slot - 1),
+        _ => Some(slot),
     }
 }
 
