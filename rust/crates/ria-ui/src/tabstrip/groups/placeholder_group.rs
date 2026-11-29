@@ -2,7 +2,7 @@
 
 //! The groups that `RIA_OPEN=tab-strip-groups` opens with: the expanded group "Trip" with a split member, the
 //! collapsed group "Work", and the expanded group "Reading" with a folder member and three tabs in the overflow.
-//! [`with_groups`] holds them for the thread. `RIA_TAB_STRIP_GROUPS=mid` freezes "Trip" halfway through its
+//! [`with_groups`] holds them for the thread. `RIA_TAB_STRIP_GROUPS=mid` freezes "Trip" at 30% of its
 //! collapse, for a still frame of the glide.
 
 use std::cell::RefCell;

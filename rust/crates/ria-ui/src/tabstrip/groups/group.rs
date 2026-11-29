@@ -334,11 +334,11 @@ fn header<S: Host>(
                 .build()
                 .key(name_key(&id)),
         );
-    let name = el()
+    let name = row()
         .ml(GROUP_TITLE_GAP - GROUP_NAME_INSET)
         .w(name_width)
         .h(ITEM_HEIGHT)
-        .justify_center()
+        .items_center()
         .child(measure)
         .child(
             el().w(name_width).h(16.0).pl(GROUP_NAME_INSET).child(
