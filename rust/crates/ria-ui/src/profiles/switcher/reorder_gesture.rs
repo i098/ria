@@ -80,7 +80,15 @@ impl ReorderGesture {
 
     /// Lifts the mark once the travel is more than [`DRAG_START_DISTANCE`] and more horizontal than vertical
     /// (`useDotReorder.ts:80`), and places it.
-    fn start(&mut self, ids: &[String], widths: &[f32], id: &str, from: usize, dx: f32, dy: f32) -> Moved {
+    fn start(
+        &mut self,
+        ids: &[String],
+        widths: &[f32],
+        id: &str,
+        from: usize,
+        dx: f32,
+        dy: f32,
+    ) -> Moved {
         if dx.abs() <= DRAG_START_DISTANCE || dx.abs() <= dy.abs() {
             return Moved::Nothing;
         }

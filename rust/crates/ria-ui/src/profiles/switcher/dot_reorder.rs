@@ -102,9 +102,12 @@ mod tests {
         // Cell 0 centre at 6; cell 1 midpoint at 18. Rightwards a neighbour is passed at the midpoint itself.
         assert_eq!(dot_drag(&DOTS, 0, 11.9).to, 0);
         assert_eq!(dot_drag(&DOTS, 0, 12.0).to, 1);
-        // Leftwards the centre must go past the midpoint.
-        assert_eq!(dot_drag(&DOTS, 1, -12.0).to, 1);
-        assert_eq!(dot_drag(&DOTS, 1, -12.1).to, 0);
+        // Leftwards the neighbour's midpoint must be strictly left of the centre (`dotReorder.ts:12`). The clamp stops
+        // at one cell, where they are equal, so an equal-width cell dragged exactly one cell left keeps its slot; a
+        // cell dragged past the one before, or over a narrower one, still changes slot.
+        assert_eq!(dot_drag(&DOTS, 1, -11.9).to, 1);
+        assert_eq!(dot_drag(&DOTS, 1, -12.0).to, 0);
+        assert_eq!(dot_drag(&DOTS, 2, -12.0).to, 1);
         // Mixed widths: an icon cell (26) passes a dot (12) once its centre, 13 + dx, reaches 26 + 6.
         assert_eq!(dot_drag(&[26.0, 12.0, 12.0], 0, 18.9).to, 0);
         assert_eq!(dot_drag(&[26.0, 12.0, 12.0], 0, 19.0).to, 1);
