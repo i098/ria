@@ -8,13 +8,12 @@
 //! and the tests check every sample and every plate against Ria's motion table and [`super::super::bar::load_drive`].
 //! The show, progress and finish steps share one curve, so they share [`ENTER_SAMPLES`].
 
-/// One timed step of the fill: its motion token, its curve name and `Easing` expression, and the curve sampled at
+/// One timed step of the fill: its motion token, its curve name and the curve sampled at
 /// 101 even points.
 pub struct StepSamples {
     pub step: &'static str,
     pub duration: f32,
     pub curve: &'static str,
-    pub expression: &'static str,
     pub samples: &'static [f32; 101],
 }
 
@@ -52,28 +51,24 @@ pub const STEPS: [StepSamples; 4] = [
         step: "show",
         duration: 200.0,
         curve: "enter",
-        expression: "Easing.out(Easing.cubic)",
         samples: &ENTER_SAMPLES,
     },
     StepSamples {
         step: "progress",
         duration: 250.0,
         curve: "enter",
-        expression: "Easing.out(Easing.cubic)",
         samples: &ENTER_SAMPLES,
     },
     StepSamples {
         step: "finish",
         duration: 300.0,
         curve: "enter",
-        expression: "Easing.out(Easing.cubic)",
         samples: &ENTER_SAMPLES,
     },
     StepSamples {
         step: "hide",
         duration: 250.0,
         curve: "exit",
-        expression: "Easing.in(Easing.quad)",
         samples: &EXIT_SAMPLES,
     },
 ];
