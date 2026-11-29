@@ -1,11 +1,15 @@
-// Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
+// Ported from ardia apps/browser/src/components/pages/ClearDataDialog.tsx at 551d3c13c.
+// Copyright 2026 Mantra Patel, Apache-2.0.
+// This file is a Rust port of that file, with changes.
 
-use rune::{Cx, El, el};
+//! The Clear Browsing Data dialog (issue #289). `crate::shell` draws it for the `Route::ClearDataDialog` overlay,
+//! which the History page opens from its Clear Browsing Data… button and from a clear-data request
+//! (`RIA_OPEN=clear-data-dialog`; `RIA_CLEAR_DATA` picks the fixture of [`source::PlaceholderClearData`]).
+//!
+//! The dialog reads its profile and runs its clear through [`source`]; its range, choices and pending request are
+//! [`clear_data_dialog::ClearDataUi`].
 
-use crate::host::Host;
+pub mod clear_data_dialog;
+pub mod source;
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+pub use clear_data_dialog::{ClearDataUi, view};
