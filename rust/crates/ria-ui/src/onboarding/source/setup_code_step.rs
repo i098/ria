@@ -134,42 +134,73 @@ fn go_to(step: OnboardingStep) {
     with_flow(|f| f.go_to(step));
 }
 
+/// The step after a code applied: what it set and the way on (SetupCodeStep.tsx:55-69).
+fn applied_view<S: Host>(lines: &[String], cx: &mut Cx<S>) -> El {
+    let actions = vec![
+        primary_button::<S>(
+            "onboarding-continue",
+            "Continue",
+            Some("arrow.right"),
+            false,
+            |_| go_to(OnboardingStep::SearchPrivacy),
+        ),
+        secondary_button::<S>("onboarding-review", "Review Each Step", false, |_| {
+            go_to(OnboardingStep::Layout)
+        }),
+    ];
+    let mut layout = StepLayout::new(
+        "You're set up",
+        el(),
+        actions,
+        setup_lines::<S>("From your code:", lines),
+    );
+    layout.page_key = Some("setupCodeApplied".into());
+    layout.subtitle = Some(
+        "Ria now looks the way you made it on ardia.dev. Search and privacy are still yours to choose, so \
+         those come next."
+            .into(),
+    );
+    layout.build(cx)
+}
+
 /// `SetupCodeStep` (SetupCodeStep.tsx:28-93).
 pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let (error, applied) = with_state(|st| (st.code_error.clone(), st.applied.clone()));
     if let Some(lines) = applied {
-        let actions = vec![
-            primary_button::<S>(
-                "onboarding-continue",
-                "Continue",
-                Some("arrow.right"),
-                false,
-                |_| go_to(OnboardingStep::SearchPrivacy),
-            ),
-            secondary_button::<S>("onboarding-review", "Review Each Step", false, |_| {
-                go_to(OnboardingStep::Layout)
-            }),
-        ];
-        let mut layout = StepLayout::new(
-            "You're set up",
-            el(),
-            actions,
-            setup_lines::<S>("From your code:", &lines),
-        );
-        layout.page_key = Some("setupCodeApplied".into());
-        layout.subtitle = Some(
-            "Ria now looks the way you made it on ardia.dev. Search and privacy are still yours to choose, so \
-             those come next."
-                .into(),
-        );
-        return layout.build(cx);
+        return applied_view(&lines, cx);
     }
-
-    let c = colors();
-    let theme = use_theme();
     let edit = &state.ui().setup_code;
     let error = error.filter(|(at, _)| *at == edit.text).map(|(_, e)| e);
     let blank = edit.text.trim().is_empty();
+    let body = code_field::<S>(edit, error);
+    let actions = vec![
+        back_button::<S>(|_| with_state(|st| st.pasting_code = false)),
+        primary_button::<S>(
+            "onboarding-apply-code",
+            "Apply Code",
+            None,
+            blank,
+            apply::<S>,
+        ),
+    ];
+    let brings: Vec<String> = BRINGS.map(str::to_owned).to_vec();
+    let mut layout = StepLayout::new(
+        "Have a setup code from ardia.dev?",
+        body,
+        actions,
+        setup_lines::<S>("A code brings over:", &brings),
+    );
+    layout.page_key = Some("setupCode".into());
+    layout.subtitle = Some(
+        "Paste the code from the demo. It brings the layout, look and pinned apps you picked there.".into(),
+    );
+    layout.build(cx)
+}
+
+/// The code field and the hint or error under it (SetupCodeStep.tsx:72-88).
+fn code_field<S: Host>(edit: &rune::TextEdit, error: Option<String>) -> El {
+    let c = colors();
+    let theme = use_theme();
     let input = text_input(edit, with_mono(font(TypeSize::Body)))
         .single_line()
         .key("onboarding-setup-code")
@@ -209,7 +240,7 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     })
     .line_height(prose_line_height::small())
     .build();
-    let body = col()
+    col()
         .w_full()
         .gap(if card().compact() {
             space::L
@@ -217,29 +248,7 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
             space::XL
         })
         .child(field)
-        .child(hint);
-    let actions = vec![
-        back_button::<S>(|_| with_state(|st| st.pasting_code = false)),
-        primary_button::<S>(
-            "onboarding-apply-code",
-            "Apply Code",
-            None,
-            blank,
-            apply::<S>,
-        ),
-    ];
-    let brings: Vec<String> = BRINGS.map(str::to_owned).to_vec();
-    let mut layout = StepLayout::new(
-        "Have a setup code from ardia.dev?",
-        body,
-        actions,
-        setup_lines::<S>("A code brings over:", &brings),
-    );
-    layout.page_key = Some("setupCode".into());
-    layout.subtitle = Some(
-        "Paste the code from the demo. It brings the layout, look and pinned apps you picked there.".into(),
-    );
-    layout.build(cx)
+        .child(hint)
 }
 
 #[cfg(test)]
