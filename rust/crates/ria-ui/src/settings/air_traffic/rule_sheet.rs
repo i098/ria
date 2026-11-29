@@ -72,6 +72,15 @@ fn kind_of(when: &LinkCondition) -> &'static str {
     }
 }
 
+/// The draft's copy of `open`: `ria-state` gives a draft its own enum.
+fn draft_open(open: AirTrafficRuleOpen) -> RuleDraftOpen {
+    match open {
+        AirTrafficRuleOpen::Tab => RuleDraftOpen::Tab,
+        AirTrafficRuleOpen::Window => RuleDraftOpen::Window,
+        AirTrafficRuleOpen::LittleArdia => RuleDraftOpen::LittleArdia,
+    }
+}
+
 /// `typedApp` (AirTrafficSheet.tsx:76-80): a name with dots between word parts is a bundle id.
 fn typed_app(text: &str) -> Option<SourceApp> {
     let typed = text.trim();
@@ -156,6 +165,30 @@ impl RuleSheet {
         false
     }
 
+    /// The link condition of the draft, or the error text of its problem (AirTrafficSheet.tsx:104-117).
+    fn condition(&self, store: &dyn RuleStore) -> Result<LinkCondition, String> {
+        let text = self.text.text.trim().to_owned();
+        Ok(match self.kind {
+            "site" => LinkCondition::Site {
+                host: store
+                    .site_host(&self.text.text)
+                    .ok_or("Enter a site, like github.com. Its subdomains count too.")?,
+            },
+            "pattern" => match store.pattern_problem(&self.text.text) {
+                Some(problem) => return Err(format!("That pattern doesn't work: {problem}.")),
+                None => LinkCondition::Pattern { pattern: text },
+            },
+            kind @ ("contains" | "equals") => {
+                match store.link_text_problem(kind, &self.text.text) {
+                    Some(problem) => return Err(format!("That doesn't work: {problem}.")),
+                    None if kind == "contains" => LinkCondition::Contains { text },
+                    None => LinkCondition::Equals { text },
+                }
+            }
+            _ => LinkCondition::Any,
+        })
+    }
+
     /// `save` (AirTrafficSheet.tsx:101-125): check the draft and store it. True when the sheet must close.
     pub fn save(&mut self, store: &mut dyn RuleStore) -> bool {
         let app = if self.typing {
@@ -166,37 +199,14 @@ impl RuleSheet {
         if self.typing && app.is_none() {
             return self.fail("Type the app's name or bundle ID, like com.tinyspeck.slackmacgap.");
         }
-        let text = self.text.text.trim().to_owned();
-        let when = match self.kind {
-            "site" => match store.site_host(&self.text.text) {
-                Some(host) => LinkCondition::Site { host },
-                None => {
-                    return self.fail("Enter a site, like github.com. Its subdomains count too.");
-                }
-            },
-            "pattern" => match store.pattern_problem(&self.text.text) {
-                Some(problem) => {
-                    return self.fail(format!("That pattern doesn't work: {problem}."));
-                }
-                None => LinkCondition::Pattern { pattern: text },
-            },
-            kind @ ("contains" | "equals") => {
-                match store.link_text_problem(kind, &self.text.text) {
-                    Some(problem) => return self.fail(format!("That doesn't work: {problem}.")),
-                    None if kind == "contains" => LinkCondition::Contains { text },
-                    None => LinkCondition::Equals { text },
-                }
-            }
-            _ => LinkCondition::Any,
+        let when = match self.condition(store) {
+            Ok(when) => when,
+            Err(error) => return self.fail(error),
         };
         let draft = RuleDraft {
             group_key: Some(self.group_key.clone()).filter(|key| self.grouped() && !key.is_empty()),
             profile_id: Some(self.profile_id.clone()).filter(|id| !id.is_empty()),
-            open: match self.open {
-                AirTrafficRuleOpen::Tab => RuleDraftOpen::Tab,
-                AirTrafficRuleOpen::Window => RuleDraftOpen::Window,
-                AirTrafficRuleOpen::LittleArdia => RuleDraftOpen::LittleArdia,
-            },
+            open: draft_open(self.open),
             // Adding keeps the rule on; editing keeps its switch (AirTrafficSheet.tsx:116).
             enabled: self.rule.as_ref().is_none_or(|rule| rule.enabled),
             from: app,
