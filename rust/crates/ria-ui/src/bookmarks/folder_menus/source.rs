@@ -132,7 +132,7 @@ pub struct FolderMenus {
     pub active_tab: Option<String>,
     /// How many requests of the bar the menus have read.
     pub seen: usize,
-    /// The proof scene of `RIA_OPEN=bookmarks-folder-menus` has opened.
+    /// The proof scene of `RIA_OPEN=bookmark-folder-menus` has opened.
     pub seeded: bool,
     /// The requests run so far, the first first.
     pub actions: Vec<FolderMenuAction>,

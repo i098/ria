@@ -16,7 +16,7 @@
 //! - The drag of a row resolves the zones of the menus, the deepest first. The zone of the bar lives in the private
 //!   view module of the bar, so a row released over the bar drops nowhere and a chip of the bar does not see the
 //!   zones of the menus.
-//! - `RIA_OPEN=bookmarks-folder-menus` opens the proof scene of `RIA_FOLDER_MENUS`: `cascade` (the default) opens
+//! - `RIA_OPEN=bookmark-folder-menus` opens the proof scene of `RIA_FOLDER_MENUS`: `cascade` (the default) opens
 //!   a deep cascade of Other Bookmarks down to an empty folder, and `drop` shows a drag over a menu.
 
 use ria_state::browser::BookmarkNode;
@@ -46,7 +46,7 @@ const ROOT: &str = "folder-menus";
 pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let layer = cx.window_layout(ROOT);
     // The proof scene anchors on Other Bookmarks: the view runs again once the bar is laid out.
-    let other = cx.layout("bar-other");
+    let other = cx.window_layout("bar-other");
     let active = state.tabs().into_iter().find(|t| t.active).map(|t| t.key);
     let body = with_fixture(|f| {
         grow_tree(f.bar);
@@ -69,9 +69,12 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
             f.menus.close();
         }
         f.menus.layer = Some(layer);
-        if !f.menus.seeded && other.is_some() && opens_proof() {
+        if !f.menus.seeded
+            && let Some(anchor) = other
+            && opens_proof()
+        {
             f.menus.seeded = true;
-            seed(f, layer);
+            seed(f, anchor, layer);
         }
         f.bar.open_folder = f.menus.root_folder();
         let mut out: Vec<El> = f
@@ -332,15 +335,13 @@ fn ghost(bar: &PlaceholderBar, layer: MenuRect) -> Option<El> {
 
 /// The proof scene opens when `RIA_OPEN` asks for this screen.
 fn opens_proof() -> bool {
-    std::env::var("RIA_OPEN").as_deref() == Ok("bookmarks-folder-menus")
+    crate::env::open_route() == Route::BookmarkFolderMenus
 }
 
 /// The proof scene of `RIA_FOLDER_MENUS`: a cascade near the right edge down to an empty folder, or a drag over a
 /// menu that shows the drop room, the drop line and the ghost.
-fn seed(f: &mut Fixture<'_>, layer: MenuRect) {
-    let Some(anchor) = f.bar.ui.rect(OTHER_ROOT) else {
-        return;
-    };
+fn seed(f: &mut Fixture<'_>, anchor: MenuRect, layer: MenuRect) {
+    f.bar.ui.report(OTHER_ROOT, anchor);
     f.menus.open(OTHER_ROOT, 0, anchor, 0, false);
     match std::env::var("RIA_FOLDER_MENUS").as_deref() {
         Ok("drop") => {
@@ -473,7 +474,7 @@ mod tests {
                 layer: Some(LAYER),
                 ..FolderMenus::default()
             };
-            seed(f, LAYER);
+            seed(f, [1200.0, 84.0, 140.0, 30.0], LAYER);
             let levels: Vec<_> = f
                 .menus
                 .live()
