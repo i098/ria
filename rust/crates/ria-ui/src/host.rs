@@ -200,6 +200,7 @@ pub struct Ui {
     pub search_engines: crate::settings::search_engines::SearchEnginesUi, // The search engine sheet (issue #275).
     pub profile_extensions: crate::settings::profile_extensions::ExtensionsUi, // The Extensions section and page (issue #278).
     pub passwords: crate::settings::passwords::PasswordsUi, // The query, notes and password sheet of the Passwords page (issue #276).
+    pub plugins_pane: crate::settings::plugins::PluginsUi, // The fields and notes of the Settings Plugins pane (issue #277).
 }
 
 impl Ui {
