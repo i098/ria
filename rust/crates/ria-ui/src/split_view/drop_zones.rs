@@ -18,8 +18,6 @@ use super::SplitState;
 use super::geometry::{Rect, Side, Stage, Zone, zone_hit, zone_rect};
 use super::placeholder::{WINDOW, split_geometry};
 use super::tokens::{
-    ZONE_DASH_INSET, split_colors, zone_accent_alpha, zone_dash_radius, zone_glow, zone_radius, zone_slide,
-    zone_spring,
 };
 use crate::host::Host;
 use crate::ui::floating::over_page;

@@ -124,6 +124,16 @@ fn cut(total: f32, sizes: &[f32], gap: f32) -> Vec<(f32, f32)> {
         .collect()
 }
 
+/// The rect of a part of the split: `main` is its start and size along the main axis of the split, and `across`
+/// its start and size across that axis. A horizontal split runs left to right, so its main axis is `x`.
+fn rect(horizontal: bool, main: (f32, f32), across: (f32, f32)) -> Rect {
+    if horizontal {
+        Rect::new(main.0, across.0, main.1, across.1)
+    } else {
+        Rect::new(across.0, main.0, across.1, main.1)
+    }
+}
+
 /// `splitGeometry` (`geometry.ts:25-59`).
 pub fn split_geometry(split: &SplitView, width: f32, height: f32, gap: f32) -> SplitGeometry {
     let horizontal = split.orientation == Orientation::Horizontal;
@@ -134,12 +144,6 @@ pub fn split_geometry(split: &SplitView, width: f32, height: f32, gap: f32) -> S
     );
     let mut out = SplitGeometry::default();
     for (i, slot) in split.slots.iter().enumerate() {
-        let (start, size) = main[i];
-        let slot_rect = if horizontal {
-            Rect::new(start, 0.0, size, height)
-        } else {
-            Rect::new(0.0, start, width, size)
-        };
         match slot {
             Slot::Pane { tab, .. } => out.panes.push((tab.clone(), slot_rect)),
             Slot::Stack {
@@ -172,6 +176,8 @@ pub fn split_geometry(split: &SplitView, width: f32, height: f32, gap: f32) -> S
             }
         }
         if i + 1 < split.slots.len() {
+            let edge = (main[i].0 + main[i].1, gap);
+            let rect = rect(horizontal, edge, (0.0, across));
             out.dividers.push(Divider {
                 kind: DividerKind::Root(i),
                 vertical: horizontal,

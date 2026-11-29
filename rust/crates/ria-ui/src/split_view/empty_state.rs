@@ -14,7 +14,6 @@
 use ria_state::browser::tab_label;
 use rune::{El, Tx, col, el, row};
 
-use super::SplitState;
 use super::tokens::{EMPTY_STATE_WIDTH, SPLIT_ROW_HEIGHT, empty_state_radius, split_colors, split_row_radius};
 use crate::favicon::{FaviconProps, PlaceholderFavicons, favicon};
 use crate::host::Host;
@@ -62,12 +61,10 @@ impl SplitState {
         } else {
             return;
         }
-        self.empty = super::EmptyUi::default();
     }
 
     /// Escape: clear the text and the selection, and leave the field (`SplitEmptyState.tsx:71-75`).
     pub fn leave_field(&mut self, tab: &str) {
-        self.empty = super::EmptyUi { left: Some(tab.to_owned()), ..super::EmptyUi::default() };
     }
 
     /// An arrow key in the field.
@@ -80,7 +77,6 @@ impl SplitState {
     /// Open the suggestion `id` in the pane of `tab`.
     pub fn pick(&mut self, tab: &str, id: &str) {
         self.source_mut().replace_pane(tab, id);
-        self.empty = super::EmptyUi::default();
     }
 }
 

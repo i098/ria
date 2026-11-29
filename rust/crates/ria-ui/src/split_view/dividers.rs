@@ -65,6 +65,11 @@ fn handle<S: Host>(split: &SplitState, divider: Divider, area: [f32; 2]) -> El {
         DividerKind::Stack => "divider-s".to_owned(),
     };
     let extent = if vertical { area[0] } else { area[1] };
+    let (cursor, label) = if vertical {
+        (Cursor::ResizeColumn, "Split divider, vertical")
+    } else {
+        (Cursor::ResizeRow, "Split divider, horizontal")
+    };
     el().key(key)
         .absolute(left, top)
         .size(width, height)

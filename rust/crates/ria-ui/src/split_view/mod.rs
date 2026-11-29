@@ -16,7 +16,7 @@
 
 pub mod dividers;
 pub mod drop_zones;
-pub mod empty_state;
+pub mod empty_pane;
 pub mod focus_ring;
 pub mod geometry;
 pub mod placeholder;
@@ -91,6 +91,16 @@ impl SplitState {
     /// The pane of `tab` types: it is the field's pane, or it is focused and Escape did not close it.
     pub fn typing(&self, tab: &str, focused: bool) -> bool {
         self.empty.typing.as_deref() == Some(tab) || (focused && self.empty.left.as_deref() != Some(tab))
+    }
+
+    /// The pointer came onto the handle of `divider`, or left it. A handle clears the hover only when the hover
+    /// is its own: the hit areas of two dividers overlap, so the pointer can enter one and leave the other.
+    pub fn hover(&mut self, divider: DividerKind, on: bool) {
+        if on {
+            self.divider.hovered = Some(divider);
+        } else if self.divider.hovered == Some(divider) {
+            self.divider.hovered = None;
+        }
     }
 
     /// A divider drag, from `Phase::Down` to `Phase::Up` (`SplitChrome.tsx:94-131`). `delta` is the pointer travel
@@ -289,7 +299,7 @@ fn pane<S: Host>(split: &SplitState, tab: &str, rect: Rect, radius: f32, focused
         return card;
     };
     if info.url.is_empty() {
-        return card.child(empty_state::view::<S>(split, tab, focused));
+        return card.child(empty_pane::view::<S>(split, tab, focused));
     }
     card.child(
         col()
@@ -370,6 +380,17 @@ mod tests {
         s.drag_divider(d, 1009.0, rune::Phase::Down, 0.0, 2);
         s.drag_divider(d, 1009.0, rune::Phase::Up, 0.0, 2);
         assert_eq!(s.source().split(WINDOW).unwrap().stack_sizes(), Some([0.5, 0.5]));
+    }
+
+    #[test]
+    fn leaving_one_handle_keeps_the_hover_of_the_next() {
+        let mut s = SplitState::default();
+        s.hover(DividerKind::Root(0), true);
+        s.hover(DividerKind::Stack, true);
+        s.hover(DividerKind::Root(0), false);
+        assert_eq!(s.divider.hovered, Some(DividerKind::Stack));
+        s.hover(DividerKind::Stack, false);
+        assert_eq!(s.divider.hovered, None);
     }
 
     #[test]
