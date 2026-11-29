@@ -179,8 +179,9 @@ impl SplitState {
             self.zones_since = Some(Instant::now());
             tx.wake_after(Duration::from_millis(tokens::ZONE_SLIDE_MS));
         }
-        let hit = drop_zones::targets(self, area).and_then(|t| t.hit);
-        let preview = drop_zones::targets(self, area).is_some_and(|t| t.over_page);
+        let targets = drop_zones::targets(self, area);
+        let hit = targets.as_ref().and_then(|t| t.hit.clone());
+        let preview = targets.is_some_and(|t| t.over_page);
         let source = self.source_mut();
         source.set_drop_target(hit);
         source.on_page(preview);

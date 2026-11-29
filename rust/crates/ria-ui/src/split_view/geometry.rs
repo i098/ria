@@ -71,7 +71,7 @@ fn stage(stage: Stage) -> (f32, f32, f32) {
 const LEAN: f32 = 0.43;
 
 /// `PREVIEW` (`splitDrop.ts:12`): the card that follows the pointer while a tab drags.
-pub const PREVIEW: (f32, f32) = (209.0, 110.0);
+const PREVIEW: (f32, f32) = (209.0, 110.0);
 
 /// A zone: the pane of a tab and the edge of it (`{ tabId, side }`).
 #[derive(Clone, Debug, PartialEq, Eq)]
