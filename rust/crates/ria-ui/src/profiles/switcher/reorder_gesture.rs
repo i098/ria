@@ -72,22 +72,33 @@ impl ReorderGesture {
             return Moved::Nothing;
         };
         match self.dragging.as_deref() {
-            Some(lifted) if lifted != id => return Moved::Nothing,
-            Some(_) => {}
-            None if dx.abs() > DRAG_START_DISTANCE && dx.abs() > dy.abs() => {
-                self.dragging = Some(id.to_owned());
-                self.to = Some(from);
-            }
-            None => return Moved::Nothing,
+            Some(lifted) if lifted != id => Moved::Nothing,
+            Some(_) => self.slide(ids, widths, id, from, dx),
+            None => self.start(ids, widths, id, from, dx, dy),
         }
+    }
+
+    /// Lifts the mark once the travel is more than [`DRAG_START_DISTANCE`] and more horizontal than vertical
+    /// (`useDotReorder.ts:80`), and places it.
+    fn start(&mut self, ids: &[String], widths: &[f32], id: &str, from: usize, dx: f32, dy: f32) -> Moved {
+        if dx.abs() <= DRAG_START_DISTANCE || dx.abs() <= dy.abs() {
+            return Moved::Nothing;
+        }
+        self.dragging = Some(id.to_owned());
+        self.to = Some(from);
+        self.slide(ids, widths, id, from, dx)
+    }
+
+    /// Moves the lifted `from` by `dx` (`moveTo`, `useDotReorder.ts:43-56`), and shifts its neighbours towards the
+    /// gap when the slot changes.
+    fn slide(&mut self, ids: &[String], widths: &[f32], id: &str, from: usize, dx: f32) -> Moved {
         let drag = dot_drag(widths, from, dx);
         self.offsets.insert(id.to_owned(), drag.shift);
         if self.to == Some(drag.to) {
             return Moved::Nothing;
         }
         self.to = Some(drag.to);
-        let shifts = dot_shifts(widths, from, drag.to);
-        for (other, shift) in ids.iter().zip(shifts) {
+        for (other, shift) in ids.iter().zip(dot_shifts(widths, from, drag.to)) {
             if other != id {
                 self.offsets.insert(other.clone(), shift);
             }

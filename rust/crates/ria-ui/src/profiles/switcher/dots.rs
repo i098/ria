@@ -175,63 +175,72 @@ fn mark<S: Host>(
         .child(switcher_mark(icon, theme.mark, 1.0).opacity(opacity))
         .role("button")
         .label(name)
-        .on_press(move |_: &mut S| {
-            let switches = with_switcher(window, |sw| {
-                let switches = sw.reorder.take_press();
-                if switches {
-                    sw.pressed = Some(press_id.clone());
-                }
-                switches
-            });
-            if switches {
-                switch_profile(window, &press_id);
-            }
-        })
+        .on_press(move |_: &mut S| press_mark(window, &press_id))
         .on_secondary_press(move |_: &mut S, at, tx| {
             open_profile_item_menu::<S>(window, &menu_id, at, tx)
         });
     let offset = switcher.reorder.offset_of(id);
     let anim = switcher.reorder.offset_anim(id);
-    el().key(format!("profile-dot-{id}"))
+    let dot = el()
+        .key(format!("profile-dot-{id}"))
         .paint_order(if lifted { 1 } else { 0 })
         .offset(offset, 0.0)
         .offset_motion(anim)
         .children(tooltip)
-        .child(press_scale(target, true, button_motion::ICON_PRESS_SCALE))
-        .on_hover_change(move |_: &mut S, on, _| {
-            with_switcher(window, |sw| {
-                if on {
-                    sw.hovered = Some(hover_id.clone());
-                } else if sw.hovered.as_deref() == Some(hover_id.as_str()) {
-                    sw.hovered = None;
-                    sw.pressed = None;
+        .child(press_scale(target, true, button_motion::ICON_PRESS_SCALE));
+    dot.on_hover_change(move |_: &mut S, on, _| hover_mark(window, &hover_id, on))
+        .on_drag(move |_: &mut S, drag, _| drag_mark(window, &drag_id, &widths, drag))
+}
+
+/// `onPress` (`ProfileDots.tsx:105-109`): a press switches the window's profile, unless it ended a reorder.
+fn press_mark(window: Window, id: &str) {
+    let switches = with_switcher(window, |sw| {
+        let switches = sw.reorder.take_press();
+        if switches {
+            sw.pressed = Some(id.to_owned());
+        }
+        switches
+    });
+    if switches {
+        switch_profile(window, id);
+    }
+}
+
+/// `hoverProps` with the tooltip rule (`ProfileDots.tsx:88`, `:98`): the mark under the pointer, and a mark that
+/// leaves the pointer drops its press.
+fn hover_mark(window: Window, id: &str, on: bool) {
+    with_switcher(window, |sw| {
+        if on {
+            sw.hovered = Some(id.to_owned());
+        } else if sw.hovered.as_deref() == Some(id) {
+            sw.hovered = None;
+            sw.pressed = None;
+        }
+    });
+}
+
+/// `pan.panHandlers` (`useDotReorder.ts:72-93`) of one mark: down, move and release.
+fn drag_mark(window: Window, id: &str, widths: &[f32], drag: &rune::Drag) {
+    with_switcher(window, |sw| {
+        let ids: Vec<String> = sw.profiles.iter().map(|p| p.id.clone()).collect();
+        match drag.phase {
+            Phase::Down => sw.reorder.down(),
+            Phase::Move => {
+                if sw.reorder.moved(&ids, widths, id, drag.dx, drag.dy) == Moved::SlotChanged {
+                    sw.haptic_ticks += 1;
                 }
-            })
-        })
-        .on_drag(move |_: &mut S, drag, _| {
-            with_switcher(window, |sw| {
-                let ids: Vec<String> = sw.profiles.iter().map(|p| p.id.clone()).collect();
-                match drag.phase {
-                    Phase::Down => sw.reorder.down(),
-                    Phase::Move => {
-                        if sw.reorder.moved(&ids, &widths, &drag_id, drag.dx, drag.dy)
-                            == Moved::SlotChanged
-                        {
-                            sw.haptic_ticks += 1;
-                        }
-                    }
-                    Phase::Up => {
-                        let commit = !drag.cancelled();
-                        if commit {
-                            sw.reorder.moved(&ids, &widths, &drag_id, drag.dx, drag.dy);
-                        }
-                        if let Some(order) = sw.reorder.end(&ids, &drag_id, commit) {
-                            sw.reorder_profiles(&order);
-                        }
-                    }
+            }
+            Phase::Up => {
+                let commit = !drag.cancelled();
+                if commit {
+                    sw.reorder.moved(&ids, widths, id, drag.dx, drag.dy);
                 }
-            })
-        })
+                if let Some(order) = sw.reorder.end(&ids, id, commit) {
+                    sw.reorder_profiles(&order);
+                }
+            }
+        }
+    });
 }
 
 #[cfg(test)]

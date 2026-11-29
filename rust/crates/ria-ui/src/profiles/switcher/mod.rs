@@ -274,29 +274,46 @@ pub fn profile_choice<S: Host>(state: &mut S, window: Window, id: &str, choice: 
         ProfileChoice::Settings | ProfileChoice::Details => {
             state.ui_mut().open(Route::SettingsProfiles);
         }
-        _ => with_switcher(window, |s| {
-            let only = s.profiles.len() <= 1;
-            let Some(profile) = s.profiles.iter_mut().find(|p| p.id == id) else {
-                return;
-            };
-            let name = profile.name.clone();
-            match choice {
-                ProfileChoice::Color(color) => profile.color = color,
-                ProfileChoice::TopApps => profile.share_top_apps = !profile.share_top_apps,
-                ProfileChoice::Default => s.default_id = id.to_owned(),
-                ProfileChoice::Delete if !only => {
-                    s.profiles.retain(|p| p.id != id);
-                    if s.current == id {
-                        s.current = s.profiles[0].id.clone();
-                    }
-                    s.pager = s.pager_position();
-                }
-                // shortcut: the rename prompt and the icon picker are not built; the choice is recorded for them.
-                ProfileChoice::Rename => s.last_action = Some(format!("Rename {name}")),
-                ProfileChoice::Icon => s.last_action = Some(format!("Change the icon of {name}")),
-                _ => {}
-            }
-        }),
+        ProfileChoice::Color(color) => edit(window, id, |p| p.color = color),
+        ProfileChoice::TopApps => edit(window, id, |p| p.share_top_apps = !p.share_top_apps),
+        ProfileChoice::Default => with_switcher(window, |s| s.default_id = id.to_owned()),
+        ProfileChoice::Delete => delete_profile(window, id),
+        // shortcut: the rename prompt and the icon picker are not built; the choice is recorded for them.
+        ProfileChoice::Rename => record(window, id, "Rename"),
+        ProfileChoice::Icon => record(window, id, "Change the icon of"),
+    }
+}
+
+/// Change the profile `id` when it exists.
+fn edit(window: Window, id: &str, change: impl FnOnce(&mut ProfileMark)) {
+    with_switcher(window, |s| {
+        if let Some(profile) = s.profiles.iter_mut().find(|p| p.id == id) {
+            change(profile);
+        }
+    });
+}
+
+/// `deleteProfile`: the last profile never goes, and a deleted current one falls back to the first.
+fn delete_profile(window: Window, id: &str) {
+    with_switcher(window, |s| {
+        if s.profiles.len() <= 1 {
+            return;
+        }
+        s.profiles.retain(|p| p.id != id);
+        if s.current == id {
+            s.current = s.profiles[0].id.clone();
+        }
+        s.pager = s.pager_position();
+    });
+}
+
+/// Record the choice on the profile `id` for the owner that is not built.
+fn record(window: Window, id: &str, what: &str) {
+    let name = with_switcher(window, |s| {
+        s.profiles.iter().find(|p| p.id == id).map(|p| p.name.clone())
+    });
+    if let Some(name) = name {
+        with_switcher(window, |s| s.last_action = Some(format!("{what} {name}")));
     }
 }
 
