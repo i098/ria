@@ -111,7 +111,8 @@ fn card<S: Host>(theme: &Theme, tokens: &SidebarTokens, count: usize) -> El {
         );
     let body = text("Auto Clean Up clears any tab unused for a day.")
         .font(font(TypeSize::Small))
-        .color(theme.text_secondary);
+        .color(theme.text_secondary)
+        .wrap();
     let actions = col()
         .gap(space::S)
         .child(
@@ -143,6 +144,8 @@ fn card<S: Host>(theme: &Theme, tokens: &SidebarTokens, count: usize) -> El {
         .mt(-space::XXS);
     col()
         .key("clean-up-card")
+        .w_full()
+        .min_w(0.0)
         .mt(space::ML)
         .radius(radius(RadiusName::Panel))
         .padding(space::ML)
