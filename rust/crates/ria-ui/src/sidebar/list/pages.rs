@@ -25,8 +25,8 @@ use rune::{Cx, El, ScrollSpec, col, el, row, text};
 use super::clear_divider::{DividerParts, clear_divider, sidebar_menu};
 use super::group_block::{ListCx, group_menu, sidebar_entry};
 use super::model::{
-    self, INCOGNITO_PROFILE, ListClock, ListEntry, ListStore, Page, SystemClock, entries_height,
-    entry_height, is_kept,
+    self, INCOGNITO_PROFILE, ListClock, ListEntry, ListFixture, ListStore, Page, SystemClock,
+    entries_height, entry_height, is_kept,
 };
 use super::motion::plan;
 use super::page_layout::{
@@ -112,39 +112,16 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let settings = page.settings();
     let incognito = fixture.profile == INCOGNITO_PROFILE;
     let inset = layout::SIDEBAR_INSET;
-    let inner = ROUTE_WIDTH - inset * 2.0;
-
-    let tiles = pinned::fixture();
-    let balanced = tiles.balanced_top_apps();
-    let grid_height = |n: usize| pin_grid_height(n, inner, layout::pinned_height(), balanced);
-    let tile_count = model::sample_pinned().len();
-    let dock = page_layout(PageLayoutInput {
-        tiles: tile_count,
-        previewed: tile_count,
-        dock_room: viewport.map_or(f32::INFINITY, |h| h * DOCK_SHARE),
-        grid_height: &grid_height,
-        dragging: false,
-        fixed_before_drag: true,
-    });
-    let grid = pinned_grid::<S>(&theme, &FixtureImages, &tiles, inner, false, false);
-    let under_docked_tiles = dock.dock_fixed && grid.is_some();
-    let (docked_grid, scrolled_grid) = if dock.dock_fixed {
-        (grid, None)
-    } else {
-        (None, grid)
-    };
+    let (docked_grid, scrolled_grid) = tiles::<S>(&theme, ROUTE_WIDTH - inset * 2.0, viewport);
+    let under_docked_tiles = docked_grid.is_some();
 
     let pinned_section = pinned_section::<S>(&lcx, fixture.pinned_collapsed);
-    let tabs = page.tabs();
+    let lifted = under_docked_tiles && pinned_section.is_none() && !incognito;
     let divider = clear_divider::<S>(
         &fixture,
         DividerParts {
-            lift: if under_docked_tiles && pinned_section.is_none() && !incognito {
-                DOCKED_TILES_GAP
-            } else {
-                0.0
-            },
-            clear: settings.show_clear_button && !tabs.is_empty(),
+            lift: if lifted { DOCKED_TILES_GAP } else { 0.0 },
+            clear: settings.show_clear_button && !page.tabs().is_empty(),
             tidy: settings.tidy_tabs,
             pinned: pinned_section.as_ref().map(|_| fixture.pinned_collapsed),
         },
@@ -199,23 +176,9 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         .children(bottom_tab)
         .children(card)
         .on_layout(move |_: &mut S, [_, _, _, h]| {
-            let Some(viewport) = height else {
-                return;
-            };
-            model::update(|f| {
-                f.viewport = viewport;
-                f.mounted = if mounted < total {
-                    mounted + ROWS_PER_FRAME
-                } else {
-                    mounted
-                };
-                if !f.dock_guessed {
-                    f.dock_guessed = true;
-                    f.docked = clearly_overflows(content_rows, viewport);
-                } else {
-                    f.docked = docked_after(f.docked, viewport - h, 0.0);
-                }
-            })
+            if let Some(viewport) = height {
+                model::update(|f| apply_layout(f, viewport, h, mounted, total, content_rows));
+            }
         });
     let scroller = el()
         .key(VIEWPORT)
@@ -244,6 +207,52 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
             .children(sidebar_menu::<S>(&fixture))
             .children(group_menu::<S>(&fixture)),
     )
+}
+
+/// The pinned grid, docked above the scroll view or scrolled with the list (`pageLayout`).
+fn tiles<S: Host>(theme: &Theme, inner: f32, viewport: Option<f32>) -> (Option<El>, Option<El>) {
+    let tiles = pinned::fixture();
+    let balanced = tiles.balanced_top_apps();
+    let grid_height = |n: usize| pin_grid_height(n, inner, layout::pinned_height(), balanced);
+    let tile_count = model::sample_pinned().len();
+    let dock = page_layout(PageLayoutInput {
+        tiles: tile_count,
+        previewed: tile_count,
+        dock_room: viewport.map_or(f32::INFINITY, |h| h * DOCK_SHARE),
+        grid_height: &grid_height,
+        dragging: false,
+        fixed_before_drag: true,
+    });
+    let grid = pinned_grid::<S>(theme, &FixtureImages, &tiles, inner, false, false);
+    if dock.dock_fixed {
+        (grid, None)
+    } else {
+        (None, grid)
+    }
+}
+
+/// A layout of the content of `h` points in a viewport: mount the next rows, then guess the dock once and follow
+/// the free space under the list after that.
+fn apply_layout(
+    f: &mut ListFixture,
+    viewport: f32,
+    h: f32,
+    mounted: usize,
+    total: usize,
+    content_rows: usize,
+) {
+    f.viewport = viewport;
+    f.mounted = if mounted < total {
+        mounted + ROWS_PER_FRAME
+    } else {
+        mounted
+    };
+    if !f.dock_guessed {
+        f.dock_guessed = true;
+        f.docked = clearly_overflows(content_rows, viewport);
+    } else {
+        f.docked = docked_after(f.docked, viewport - h, 0.0);
+    }
 }
 
 /// The pad above a docked New Tab row (`DOCKED_ROW_PAD`).
