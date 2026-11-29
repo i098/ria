@@ -182,22 +182,8 @@ pub fn text_field_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El
         FormValue::Text(t) => t,
         FormValue::Bool(_) => String::new(),
     };
-    let stale = controlled
-        .as_deref()
-        .is_some_and(|c| cx.ui.seen_search.get(&fkey).map(String::as_str) != Some(c));
     let fresh = TextEdit::new(controlled.clone().unwrap_or_else(|| initial.clone()));
-    let edit = match cx.ui.edits.get(&fkey) {
-        Some(edit) if !stale => edit,
-        _ => &fresh,
-    };
-    if cx.changed(&fkey, &edit.text) {
-        cx.ui.fire(
-            cx.instance,
-            handler_ref(prop(node, "onChange")),
-            &[Json::String(edit.text.clone())],
-            true,
-        );
-    }
+    let edit = field_edit(cx, node, &fkey, controlled.as_deref(), &fresh);
     let mut keys = FieldKeys {
         extra: cx.field_keys::<S>(),
         ..FieldKeys::default()
@@ -211,7 +197,7 @@ pub fn text_field_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El
     }
     let placeholder = str_(prop(node, "placeholder")).unwrap_or_default();
     let access_key = fkey.clone();
-    let mut input = TextField::new(
+    let input = TextField::new(
         edit,
         move |s: &mut S| match &controlled {
             Some(c) => kit(s).search(&access_key, Some(c)),
@@ -220,6 +206,37 @@ pub fn text_field_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El
         &placeholder,
     )
     .keys(keys);
+    field_frame(node, field_flags(node, input).build(cx.theme).key(fkey))
+}
+
+/// The text a field shows: the user's edit, unless the plugin set a new controlled value. A change fires
+/// `onChange`.
+fn field_edit<'a>(
+    cx: Surface<'a>,
+    node: &PluginNode,
+    fkey: &str,
+    controlled: Option<&str>,
+    fresh: &'a TextEdit,
+) -> &'a TextEdit {
+    let stale =
+        controlled.is_some_and(|c| cx.ui.seen_search.get(fkey).map(String::as_str) != Some(c));
+    let edit = match cx.ui.edits.get(fkey) {
+        Some(edit) if !stale => edit,
+        _ => fresh,
+    };
+    if cx.changed(fkey, &edit.text) {
+        cx.ui.fire(
+            cx.instance,
+            handler_ref(prop(node, "onChange")),
+            &[Json::String(edit.text.clone())],
+            true,
+        );
+    }
+    edit
+}
+
+/// Focus, masking, line breaks, the error state and the disabled state of a field.
+fn field_flags<'a, S: Host>(node: &PluginNode, mut input: TextField<'a, S>) -> TextField<'a, S> {
     if bool_(prop(node, "autoFocus")) {
         input = input.autofocus();
     }
@@ -232,10 +249,10 @@ pub fn text_field_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El
     if str_(prop(node, "error")).is_some_and(|e| !e.is_empty()) {
         input = input.invalid();
     }
-    if disabled {
+    if bool_(prop(node, "disabled")) {
         input = input.disabled();
     }
-    field_frame(node, input.build(cx.theme).key(fkey))
+    input
 }
 
 /// `ToggleNode` (SurfaceForm.tsx:101-112): a label, its help text and a switch.

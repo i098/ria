@@ -43,19 +43,19 @@ pub fn plugin_file_url(plugin: &str, file: Option<&str>) -> Option<String> {
 
 /// `parsedMessage`: the JSON of a message body, or `None` when it does not parse.
 fn parsed_message(body: &str) -> Option<Json> {
-    fn wire(v: Parsed) -> Json {
+    fn wire(v: &Parsed) -> Json {
         match v {
             Parsed::Null => Json::Null,
-            Parsed::Bool(b) => Json::Bool(b),
-            Parsed::Number(n) => Json::Number(n),
-            Parsed::String(s) => Json::String(s),
-            Parsed::Array(items) => Json::Array(items.into_iter().map(wire).collect()),
+            Parsed::Bool(b) => Json::Bool(*b),
+            Parsed::Number(n) => Json::Number(*n),
+            Parsed::String(s) => Json::String(s.clone()),
+            Parsed::Array(items) => Json::Array(items.iter().map(wire).collect()),
             Parsed::Object(fields) => {
-                Json::Object(fields.into_iter().map(|(k, v)| (k, wire(v))).collect())
+                Json::Object(fields.iter().map(|(k, v)| (k.clone(), wire(v))).collect())
             }
         }
     }
-    parse_json(body).ok().map(wire)
+    parse_json(body).ok().as_ref().map(wire)
 }
 
 /// `WebViewNode` (SurfaceBasics.tsx:143-152): the preview at its height, or the missing-file notice.
@@ -74,12 +74,16 @@ pub fn web_view_node<S: Host>(cx: Surface, node: &PluginNode) -> El {
     };
     let height = num(prop(node, "height")).map_or(tokens::LIST_MAX_HEIGHT, |h| h as f32);
     let themed = !matches!(prop(node, "themed"), Some(Json::Bool(false)));
-    col().w_full().h(height).clip().child(plugin_file_view::<S>(
-        cx,
-        &url,
-        themed,
-        handler_ref(prop(node, "onMessage")),
-    ))
+    col()
+        .w_full()
+        .h(height)
+        .clip_rounded(0.0)
+        .child(plugin_file_view::<S>(
+            cx,
+            &url,
+            themed,
+            handler_ref(prop(node, "onMessage")),
+        ))
 }
 
 /// `PluginFileView`: the page model of `url` with the plugin's grants and, when `themed`, the page theme CSS.

@@ -129,19 +129,12 @@ pub fn sidebar_item_node<S: Host>(cx: Surface, node: &PluginNode, key: &str, dep
         .partition(|(_, c)| matches!(c, PluginChild::Node(n) if n.r#type == "SidebarItem"));
     let open = !cx.ui.flipped.contains(key);
     let role = fill_tone_of(p("tone"));
-    let roles = &cx.theme.roles;
     let title_tone: Role = if role.is_some() {
         tone_of(p("tone"), primary)
     } else {
         primary
     };
-    let badge = str_(p("badge")).map(|b| {
-        let mut badge = Badge::new(b).size(BadgeSize::S).tone(BadgeTone::Chip);
-        if let Some(role) = role {
-            badge = badge.fill(role(roles)).color(roles.on_accent);
-        }
-        badge.build()
-    });
+    let badge = item_badge(cx, node, role);
     let disclosure = (!nested.is_empty()).then(|| {
         let at = key.to_owned();
         chevron(cx, open)
@@ -183,30 +176,7 @@ pub fn sidebar_item_node<S: Host>(cx: Surface, node: &PluginNode, key: &str, dep
                 .children(badge)
         })
         .key(key.to_owned());
-    let (instance, handler, at, hover_key) = (
-        cx.instance.to_owned(),
-        handler_ref(p("onPress")).map(str::to_owned),
-        key.to_owned(),
-        key.to_owned(),
-    );
-    let has_nested = !nested.is_empty();
-    let row_el = row_el
-        .on_press(move |s: &mut S| {
-            let kit = kit(s);
-            if handler.is_some() {
-                kit.fire(&instance, handler.as_deref(), &[], true);
-            } else if has_nested {
-                kit.flip(&at);
-            }
-        })
-        .on_hover_change(move |s: &mut S, on: bool, _: &mut Tx| {
-            let kit = kit(s);
-            if on {
-                kit.hover = Some(hover_key.clone());
-            } else if kit.hover.as_deref() == Some(hover_key.as_str()) {
-                kit.hover = None;
-            }
-        });
+    let row_el = item_handlers::<S>(cx, node, key, !nested.is_empty(), row_el);
     let panel = node_prop(node, "actions");
     let row_el = context_menu::<S>(cx, row_el, panel.as_ref());
     let others: Vec<El> = others
@@ -238,4 +208,50 @@ pub fn sidebar_item_node<S: Host>(cx: Surface, node: &PluginNode, key: &str, dep
                 .children(others)
         }))
         .children(nested)
+}
+
+/// The badge of an item, filled with its tone when it has one.
+fn item_badge(cx: Surface, node: &PluginNode, role: Option<Role>) -> Option<El> {
+    let roles = &cx.theme.roles;
+    str_(prop(node, "badge")).map(|b| {
+        let badge = Badge::new(b).size(BadgeSize::S).tone(BadgeTone::Chip);
+        match role {
+            Some(role) => badge.fill(role(roles)).color(roles.on_accent),
+            None => badge,
+        }
+        .build()
+    })
+}
+
+/// A press fires `onPress`, else opens or closes the nested items; the hover lights the row.
+fn item_handlers<S: Host>(
+    cx: Surface,
+    node: &PluginNode,
+    key: &str,
+    has_nested: bool,
+    row_el: El,
+) -> El {
+    let (instance, handler, at, hover_key) = (
+        cx.instance.to_owned(),
+        handler_ref(prop(node, "onPress")).map(str::to_owned),
+        key.to_owned(),
+        key.to_owned(),
+    );
+    row_el
+        .on_press(move |s: &mut S| {
+            let kit = kit(s);
+            if handler.is_some() {
+                kit.fire(&instance, handler.as_deref(), &[], true);
+            } else if has_nested {
+                kit.flip(&at);
+            }
+        })
+        .on_hover_change(move |s: &mut S, on: bool, _: &mut Tx| {
+            let kit = kit(s);
+            if on {
+                kit.hover = Some(hover_key.clone());
+            } else if kit.hover.as_deref() == Some(hover_key.as_str()) {
+                kit.hover = None;
+            }
+        })
 }

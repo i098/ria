@@ -85,56 +85,12 @@ pub fn loading_spinner() -> El {
 /// `BoxNode` (SurfaceBasics.tsx:23-42).
 pub fn box_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El {
     let p = |k| prop(node, k);
-    let mut b = if str_(p("direction")).as_deref() == Some("row") {
+    let b = if str_(p("direction")).as_deref() == Some("row") {
         row()
     } else {
         col()
     };
-    if let Some(gap) = space_of(p("gap")) {
-        b = b.gap(gap);
-    }
-    if let Some(pad) = space_of(p("padding")) {
-        b = b.padding(pad);
-    }
-    if let Some(pad) = space_of(p("paddingX")) {
-        b = b.px(pad);
-    }
-    if let Some(pad) = space_of(p("paddingY")) {
-        b = b.py(pad);
-    }
-    b = match str_(p("align")).as_deref() {
-        Some("start") => b.items_start(),
-        Some("center") => b.items_center(),
-        Some("end") => b.items_end(),
-        Some("stretch") => b.items_stretch(),
-        _ => b,
-    };
-    b = match str_(p("justify")).as_deref() {
-        Some("start") => b.justify_start(),
-        Some("center") => b.justify_center(),
-        Some("end") => b.justify_end(),
-        Some("between") => b.justify_between(),
-        _ => b,
-    };
-    if bool_(p("wrap")) {
-        b = b.flex_wrap();
-    }
-    if bool_(p("grow")) {
-        b = b.grow(1.0);
-    }
-    if let Some(r) = space_of(p("radius")) {
-        b = b.radius(r).clip_rounded(r);
-    }
-    let roles = &cx.theme.roles;
-    let fill = match str_(p("background")).as_deref() {
-        Some("subtle") => Some(roles.chip_fill),
-        Some("raised") => Some(roles.panel),
-        Some("accent") => Some(roles.accent),
-        _ => None,
-    };
-    if let Some(fill) = fill {
-        b = b.fill(fill);
-    }
+    let mut b = box_fill(cx, node, box_flex(node, box_spacing(node, b)));
     b = b.children(children::<S>(cx, node, key));
     match handler_ref(p("onPress")) {
         Some(handler) => {
@@ -144,6 +100,65 @@ pub fn box_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El {
             })
         }
         None => b,
+    }
+}
+
+/// The gap and padding of a box.
+fn box_spacing(node: &PluginNode, mut b: El) -> El {
+    let p = |k| space_of(prop(node, k));
+    if let Some(gap) = p("gap") {
+        b = b.gap(gap);
+    }
+    if let Some(pad) = p("padding") {
+        b = b.padding(pad);
+    }
+    if let Some(pad) = p("paddingX") {
+        b = b.px(pad);
+    }
+    match p("paddingY") {
+        Some(pad) => b.py(pad),
+        None => b,
+    }
+}
+
+/// The alignment, distribution, wrapping and growth of a box.
+fn box_flex(node: &PluginNode, b: El) -> El {
+    let p = |k| prop(node, k);
+    let b = match str_(p("align")).as_deref() {
+        Some("start") => b.items_start(),
+        Some("center") => b.items_center(),
+        Some("end") => b.items_end(),
+        Some("stretch") => b.items_stretch(),
+        _ => b,
+    };
+    let b = box_justify(str_(p("justify")).as_deref(), b);
+    let b = if bool_(p("wrap")) { b.flex_wrap() } else { b };
+    if bool_(p("grow")) { b.grow(1.0) } else { b }
+}
+
+/// The distribution of a box along its direction.
+fn box_justify(justify: Option<&str>, b: El) -> El {
+    match justify {
+        Some("start") => b.justify_start(),
+        Some("center") => b.justify_center(),
+        Some("end") => b.justify_end(),
+        Some("between") => b.justify_between(),
+        _ => b,
+    }
+}
+
+/// The radius and fill of a box.
+fn box_fill(cx: Surface, node: &PluginNode, mut b: El) -> El {
+    let p = |k| prop(node, k);
+    if let Some(r) = space_of(p("radius")) {
+        b = b.radius(r).clip_rounded(r);
+    }
+    let roles = &cx.theme.roles;
+    match str_(p("background")).as_deref() {
+        Some("subtle") => b.fill(roles.chip_fill),
+        Some("raised") => b.fill(roles.panel),
+        Some("accent") => b.fill(roles.accent),
+        _ => b,
     }
 }
 

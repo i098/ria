@@ -175,7 +175,14 @@ pub fn render<S: Host>(cx: Surface, child: &PluginChild, key: &str) -> Option<El
         PluginChild::Text(t) => return Some(Text::new(t.clone()).build()),
         PluginChild::Node(node) => node,
     };
-    match node.r#type.as_str() {
+    basic_node::<S>(cx, node, key)
+        .or_else(|| view_node::<S>(cx, node, key))
+        .unwrap_or_else(|| Some(rune::col().children(children::<S>(cx, node, key))))
+}
+
+/// The basic nodes; `None` for a node of another family.
+fn basic_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> Option<Option<El>> {
+    Some(match node.r#type.as_str() {
         "Box" => Some(basics::box_node::<S>(cx, node, key)),
         "Text" => Some(basics::text_node(cx, node)),
         "Markdown" => basics::markdown_node::<S>(cx, node, key),
@@ -187,6 +194,13 @@ pub fn render<S: Host>(cx: Surface, child: &PluginChild, key: &str) -> Option<El
         "Popover" => Some(basics::popover_node::<S>(cx, node, key)),
         "ActionPanel" => basics::action_panel_node::<S>(cx, node, key),
         "Action" => Some(basics::action_node::<S>(cx, node, key)),
+        _ => return None,
+    })
+}
+
+/// The list, detail, form, sidebar and file nodes; `None` for a node of another family.
+fn view_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> Option<Option<El>> {
+    Some(match node.r#type.as_str() {
         "WebView" => Some(file_view::web_view_node::<S>(cx, node)),
         "List" => Some(list::list_node::<S>(cx, node, key)),
         "Detail" => Some(detail::detail_node::<S>(cx, node, key)),
@@ -197,8 +211,8 @@ pub fn render<S: Host>(cx: Surface, child: &PluginChild, key: &str) -> Option<El
         "SidebarView" => Some(sidebar::sidebar_view_node::<S>(cx, node, key)),
         "SidebarSection" => Some(sidebar::sidebar_section_node::<S>(cx, node, key)),
         "SidebarItem" => Some(sidebar::sidebar_item_node::<S>(cx, node, key, 0)),
-        _ => Some(rune::col().children(children::<S>(cx, node, key))),
-    }
+        _ => return None,
+    })
 }
 
 /// `SurfaceLoading`: a spinner and "Loading…" until the tree arrives.

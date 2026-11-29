@@ -153,24 +153,8 @@ pub fn list_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El {
     let search_key = format!("{key}/search");
     let search_text = str_(prop(node, "searchText"));
     let fresh = rune::TextEdit::new(search_text.clone().unwrap_or_default());
-    let edit = match cx.ui.edits.get(&search_key) {
-        Some(edit)
-            if search_text.is_none()
-                || cx.ui.seen_search.get(&search_key) == search_text.as_ref() =>
-        {
-            edit
-        }
-        _ => &fresh,
-    };
+    let edit = search_edit(cx, node, &search_key, search_text.as_ref(), &fresh);
     let query = edit.text.clone();
-    if cx.changed(&search_key, &query) {
-        cx.ui.fire(
-            cx.instance,
-            handler_ref(prop(node, "onSearchTextChange")),
-            &[Json::String(query.clone())],
-            true,
-        );
-    }
     let filtering = !matches!(prop(node, "filtering"), Some(Json::Bool(false)));
     let entries = entries_of(node, &query, filtering);
     let items: Vec<(&PluginNode, &str)> = entries
@@ -202,52 +186,15 @@ pub fn list_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El {
     cx.register(key, &active);
     let inner = cx.deeper();
 
-    let ids: Rc<Vec<(PluginNode, String)>> = Rc::new(
-        items
-            .iter()
-            .map(|(n, id)| ((*n).clone(), (*id).to_owned()))
-            .collect(),
-    );
-    let list = Rc::new(node.clone());
-    let instance: Rc<str> = cx.instance.into();
     let at = items
         .iter()
         .position(|(_, id)| Some(*id) == effective.as_deref())
         .unwrap_or(0);
-    let mut keys = FieldKeys {
-        extra: inner.field_keys::<S>(),
-        ..FieldKeys::default()
-    };
-    {
-        let (ids, key, effective) = (Rc::clone(&ids), key.to_owned(), effective.clone());
-        keys.arrow = Some(Box::new(move |s: &mut S, by: i8, tx: &mut Tx| {
-            if ids.is_empty() {
-                return;
-            }
-            let len = ids.len() as isize;
-            let next = &ids[((at as isize + by as isize + len) % len) as usize].1;
-            choose(s, &key, next, effective.as_deref());
-            tx.scroll_into_view(row_key(&key, next));
-        }));
-    }
-    {
-        let (ids, key, list, instance) = (
-            Rc::clone(&ids),
-            key.to_owned(),
-            Rc::clone(&list),
-            Rc::clone(&instance),
-        );
-        keys.submit = Some(Box::new(move |s: &mut S, _: bool, _: &mut Tx| {
-            if let Some((item, id)) = ids.get(at) {
-                activate(s, &instance, &key, &list, item, id);
-            }
-        }));
-    }
+    let keys = list_keys::<S>(inner, node, key, &items, at, effective.as_deref());
     let placeholder = str_(prop(node, "searchBarPlaceholder")).unwrap_or_else(|| "Search".into());
-    let access_key = search_key.clone();
     let search = SearchField::new(
         edit,
-        move |s: &mut S| kit(s).search(&access_key, search_text.as_deref()),
+        move |s: &mut S| kit(s).search(&search_key, search_text.as_deref()),
         &placeholder,
     )
     .autofocus()
@@ -264,49 +211,141 @@ pub fn list_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El {
             list_panel.as_ref(),
             &format!("{key}/menu"),
         ));
-
-    let rows: Vec<El> = if entries.is_empty() {
-        let empty = node_prop(node, "emptyView")
-            .and_then(|view| render::<S>(inner, &PluginChild::Node(view), &format!("{key}/empty")));
-        vec![empty.unwrap_or_else(|| {
-            let title = if query.is_empty() {
-                "Nothing here yet"
-            } else {
-                "No results"
-            };
-            empty_state("magnifyingglass", title, None)
-        })]
-    } else {
-        entries
-            .iter()
-            .map(|entry| match entry {
-                Entry::Section {
-                    key: k,
-                    title,
-                    subtitle,
-                } => section_header(title.clone(), subtitle.clone()).key(format!("{key}/{k}")),
-                Entry::Item { node: item, id } => {
-                    let row = item_row::<S>(
-                        cx,
-                        item,
-                        &row_key(key, id),
-                        Some(id.as_str()) == effective.as_deref(),
-                    );
-                    let (key, list, item, id, instance) = (
-                        key.to_owned(),
-                        Rc::clone(&list),
-                        (*item).clone(),
-                        id.clone(),
-                        Rc::clone(&instance),
-                    );
-                    row.on_press(move |s: &mut S| activate(s, &instance, &key, &list, &item, &id))
-                }
-            })
-            .collect()
-    };
+    let rows = list_rows::<S>(cx, node, key, &entries, &query, effective.as_deref());
     let detail = current_node
         .filter(|_| bool_(prop(node, "isShowingDetail")))
         .and_then(|n| node_prop(n, "detail"));
+    col()
+        .w_full()
+        .h_full()
+        .gap(space::S)
+        .child(header)
+        .child(list_body::<S>(inner, key, rows, detail))
+}
+
+/// The search text of a list: the user's edit, unless the plugin set a new `searchText`. A changed query fires
+/// `onSearchTextChange`.
+fn search_edit<'a>(
+    cx: Surface<'a>,
+    node: &PluginNode,
+    search_key: &str,
+    search_text: Option<&String>,
+    fresh: &'a rune::TextEdit,
+) -> &'a rune::TextEdit {
+    let edit = match cx.ui.edits.get(search_key) {
+        Some(edit) if search_text.is_none() || cx.ui.seen_search.get(search_key) == search_text => {
+            edit
+        }
+        _ => fresh,
+    };
+    if cx.changed(search_key, &edit.text) {
+        cx.ui.fire(
+            cx.instance,
+            handler_ref(prop(node, "onSearchTextChange")),
+            &[Json::String(edit.text.clone())],
+            true,
+        );
+    }
+    edit
+}
+
+/// The keys of the search field: the arrows move the selection, Return activates the row, and the surface's
+/// shortcuts pass on.
+fn list_keys<S: Host>(
+    inner: Surface,
+    node: &PluginNode,
+    key: &str,
+    items: &[(&PluginNode, &str)],
+    at: usize,
+    effective: Option<&str>,
+) -> FieldKeys<S> {
+    let ids: Rc<Vec<(PluginNode, String)>> = Rc::new(
+        items
+            .iter()
+            .map(|(n, id)| ((*n).clone(), (*id).to_owned()))
+            .collect(),
+    );
+    let mut keys = FieldKeys {
+        extra: inner.field_keys::<S>(),
+        ..FieldKeys::default()
+    };
+    {
+        let (ids, key, effective) = (
+            Rc::clone(&ids),
+            key.to_owned(),
+            effective.map(str::to_owned),
+        );
+        keys.arrow = Some(Box::new(move |s: &mut S, by: i8, tx: &mut Tx| {
+            if ids.is_empty() {
+                return;
+            }
+            let len = ids.len() as isize;
+            let next = &ids[((at as isize + by as isize + len) % len) as usize].1;
+            choose(s, &key, next, effective.as_deref());
+            tx.scroll_into_view(row_key(&key, next));
+        }));
+    }
+    let (key, list, instance) = (key.to_owned(), node.clone(), inner.instance.to_owned());
+    keys.submit = Some(Box::new(move |s: &mut S, _: bool, _: &mut Tx| {
+        if let Some((item, id)) = ids.get(at) {
+            activate(s, &instance, &key, &list, item, id);
+        }
+    }));
+    keys
+}
+
+/// The section headers and item rows of a list, or its empty view.
+fn list_rows<S: Host>(
+    cx: Surface,
+    node: &PluginNode,
+    key: &str,
+    entries: &[Entry],
+    query: &str,
+    effective: Option<&str>,
+) -> Vec<El> {
+    if entries.is_empty() {
+        let empty = node_prop(node, "emptyView").and_then(|view| {
+            render::<S>(
+                cx.deeper(),
+                &PluginChild::Node(view),
+                &format!("{key}/empty"),
+            )
+        });
+        let title = if query.is_empty() {
+            "Nothing here yet"
+        } else {
+            "No results"
+        };
+        return vec![empty.unwrap_or_else(|| empty_state("magnifyingglass", title, None))];
+    }
+    let list = Rc::new(node.clone());
+    let instance: Rc<str> = cx.instance.into();
+    entries
+        .iter()
+        .map(|entry| match entry {
+            Entry::Section {
+                key: k,
+                title,
+                subtitle,
+            } => section_header(title.clone(), subtitle.clone()).key(format!("{key}/{k}")),
+            Entry::Item { node: item, id } => {
+                let row =
+                    item_row::<S>(cx, item, &row_key(key, id), Some(id.as_str()) == effective);
+                let (key, list, item, id, instance) = (
+                    key.to_owned(),
+                    Rc::clone(&list),
+                    (*item).clone(),
+                    id.clone(),
+                    Rc::clone(&instance),
+                );
+                row.on_press(move |s: &mut S| activate(s, &instance, &key, &list, &item, &id))
+            }
+        })
+        .collect()
+}
+
+/// The scrolling rows, and beside them the detail pane when the current row shows one.
+fn list_body<S: Host>(inner: Surface, key: &str, rows: Vec<El>, detail: Option<PluginNode>) -> El {
     let rows = col()
         .key(format!("{key}/rows"))
         .pb(tokens::ICON_BOX)
@@ -314,30 +353,22 @@ pub fn list_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El {
             stick_bottom: false,
         })
         .children(rows);
-    let mut body = row().w_full().grow(1.0).gap(space::S);
-    body = match detail {
-        Some(detail) => {
-            let pane = render::<S>(inner, &PluginChild::Node(detail), &format!("{key}/detail"));
-            body.child(rows.grow(1.0 - tokens::DETAIL_WIDTH))
-                .child(Divider::new().vertical().build())
-                .child(
-                    col()
-                        .key(format!("{key}/detail-scroll"))
-                        .grow(1.0)
-                        .scroll(ScrollSpec {
-                            stick_bottom: false,
-                        })
-                        .children(pane),
-                )
-        }
-        None => body.child(rows.grow(1.0)),
+    let body = row().w_full().grow(1.0).gap(space::S);
+    let Some(detail) = detail else {
+        return body.child(rows.grow(1.0));
     };
-    col()
-        .w_full()
-        .h_full()
-        .gap(space::S)
-        .child(header)
-        .child(body)
+    let pane = render::<S>(inner, &PluginChild::Node(detail), &format!("{key}/detail"));
+    body.child(rows.grow(1.0 - tokens::DETAIL_WIDTH))
+        .child(Divider::new().vertical().build())
+        .child(
+            col()
+                .key(format!("{key}/detail-scroll"))
+                .grow(1.0)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .children(pane),
+        )
 }
 
 /// Report a changed effective selection, with whether the user made it (SurfaceList.tsx:60-68). The first
