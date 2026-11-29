@@ -306,6 +306,7 @@ fn screen_site<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> 
         Route::SitePrompts => crate::site::prompts::view(state, cx),
         Route::SplitView => crate::split_view::view(state, cx),
         Route::CommandBar => crate::omnibox::bar::view(state, cx),
+        Route::PageOverlays => crate::window::overlays::view(state, cx),
         // The parts of the chrome of issues #313 to #324 own their files; the shell draws them when they land.
         _ => pending(route, dark),
     }
