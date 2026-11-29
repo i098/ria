@@ -10,9 +10,9 @@ use ria_state::sidebar::{Hover, HoverKind, Target, TargetKind};
 use super::address::tab_card_address;
 use super::card::{Content, PanelState, card_frame, content_for, hover_orphaned, switched_off};
 use super::group_panel::{
-    EDGE, PanelRow, current, group_rows, matching_rows, panel_height, panel_top,
+    EDGE, PanelRow, current, group_rows, group_tab_ids, matching_rows, panel_height, panel_top,
 };
-use super::placeholder::{CardFixture, WINDOW, group_tab_ids};
+use super::placeholder::{CardFixture, WINDOW};
 use super::summary::away_title;
 use crate::sidebar::kit::hover::{HoverCardBox, hover_card_origin};
 use crate::sidebar::kit::placeholder::anchor;

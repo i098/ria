@@ -21,7 +21,9 @@ use ria_state::shared::time::ago;
 use rune::{El, ScrollSpec, Tx, col, el, row};
 
 use super::card::{CardState, Favicons, HandBack, PanelState, hand_back, sync, with_state};
-use super::placeholder::{CardActions, CardTab, GroupPanelKeys, GroupRows, WINDOW};
+use super::placeholder::{
+    CardActions, CardFacts, CardFixture, CardTab, GroupNode, GroupPanelKeys, GroupRows, WINDOW,
+};
 use crate::host::Host;
 use crate::sidebar::kit::hover::HoverCardBox;
 use crate::sidebar::kit::icons::{TabIcon, tab_icon};
@@ -59,6 +61,58 @@ pub struct PanelRow {
     pub favicon: Option<String>,
     pub icon: Option<String>,
     pub profile_id: String,
+}
+
+/// `groupTabIds` (`groupPanelRows.ts:6-24`): the tabs of the group, then of its child groups depth first, each
+/// tab once.
+pub fn group_tab_ids(groups: &[GroupNode], group_id: &str) -> Vec<String> {
+    let mut out: Vec<String> = Vec::new();
+    let mut seen_groups: Vec<&str> = Vec::new();
+    fn walk<'a>(
+        groups: &'a [GroupNode],
+        id: &str,
+        seen_groups: &mut Vec<&'a str>,
+        out: &mut Vec<String>,
+    ) {
+        let Some(group) = groups.iter().find(|g| g.id == id) else {
+            return;
+        };
+        if seen_groups.contains(&group.id.as_str()) {
+            return;
+        }
+        seen_groups.push(&group.id);
+        for tab in &group.tab_ids {
+            if !out.contains(tab) {
+                out.push(tab.clone());
+            }
+        }
+        for child in groups.iter().filter(|g| g.parent.as_deref() == Some(id)) {
+            walk(groups, &child.id, seen_groups, out);
+        }
+    }
+    walk(groups, group_id, &mut seen_groups, &mut out);
+    out
+}
+
+// The fixture reads its groups through the walk here, so the placeholder does not read this file.
+impl GroupRows for CardFixture {
+    fn group_exists(&self, group: &str) -> bool {
+        self.groups.iter().any(|g| g.id == group)
+    }
+    fn tab_ids(&self, group: &str) -> Vec<String> {
+        group_tab_ids(&self.groups, group)
+    }
+    fn tabs(&self, ids: &[String]) -> Vec<CardTab> {
+        ids.iter()
+            .filter_map(|id| CardFacts::tab(self, id))
+            .collect()
+    }
+    fn last_used(&self, _window: &str, tab: &str) -> Option<f64> {
+        self.shared_last_used
+            .iter()
+            .find(|(id, _)| id == tab)
+            .map(|(_, at)| *at)
+    }
 }
 
 /// `byRecentUse` (`groupPanelRows.ts:26`): the newest use first; a stable sort, as `Array.prototype.sort` is.

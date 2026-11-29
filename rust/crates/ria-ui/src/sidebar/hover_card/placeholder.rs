@@ -178,37 +178,6 @@ pub struct GroupNode {
     pub tab_ids: Vec<String>,
 }
 
-/// `groupTabIds` (`groupPanelRows.ts:6-24`): the tabs of the group, then of its child groups depth first, each
-/// tab once.
-pub fn group_tab_ids(groups: &[GroupNode], group_id: &str) -> Vec<String> {
-    let mut out: Vec<String> = Vec::new();
-    let mut seen_groups: Vec<&str> = Vec::new();
-    fn walk<'a>(
-        groups: &'a [GroupNode],
-        id: &str,
-        seen_groups: &mut Vec<&'a str>,
-        out: &mut Vec<String>,
-    ) {
-        let Some(group) = groups.iter().find(|g| g.id == id) else {
-            return;
-        };
-        if seen_groups.contains(&group.id.as_str()) {
-            return;
-        }
-        seen_groups.push(&group.id);
-        for tab in &group.tab_ids {
-            if !out.contains(tab) {
-                out.push(tab.clone());
-            }
-        }
-        for child in groups.iter().filter(|g| g.parent.as_deref() == Some(id)) {
-            walk(groups, &child.id, seen_groups, out);
-        }
-    }
-    walk(groups, group_id, &mut seen_groups, &mut out);
-    out
-}
-
 /// The placeholder state of every store the card reads, and the record of the actions that ran.
 #[derive(Clone, Debug, PartialEq)]
 pub struct CardFixture {
@@ -551,26 +520,6 @@ impl FolderPeek for CardFixture {
     }
     fn panel_open(&self, _window: &str, folder: &str) -> bool {
         self.open_folder.as_deref() == Some(folder)
-    }
-}
-
-impl GroupRows for CardFixture {
-    fn group_exists(&self, group: &str) -> bool {
-        self.groups.iter().any(|g| g.id == group)
-    }
-    fn tab_ids(&self, group: &str) -> Vec<String> {
-        group_tab_ids(&self.groups, group)
-    }
-    fn tabs(&self, ids: &[String]) -> Vec<CardTab> {
-        ids.iter()
-            .filter_map(|id| CardFacts::tab(self, id))
-            .collect()
-    }
-    fn last_used(&self, _window: &str, tab: &str) -> Option<f64> {
-        self.shared_last_used
-            .iter()
-            .find(|(id, _)| id == tab)
-            .map(|(_, at)| *at)
     }
 }
 
