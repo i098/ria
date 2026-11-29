@@ -321,7 +321,8 @@ fn window(width: f32, height: f32, props: &MockWindow) -> El {
         .child(layer(false))
         .child(layer(true));
     if let Some(p) = badge {
-        main = main.child(auto_badge(g, &look, p, props.key));
+        // Above both look layers, which order themselves 0 and 1.
+        main = main.child(auto_badge(g, &look, p, props.key).paint_order(2));
     }
     let window_key = props.key;
     let mut shown_demo = fill(el())
