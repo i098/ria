@@ -1,11 +1,11 @@
 // Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
 
-use rune::{Cx, El, el};
+//! The drag engine of the sidebar (`components/sidebar/drag*.ts`, `pinZone.ts`). It has no route of its own: a
+//! press on a sidebar row starts a drag.
+//!
+//! - [`pin_zone`]: the grid math of the pinned tiles and the edge between the pins and the list.
 
-use crate::host::Host;
+pub mod pin_zone;
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+#[cfg(test)]
+mod tests;
