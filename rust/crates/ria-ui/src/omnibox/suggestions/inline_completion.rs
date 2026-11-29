@@ -99,17 +99,20 @@ impl InlineCompletion {
     ) {
         if typed != self.heard {
             self.heard = typed.to_owned();
-            for p in &mut self.pending {
-                p.orphaned = true;
-            }
+            self.pending.iter_mut().for_each(|p| p.orphaned = true);
         }
         if preview.is_some() || replaying {
             return;
         }
         let shown = self.shown(typed, replaying).to_owned();
-        let Some(write) = completion_to_write(typed, wanted, &shown, &self.pending) else {
-            return;
-        };
+        if let Some(write) = completion_to_write(typed, wanted, &shown, &self.pending) {
+            self.write(write, caret);
+        }
+    }
+
+    /// Writes `write` into the field; a written or refused write leaves the pending list, a superseded one waits for
+    /// its echo.
+    fn write(&mut self, write: Inline, caret: Selection) {
         self.pending.push(PendingInline {
             inline: write.clone(),
             orphaned: false,

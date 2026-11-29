@@ -24,6 +24,10 @@ pub mod preview_selection;
 pub mod provider_sections;
 pub mod rows;
 pub mod steady_rows;
+#[expect(
+    clippy::module_inception,
+    reason = "the file mirrors useSuggestions.ts, as issue 255 names it"
+)]
 pub mod suggestions;
 
 use std::rc::Rc;

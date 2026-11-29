@@ -88,60 +88,56 @@ pub fn labels(s: &Suggestion) -> (String, Option<String>) {
     match s {
         Suggestion::Page {
             url, title, tab_id, ..
-        } => {
-            if tab_id.is_some() {
-                let title = if title.is_empty() {
-                    shown_url(url)
-                } else {
-                    title.clone()
-                };
-                return (title, Some("Switch to Tab".into()));
-            }
-            if title.is_empty() {
-                (shown_url(url), None)
-            } else {
-                (title.clone(), Some(shown_url(url)))
-            }
-        }
+        } => page_labels(url, title, tab_id.is_some()),
         Suggestion::Search {
             query,
             engine,
-            bang,
+            bang: true,
             ..
-        } => (
-            if *bang {
-                format!("Search {engine} for {query}")
-            } else {
-                query.clone()
-            },
-            None,
-        ),
+        } => (format!("Search {engine} for {query}"), None),
+        Suggestion::Search { query, .. } => (query.clone(), None),
         Suggestion::Calc {
             expression, value, ..
         } => (value.clone(), Some(expression.clone())),
         Suggestion::Action { title, .. } | Suggestion::Create { title, .. } => {
             (title.clone(), None)
         }
-        Suggestion::Extension { title, open, .. } => (
-            title.clone(),
-            Some(
-                match open {
-                    ExtensionOpen::Action => "Open Extension",
-                    ExtensionOpen::Options => "Extension Options",
-                }
-                .into(),
-            ),
+        Suggestion::Extension {
+            title,
+            open: ExtensionOpen::Action,
+            ..
+        } => (title.clone(), Some("Open Extension".into())),
+        Suggestion::Extension { title, .. } => (title.clone(), Some("Extension Options".into())),
+        Suggestion::Provider(p) => (
+            p.title.clone(),
+            Some(provider_accessory(&p.url, p.subtitle.as_deref())),
         ),
-        Suggestion::Provider(p) => {
-            let host = Some(display_host(&host_of(&p.url)))
-                .filter(|h| !h.is_empty())
-                .unwrap_or_else(|| shown_url(&p.url));
-            let accessory = match &p.subtitle {
-                Some(sub) if !sub.is_empty() => format!("{host} · {sub}"),
-                _ => host,
-            };
-            (p.title.clone(), Some(accessory))
-        }
+    }
+}
+
+/// The labels of a page row: an open tab offers to switch to it, a titled page shows its URL after the title.
+fn page_labels(url: &str, title: &str, open: bool) -> (String, Option<String>) {
+    let name = if title.is_empty() {
+        shown_url(url)
+    } else {
+        title.to_owned()
+    };
+    let accessory = match (open, title.is_empty()) {
+        (true, _) => Some("Switch to Tab".into()),
+        (false, true) => None,
+        (false, false) => Some(shown_url(url)),
+    };
+    (name, accessory)
+}
+
+/// The accessory of a provider row: its host, then its subtitle.
+fn provider_accessory(url: &str, subtitle: Option<&str>) -> String {
+    let host = Some(display_host(&host_of(url)))
+        .filter(|h| !h.is_empty())
+        .unwrap_or_else(|| shown_url(url));
+    match subtitle {
+        Some(sub) if !sub.is_empty() => format!("{host} · {sub}"),
+        _ => host,
     }
 }
 
@@ -168,9 +164,14 @@ fn hint(s: &Suggestion, trailing: Option<&str>) -> Option<String> {
 
 /// `RowActions` (`SuggestionRow.tsx:59-62`): choose a row, or remove a history page by its URL.
 pub struct RowActions<S> {
-    pub choose: Rc<dyn Fn(&mut S, &Suggestion, &mut Tx)>,
-    pub remove: Rc<dyn Fn(&mut S, &str)>,
+    pub choose: Choose<S>,
+    pub remove: Remove<S>,
 }
+
+/// What choosing a row does.
+pub type Choose<S> = Rc<dyn Fn(&mut S, &Suggestion, &mut Tx)>;
+/// What removing a history page by its URL does.
+pub type Remove<S> = Rc<dyn Fn(&mut S, &str)>;
 
 impl<S> Clone for RowActions<S> {
     fn clone(&self) -> Self {
@@ -241,24 +242,7 @@ fn suggestion_row<S: 'static>(
         Some(a) => format!("{title}, {a}"),
         None => title.clone(),
     };
-    let mut labels = row().grow(1.0).shrink().min_w(0.0).items_center().child(
-        Text::new(&title)
-            .size(TypeSize::Title)
-            .color(theme.roles.text_primary)
-            .build_fading()
-            .min_w(0.0),
-    );
-    if let Some(accessory) = accessory {
-        labels = labels.child(
-            Text::new(format!(" — {accessory}"))
-                .size(TypeSize::Title)
-                .color(theme.roles.text_secondary)
-                .build_fading()
-                .shrink()
-                .min_w(0.0),
-        );
-    }
-    let mut line = row()
+    let line = row()
         .key(format!(
             "suggestion-{}",
             ria_core::omnibox::suggestion_rows::suggestion_key(s)
@@ -274,45 +258,86 @@ fn suggestion_row<S: 'static>(
         .role("option")
         .label(spoken)
         .child(suggestion_icon(theme, favicons, s, None))
-        .child(labels);
-    line = if selected {
+        .child(row_labels(theme, &title, accessory));
+    let line = if selected {
         line.fill(selected_fill(theme)).a11y_value("selected")
     } else {
         line.hover(theme.roles.command_bar_hover)
     };
+    let choose = actions.choose.clone();
+    let chosen = s.clone();
+    row_end(theme, line, s, selected, trailing, actions)
+        .on_press_tx(move |state: &mut S, tx: &mut Tx| choose(state, &chosen, tx))
+}
+
+/// The title, and the accessory after it in the secondary colour (`SuggestionRow.tsx:135-143`).
+fn row_labels(theme: &Theme, title: &str, accessory: Option<String>) -> El {
+    let labels = row().grow(1.0).shrink().min_w(0.0).items_center().child(
+        Text::new(title)
+            .size(TypeSize::Title)
+            .color(theme.roles.text_primary)
+            .build_fading()
+            .min_w(0.0),
+    );
+    match accessory {
+        Some(accessory) => labels.child(
+            Text::new(format!(" — {accessory}"))
+                .size(TypeSize::Title)
+                .color(theme.roles.text_secondary)
+                .build_fading()
+                .shrink()
+                .min_w(0.0),
+        ),
+        None => labels,
+    }
+}
+
+/// The end of a row (`SuggestionRow.tsx:145-148`): the hint, and the remove button of a history page, shown on
+/// the selected row and under the pointer, where it replaces the hint.
+fn row_end<S: 'static>(
+    theme: &Theme,
+    mut line: El,
+    s: &Suggestion,
+    selected: bool,
+    trailing: Option<&str>,
+    actions: &RowActions<S>,
+) -> El {
     let removable = is_removable(Some(s));
     if let Some(hint) = hint(s, trailing).filter(|_| !(removable && selected)) {
-        let mut text = Text::new(hint)
+        let text = Text::new(hint)
             .size(TypeSize::Small)
             .tone(|roles| roles.text_tertiary)
             .build();
-        if removable {
-            text = text.group_opacity(1.0, 0.0);
-        }
-        line = line.child(text);
+        line = line.child(if removable {
+            text.group_opacity(1.0, 0.0)
+        } else {
+            text
+        });
     }
-    if let (true, Suggestion::Page { url, .. }) = (removable, s) {
-        let url = url.clone();
-        let remove = actions.remove.clone();
-        let mut button = IconButton::new("xmark")
-            .size(IconSize::S)
-            .color(theme.roles.text_secondary)
-            .tooltip("Remove from History")
-            .build(
-                theme,
-                &Lit::new(false),
-                move |state: &mut S, _| remove(state, &url),
-                None,
-            )
-            .hover_alone();
-        if !selected {
-            button = button.group_opacity(0.0, 1.0);
-        }
-        line = line.child(button);
+    let Suggestion::Page { url, .. } = s else {
+        return line;
+    };
+    if !removable {
+        return line;
     }
-    let choose = actions.choose.clone();
-    let chosen = s.clone();
-    line.on_press_tx(move |state: &mut S, tx: &mut Tx| choose(state, &chosen, tx))
+    let url = url.clone();
+    let remove = actions.remove.clone();
+    let button = IconButton::new("xmark")
+        .size(IconSize::S)
+        .color(theme.roles.text_secondary)
+        .tooltip("Remove from History")
+        .build(
+            theme,
+            &Lit::new(false),
+            move |state: &mut S, _| remove(state, &url),
+            None,
+        )
+        .hover_alone();
+    line.child(if selected {
+        button
+    } else {
+        button.group_opacity(0.0, 1.0)
+    })
 }
 
 #[cfg(test)]

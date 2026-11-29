@@ -159,34 +159,15 @@ impl BarItems {
             source,
             settings,
         );
-        let start_on = input.dropdown && !input.edited && scope.is_none();
         let idle = input.opens_tab && scope.is_none() && input.typed.trim().is_empty();
-        let items = if start_on {
-            let tabs = source.tabs();
-            let current = tabs.iter().find(|t| Some(t.id.as_str()) == input.tab_id);
-            let history = if settings.history_rows {
-                source.history()
-            } else {
-                Vec::new()
-            };
-            dropdown_start(true, current, &history)
-        } else if idle {
-            open_tabs_start(true, &source.open_tabs(), input.tab_id, &settings.start)
-        } else {
-            suggested.items
-        };
+        let items = start_items(&input, idle, source, settings).unwrap_or(suggested.items);
         let listed = Listed {
             items,
             completion: suggested.completion,
         };
-        let key = format!(
-            "{}:{}:{}",
-            scope.map_or("", |s| kind_name(s.kind)),
-            scope.map_or("", |s| s.name.as_str()),
-            input.typed
-        );
         let (Listed { items, completion }, rows_held) =
-            self.steady.rows(&listed, &key, self.over_rows);
+            self.steady
+                .rows(&listed, &steady_key(&input), self.over_rows);
 
         let selected_index = input.selected.min(items.len().saturating_sub(1));
         let current = items.get(selected_index).cloned();
@@ -229,6 +210,37 @@ impl BarItems {
             shown_url,
         }
     }
+}
+
+/// The start rows of an idle bar: the dropdown's current and recent pages, or the New Tab bar's open tabs;
+/// `None` when the bar lists its suggestions.
+fn start_items(
+    input: &BarInput<'_>,
+    idle: bool,
+    source: &dyn SuggestSource,
+    settings: &BarSettings,
+) -> Option<Vec<Suggestion>> {
+    if input.dropdown && !input.edited && input.scope.is_none() {
+        let tabs = source.tabs();
+        let current = tabs.iter().find(|t| Some(t.id.as_str()) == input.tab_id);
+        let history = settings
+            .history_rows
+            .then(|| source.history())
+            .unwrap_or_default();
+        return Some(dropdown_start(true, current, &history));
+    }
+    idle.then(|| open_tabs_start(true, &source.open_tabs(), input.tab_id, &settings.start))
+}
+
+/// The key the rows hold under (`useBarItems.ts:47`): the scope's kind and name, and the typed text.
+fn steady_key(input: &BarInput<'_>) -> String {
+    let scope = input.scope;
+    format!(
+        "{}:{}:{}",
+        scope.map_or("", |s| kind_name(s.kind)),
+        scope.map_or("", |s| s.name.as_str()),
+        input.typed
+    )
 }
 
 /// `offeredScope` (`state/omnibox/scopes.ts:17-19`).
@@ -352,9 +364,17 @@ mod tests {
             &DemoSource,
             &settings,
         );
-        assert_eq!(
-            new_tab.items.len(),
-            1,
+        let ids: Vec<_> = new_tab
+            .items
+            .iter()
+            .filter_map(|s| match s {
+                Suggestion::Page { tab_id, .. } => tab_id.as_deref(),
+                _ => None,
+            })
+            .collect();
+        assert!(!ids.is_empty(), "{new_tab:?}");
+        assert!(
+            !ids.contains(&"demo-tab-2"),
             "the active tab is left out: {new_tab:?}"
         );
         assert!(!new_tab.previewing);
