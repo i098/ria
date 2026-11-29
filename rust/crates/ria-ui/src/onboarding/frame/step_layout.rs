@@ -97,60 +97,57 @@ impl StepLayout {
         with_card(CardSize { crowded, ..outer }, || self.columns(cx))
     }
 
-    /// `StepColumns` (StepLayout.tsx:59-166).
-    fn columns<S: Host>(self, cx: &mut Cx<S>) -> El {
-        let c = colors();
+    /// The progress, the scrolled title and body, the scroll-edge line, the footer and the actions
+    /// (StepLayout.tsx:100-150). It gives back the preview, which [`Self::columns`] places.
+    fn column<S: Host>(self, compact_now: bool) -> (El, El, bool) {
         let theme = use_theme();
-        let card = card();
-        let compact_now = card.compact();
         let more = with_local(|l| l.more_below);
-        let size = cx.layout_size(STEP);
-        let is_narrow = size.is_some_and(|[w, _]| w < narrow::BELOW);
-
+        let (heading_gap, body_gap, body_top, scroll_top, footer_top, actions_top) = if compact_now
+        {
+            (space::M, space::L, space::L, space::L, space::M, space::L)
+        } else {
+            (
+                space::ML,
+                space::XL,
+                space::XXXL,
+                space::XXL,
+                space::L,
+                space::XL,
+            )
+        };
         let heading = col()
-            .gap(if compact_now { space::M } else { space::ML })
+            .gap(heading_gap)
             .child(step_title(&self.title, self.subtitle.as_deref()))
             .children(self.tag.as_deref().map(|t| row().child(tag(t))));
         let body = col().w_full().child(reveal(60.0, heading)).child(reveal(
             140.0,
-            if compact_now {
-                col().gap(space::L).mt(space::L)
-            } else {
-                col().gap(space::XL).mt(space::XXXL)
-            }
-            .child(self.body),
+            col().gap(body_gap).mt(body_top).child(self.body),
         ));
         let scroll = col()
             .key(self.page_key.unwrap_or_else(|| format!("{STEP}-scroll")))
             .grow(1.0)
             .min_h(0.0)
-            .mt(if compact_now { space::L } else { space::XXL })
+            .mt(scroll_top)
             .scroll(ScrollSpec {
                 stick_bottom: false,
             })
             .child(body)
             .on_far_from_bottom(1.0, move |_: &mut S, far: bool| {
                 with_local(|l| {
-                    if far && !compact_now {
-                        l.crowded = true;
-                    }
+                    l.crowded |= far && !compact_now;
                     l.more_below = far;
                 })
             });
         let line = scroll_edge_line(&theme, None).map(|l| l.opacity(if more { 1.0 } else { 0.0 }));
-        let footer = self.footer.map(|f| {
-            reveal(
-                0.0,
-                el().pt(if compact_now { space::M } else { space::L })
-                    .child(f),
-            )
-        });
+        let footer = self
+            .footer
+            .map(|f| reveal(0.0, el().pt(footer_top).child(f)));
         let actions = reveal(
             240.0,
             row()
                 .center_y()
                 .gap(space::ML)
-                .pt(if compact_now { space::L } else { space::XL })
+                .pt(actions_top)
                 .children(self.actions),
         );
         let column = col()
@@ -160,6 +157,17 @@ impl StepLayout {
             .children(line)
             .children(footer)
             .child(actions);
+        (column, self.preview, self.preview_optional)
+    }
+
+    /// `StepColumns` (StepLayout.tsx:59-166).
+    fn columns<S: Host>(self, cx: &mut Cx<S>) -> El {
+        let c = colors();
+        let card = card();
+        let compact_now = card.compact();
+        let size = cx.layout_size(STEP);
+        let is_narrow = size.is_some_and(|[w, _]| w < narrow::BELOW);
+        let (column, preview, preview_optional) = self.column::<S>(compact_now);
 
         let mut pane = |preview: El| {
             ChoiceCard::new(radius(RadiusName::Sheet))
@@ -177,7 +185,7 @@ impl StepLayout {
                 .key(STEP)
                 .grow(1.0)
                 .child(
-                    pane(self.preview)
+                    pane(preview)
                         .h((height * narrow::PREVIEW_SHARE).round())
                         .mx(narrow::INSET)
                         .mt(narrow::INSET),
@@ -190,39 +198,44 @@ impl StepLayout {
                         .child(column),
                 );
         }
-        let hide_preview = self.preview_optional
+        let hide_preview = preview_optional
             && card.height < onboarding_card::COMPACT_BELOW
             && card.width < compact::HIDE_PREVIEW_BELOW;
-        let column = if compact_now {
-            let column = column
-                .pt(compact::VERTICAL.max(card.clear_top()))
-                .pb(compact::VERTICAL)
-                .px(compact::PADDING);
-            if hide_preview {
-                column.grow(1.0)
-            } else {
-                column.w(compact::MAX_WIDTH
-                    .min(column::WIDTH.max(card.width - compact::PREVIEW_MIN - space::L)))
-            }
-        } else {
-            column
-                .w(column::WIDTH)
-                .pt(column::TOP.max(card.clear_top()))
-                .pb(column::PADDING)
-                .px(column::PADDING)
-        };
         row()
             .key(STEP)
             .grow(1.0)
             .h_full()
-            .child(column)
+            .child(sized_column(column, card, hide_preview))
             .children((!hide_preview).then(|| {
-                pane(self.preview)
+                pane(preview)
                     .grow(1.0)
                     .mt(space::L)
                     .mb(space::L)
                     .mr(space::L)
             }))
+    }
+}
+
+/// The width and padding of the column: fixed in a full card, capped beside the preview in a compact one, the whole
+/// card when the preview hides (StepLayout.tsx:152-166).
+fn sized_column(column: El, card: CardSize, hide_preview: bool) -> El {
+    if !card.compact() {
+        return column
+            .w(column::WIDTH)
+            .pt(column::TOP.max(card.clear_top()))
+            .pb(column::PADDING)
+            .px(column::PADDING);
+    }
+    let column = column
+        .pt(compact::VERTICAL.max(card.clear_top()))
+        .pb(compact::VERTICAL)
+        .px(compact::PADDING);
+    if hide_preview {
+        column.grow(1.0)
+    } else {
+        column
+            .w(compact::MAX_WIDTH
+                .min(column::WIDTH.max(card.width - compact::PREVIEW_MIN - space::L)))
     }
 }
 

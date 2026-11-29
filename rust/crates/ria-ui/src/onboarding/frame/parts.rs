@@ -426,6 +426,21 @@ mod segment_size {
     pub const IMAGE_BOX: f32 = 30.0;
 }
 
+/// The title of a text chip: semibold and the title colour when selected.
+fn segment_text(title: &str, selected: bool) -> El {
+    let c = colors();
+    let (weight, color) = if selected {
+        (WeightName::Semibold, c.title)
+    } else {
+        (WeightName::Medium, c.subtitle)
+    };
+    Text::new(title.to_owned())
+        .size(TypeSize::Caption)
+        .weight(weight)
+        .color(color)
+        .build()
+}
+
 /// `Segment` (Parts.tsx:169-200): the selected chip takes the card fill, a hovered one the outlined hover; a press
 /// dips it to 0.96.
 fn segment<S: 'static>(
@@ -435,44 +450,29 @@ fn segment<S: 'static>(
     on_press: Rc<dyn Fn(&mut S)>,
 ) -> El {
     let c = colors();
-    let hover = hovered(key);
-    let fill = if selected {
-        c.card
-    } else if hover {
-        c.outlined_hover
-    } else {
-        ink::CLEAR
+    let fill = match (selected, hovered(key)) {
+        (true, _) => c.card,
+        (false, true) => c.outlined_hover,
+        (false, false) => ink::CLEAR,
     };
     let image = option.image.is_some();
-    let content = match option.image {
-        Some(image) => image,
-        None => Text::new(option.title.clone())
-            .size(TypeSize::Caption)
-            .weight(if selected {
-                WeightName::Semibold
-            } else {
-                WeightName::Medium
-            })
-            .color(if selected { c.title } else { c.subtitle })
-            .build(),
+    let (height, min_w, px) = if image {
+        (segment_size::IMAGE_BOX, segment_size::IMAGE_BOX, space::XXS)
+    } else {
+        (segment_size::HEIGHT, segment_size::MIN_WIDTH, space::M)
     };
+    let content = option
+        .image
+        .unwrap_or_else(|| segment_text(&option.title, selected));
     let chip = ChoiceCard::new(concentric(radius(RadiusName::Tile), space::XXS))
         .raised(true)
         .plain(!selected)
         .fill(fill)
         .border(selected.then_some(c.row_border))
         .build(el())
-        .h(if image {
-            segment_size::IMAGE_BOX
-        } else {
-            segment_size::HEIGHT
-        })
-        .min_w(if image {
-            segment_size::IMAGE_BOX
-        } else {
-            segment_size::MIN_WIDTH
-        })
-        .px(if image { space::XXS } else { space::M })
+        .h(height)
+        .min_w(min_w)
+        .px(px)
         .center()
         .no_window_drag()
         .child(content)
