@@ -53,7 +53,6 @@ pub trait PrivacyChoices {
 
 /// The placeholder: Ardia's built-in engines, Google stored, sharing off, and the receipt lines of `PrivacyStep.tsx`.
 /// shortcut: sample data; the stores of `state/settings` and `state/telemetry` call [`set_choices`] when they land.
-#[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Seed {
     search_engine: String,
     sharing: bool,

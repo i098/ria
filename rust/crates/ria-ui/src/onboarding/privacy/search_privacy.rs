@@ -60,7 +60,7 @@ const CRASH: usize = 1;
 const MOCK: &str = "onboarding-search-privacy-mock";
 
 /// The step's state for one onboarding session: what `state/onboarding/onboarding` keeps for the step.
-#[derive(Clone, Debug, Default, PartialEq, Eq)]
+#[derive(Default)]
 struct Step {
     session: Option<u32>,
     /// `draft.searchEngine`; `None` shows the stored engine.
@@ -307,5 +307,20 @@ mod tests {
         assert!(!saves_sharing(true, true, true));
         assert!(saves_sharing(true, false, true));
         assert!(saves_sharing(false, true, true));
+    }
+
+    #[test]
+    fn a_second_continue_replaces_the_picked_lines_of_its_question() {
+        let none: Vec<String> = Vec::new();
+        record("engine", vec!["Search with Google".to_owned()]);
+        record("crash", none.clone());
+        record("engine", vec!["Search with Kagi".to_owned()]);
+        assert_eq!(
+            recorded_answers(),
+            [
+                ("crash", none),
+                ("engine", vec!["Search with Kagi".to_owned()]),
+            ]
+        );
     }
 }
