@@ -276,11 +276,11 @@ struct PluginPrograms {
     registry_unreadable: bool,
 }
 
-/// The programs of the official Command Line plugin, on PATH.
-fn linked_cli() -> ProgramsState {
+/// The programs of the official Command Line plugin: `linked` are on PATH.
+fn linked_cli(linked: Vec<String>) -> ProgramsState {
     ProgramsState::Linked {
         hash: "placeholder".to_owned(),
-        linked: vec!["ardia".to_owned()],
+        linked,
         refused: HashMap::new(),
         bin_dir: "~/.ardia/bin".to_owned(),
         adoption: None,
@@ -289,13 +289,17 @@ fn linked_cli() -> ProgramsState {
 
 impl PluginPrograms {
     fn seeded() -> PluginPrograms {
+        let registry_unreadable = in_scene("registry-unreadable");
         let programs = if in_scene("programs-failed") {
             ProgramsState::Failed {
                 hash: "placeholder".to_owned(),
                 reason: "~/.ardia/bin/ardia is a file that Ria didn't make.".to_owned(),
             }
+        } else if registry_unreadable {
+            // A closed registry links no program.
+            linked_cli(Vec::new())
         } else {
-            linked_cli()
+            linked_cli(vec!["ardia".to_owned()])
         };
         PluginPrograms {
             plugins: vec![PluginWithPrograms {
@@ -303,7 +307,7 @@ impl PluginPrograms {
                 title: "Command Line".to_owned(),
                 programs: Some(programs),
             }],
-            registry_unreadable: in_scene("registry-unreadable"),
+            registry_unreadable,
         }
     }
 }
@@ -320,7 +324,7 @@ pub fn placeholder_plugin_programs() -> (Vec<PluginWithPrograms>, bool) {
 pub fn relink_programs(name: &str) {
     PROGRAMS.with(|p| {
         for plugin in p.borrow_mut().plugins.iter_mut().filter(|p| p.name == name) {
-            plugin.programs = Some(linked_cli());
+            plugin.programs = Some(linked_cli(vec!["ardia".to_owned()]));
         }
     });
 }
