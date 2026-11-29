@@ -15,7 +15,8 @@ use rune::El;
 use crate::commands::catalog::Cmd;
 use crate::commands::shortcuts::with_shortcut;
 use crate::sidebar::kit::geometry::SIDEBAR_FOOTER_DOWNLOADS;
-use crate::ui::controls::{ButtonHit, IconButton, Lit};
+use crate::ui::controls::button::IconButton;
+use crate::ui::controls::{ButtonHit, Lit};
 use crate::ui::theme::{RadiusName, Theme, radius};
 
 use super::source::update;
