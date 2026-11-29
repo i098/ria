@@ -17,7 +17,7 @@
 use std::cell::RefCell;
 use std::collections::HashMap;
 
-use rune::{Anim, AnimExt, El, el, row, text};
+use rune::{Anim, AnimExt, El, col, el, row, text};
 
 use super::fixture::{self, MediaTab, Session, format_time, mute_title, transport_icons};
 use super::marquee::{Line, Passes, marquee_group};
@@ -415,7 +415,7 @@ fn player_row<S: Host>(key: &str, tab: &MediaTab, session: &Session, want: bool,
         if want { Passes::Repeat } else { Passes::Once },
     )
     .into_iter();
-    let mut texts = el().ml(space::S).w(text_w).h(TITLE_HEIGHT + ARTIST_HEIGHT);
+    let mut texts = col().ml(space::S).w(text_w).h(TITLE_HEIGHT + ARTIST_HEIGHT);
     if let Some(t) = lines.next() {
         texts = texts.child(el().h(TITLE_HEIGHT).child(t));
     }
@@ -478,7 +478,8 @@ fn player_controls<S: Host>(
     } else {
         el().w(BUTTON)
     };
-    el().px(inset)
+    col()
+        .px(inset)
         .child(
             reveal(el().h(SEEK_ROW), want, 0.7, 1.0).child(time_bar::<S>(
                 tab,

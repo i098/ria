@@ -14,8 +14,9 @@
 //!   runs in the app. A group that runs once (the sidebar player at rest) is a [`Live`] offset that pulses to the end
 //!   and back once.
 //! - Ardia fades a clipped edge with slices of the opaque background or with faded copies of the line, because React
-//!   Native cannot mask. Rune masks: both treatments are one linear clip fade of [`FADE`] points at each edge, over any
-//!   background.
+//!   Native cannot mask. Rune masks: both treatments are one linear clip fade of [`FADE`] points, over any
+//!   background. Rune cannot animate a clip fade, so the left edge fades for the whole loop, where Ardia keeps it
+//!   sharp during the pause at the start; a line that holds still (Reduce Motion) fades only its right edge.
 //! - Reduce Motion holds the text at its start.
 
 use std::cell::RefCell;
@@ -211,7 +212,7 @@ pub fn marquee_group(group: &str, reset: &str, lines: &[Line], passes: Passes) -
             }
             let mut b = row().w(line.width).h(line.height).items_center();
             if overflow > 0.0 {
-                b = b.clip_fade_linear(FADE, 0.0, FADE, 0.0);
+                b = b.clip_fade_linear(if still { 0.0 } else { FADE }, 0.0, FADE, 0.0);
             }
             b.child(t)
         })

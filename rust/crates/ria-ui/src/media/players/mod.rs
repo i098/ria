@@ -92,17 +92,13 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
     let badges = tabs.iter().map(|t| {
         let icon = el()
             .size(16.0, 16.0)
-            .child(mini_player::tab_favicon(t, 16.0));
-        row()
-            .gap(space::S)
-            .items_center()
-            .child(icon)
-            .children(tab_badges::tab_badges(t, 16.0, None))
-            .child(
-                text(t.title.clone())
-                    .font(text_style(TypeSize::Small))
-                    .color(use_theme().text_primary),
-            )
+            .child(mini_player::tab_favicon(t, 16.0))
+            .children(tab_badges::tab_badges(t, 16.0, None));
+        row().gap(space::S).items_center().child(icon).child(
+            text(t.title.clone())
+                .font(text_style(TypeSize::Small))
+                .color(use_theme().text_primary),
+        )
     });
     col()
         .padding(space::XXL)
