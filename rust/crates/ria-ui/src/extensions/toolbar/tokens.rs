@@ -23,9 +23,9 @@ pub const PITCH: f32 = BUTTON + GAP;
 
 /// The badge fill when the action gives none, or gives black (`tokens.ts:20`).
 pub const BADGE_FALLBACK_FILL: Color = Color {
-    r: 0x5F as f32 / 255.0,
-    g: 0x63 as f32 / 255.0,
-    b: 0x68 as f32 / 255.0,
+    r: 0.1144354,
+    g: 0.1247718,
+    b: 0.1384316,
     a: 1.0,
 }; // #5F6368
 /// The badge sits this far from the right and the bottom of the button (`ToolbarExtensions.tsx:260`).
