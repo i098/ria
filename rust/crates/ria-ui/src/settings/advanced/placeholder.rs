@@ -25,8 +25,8 @@
 //!
 //! `RIA_ADVANCED_STATE` seeds the placeholders once, for a proof render: a comma list of `dark`, `light`, `custom`
 //! (a Memory Saver with no preset), `chromium-only`, `passkeys` (entitled, not asked yet), `programs-failed`,
-//! `install-failed` (control on, the command install failed), `registry-unreadable` and `no-rules`. The sheet scenes
-//! (`add-site`, `site-error`, `add-rule`, `edit-rule`, `rule-error`, `differ`) are read in `mod.rs`.
+//! `registry-unreadable` and `no-rules`. The sheet scenes (`add-site`, `site-error`, `add-rule`, `edit-rule`,
+//! `rule-error`, `differ`) are read in `mod.rs`.
 
 use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
@@ -94,7 +94,7 @@ pub fn in_scene(token: &str) -> bool {
 
 thread_local! {
     static SEEDED: Cell<bool> = const { Cell::new(false) };
-    static CONTROL: RefCell<Control> = RefCell::new(Control::seeded());
+    static CONTROL: RefCell<Control> = RefCell::new(Control::default());
     static PROGRAMS: RefCell<PluginPrograms> = RefCell::new(PluginPrograms::seeded());
     static RULES: RefCell<AutomationRules> = RefCell::new(AutomationRules::seeded());
     static PASSKEYS: Cell<PasskeyAccess> = Cell::new(PasskeyAccess::seeded());
@@ -129,7 +129,6 @@ fn seed_once() {
                     s.unload_profiles_after = SettingsUnloadProfilesAfter::V1h;
                 }
                 "chromium-only" => s.engine_mode = SettingsEngineMode::Chromium,
-                "install-failed" => s.cli_control = true,
                 _ => {}
             }
         }
@@ -217,24 +216,11 @@ pub trait ControlSource {
     fn install_command(&self);
 }
 
+/// No server until control turns on; the command not installed.
+#[derive(Default)]
 struct Control {
     server: Option<ControlServer>,
     install: InstallState,
-}
-
-impl Control {
-    /// No server until control turns on; the command not installed, or failed in the `install-failed` scene.
-    fn seeded() -> Control {
-        let mut install = InstallState::default();
-        if in_scene("install-failed") {
-            install.error =
-                Some("Couldn't write /usr/local/bin/ardia: permission denied.".to_owned());
-        }
-        Control {
-            server: None,
-            install,
-        }
-    }
 }
 
 /// The in-memory control server and command install.
