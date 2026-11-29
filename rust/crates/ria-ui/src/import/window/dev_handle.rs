@@ -138,9 +138,15 @@ pub fn select_state(state: DevState) {
             model::start_import();
             model::catalog_returned();
         }
-        DevState::SafariGranted => model::reset(sample_safari_access(SafariAccess::Granted, true, None)),
-        DevState::SafariDenied => model::reset(sample_safari_access(SafariAccess::Denied, true, None)),
-        DevState::SafariChanged => model::reset(sample_safari_access(SafariAccess::Changed, true, None)),
+        DevState::SafariGranted => {
+            model::reset(sample_safari_access(SafariAccess::Granted, true, None))
+        }
+        DevState::SafariDenied => {
+            model::reset(sample_safari_access(SafariAccess::Denied, true, None))
+        }
+        DevState::SafariChanged => {
+            model::reset(sample_safari_access(SafariAccess::Changed, true, None))
+        }
         DevState::DropOver => {
             model::reset(sample_safari_access(SafariAccess::Denied, true, None));
             model::set_drop_over(true);
@@ -205,10 +211,19 @@ mod tests {
         };
         assert_eq!(reached(DevState::Loading), ("loading", false, false, false));
         assert_eq!(reached(DevState::Choose), ("choose", false, false, false));
-        assert_eq!(reached(DevState::SafariGranted), ("safari", true, false, false));
-        assert_eq!(reached(DevState::SafariDenied), ("safari", false, false, false));
+        assert_eq!(
+            reached(DevState::SafariGranted),
+            ("safari", true, false, false)
+        );
+        assert_eq!(
+            reached(DevState::SafariDenied),
+            ("safari", false, false, false)
+        );
         assert_eq!(reached(DevState::DropOver), ("safari", false, true, false));
-        assert_eq!(reached(DevState::SafariError), ("safari", true, false, true));
+        assert_eq!(
+            reached(DevState::SafariError),
+            ("safari", true, false, true)
+        );
         assert_eq!(reached(DevState::Access), ("access", false, false, false));
         assert_eq!(DevState::parse("safari-error"), Some(DevState::SafariError));
     }

@@ -66,8 +66,7 @@ pub fn safari_body<S: 'static>(flow: &ImportFixture) -> El {
                     })),
             )
     };
-    page.child(drop)
-        .children(error.as_deref().map(error_text))
+    page.child(drop).children(error.as_deref().map(error_text))
 }
 
 /// The granted half of `SafariBody` (SafariStep.tsx:16-36).

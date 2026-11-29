@@ -203,14 +203,12 @@ pub fn file_drop<S: 'static>(over: bool) -> El {
         .items_center()
         .justify_center()
         .gap(space::ML)
-        .child(
-            el().size(32.0, 32.0).center().child(symbol(
-                "doc.zipper",
-                24.0,
-                WeightName::Regular,
-                theme.text_secondary,
-            )),
-        )
+        .child(el().size(32.0, 32.0).center().child(symbol(
+            "doc.zipper",
+            24.0,
+            WeightName::Regular,
+            theme.text_secondary,
+        )))
         .child(
             Text::new("Choose .zip file or drag it here")
                 .tone(|r| r.text_secondary)
@@ -248,11 +246,12 @@ pub fn handoff(icon_path: Option<&str>, glyph: &str, lead: &str, detail: &str) -
             WeightName::Regular,
             theme.text_tertiary,
         )))
-        .child(
-            el().size(icon, icon)
-                .center()
-                .child(symbol(glyph, 30.0, WeightName::Regular, theme.icon)),
-        );
+        .child(el().size(icon, icon).center().child(symbol(
+            glyph,
+            30.0,
+            WeightName::Regular,
+            theme.icon,
+        )));
     let centred = |t: Text| {
         t.build()
             .align(Align::Center)
@@ -264,7 +263,9 @@ pub fn handoff(icon_path: Option<&str>, glyph: &str, lead: &str, detail: &str) -
         .mt(space::ML)
         .gap(space::XL)
         .child(marks)
-        .child(centred(Text::new(lead).line_height(import_type::body_line())))
+        .child(centred(
+            Text::new(lead).line_height(import_type::body_line()),
+        ))
         .child(centred(
             Text::new(detail)
                 .size(TypeSize::Small)

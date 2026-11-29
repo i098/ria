@@ -69,7 +69,11 @@ pub const KINDS: [KindLook; 11] = [
     look(ImportKind::Bookmarks, "Bookmarks", "bookmark"),
     look(ImportKind::History, "History", "clock"),
     look(ImportKind::Passwords, "Passwords", "key"),
-    look(ImportKind::Cookies, "Cookies (stay signed in)", "person.badge.key"),
+    look(
+        ImportKind::Cookies,
+        "Cookies (stay signed in)",
+        "person.badge.key",
+    ),
     look(ImportKind::Autofill, "Addresses and cards", "creditcard"),
     look(ImportKind::Tabs, "Tabs", "square.on.square"),
     look(ImportKind::Spaces, "Spaces", "square.stack"),
@@ -149,8 +153,7 @@ pub struct BrowserSource {
     pub asks_app_for_tabs: bool,
 }
 
-const DIA_NOT_SHARED: &str =
-    "Custom tab names, colours, spaces and folders stay in Dia: its AppleScript doesn't share them.";
+const DIA_NOT_SHARED: &str = "Custom tab names, colours, spaces and folders stay in Dia: its AppleScript doesn't share them.";
 
 /// `diaTabsNote` (model.ts:34-41).
 pub fn dia_tabs_note(profiles: &[BrowserProfile]) -> String {
