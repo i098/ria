@@ -85,10 +85,10 @@ pub fn overlay<S: Host>(state: &S, dark: bool, cx: &mut Cx<S>) -> El {
             .position(|ordered| ordered == route)
             .unwrap_or(OVERLAY_ORDER.len())
     });
+    // Out of flow above the window: in the column, a full-height layer took the height of the route's card.
     let layer = col()
         .key("overlays")
-        .w_full()
-        .h_full()
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .fill(Color::TRANSPARENT);
     layer.children(
         shown
@@ -312,6 +312,7 @@ fn screen_site<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> 
         Route::CommandBar => crate::omnibox::bar::view(state, cx),
         Route::PageOverlays => crate::window::overlays::view(state, cx),
         Route::WindowDock => crate::window::dock::view(state, cx),
+        Route::WindowCard => crate::window::card::view(state, cx),
         // The parts of the chrome of issues #313 to #324 own their files; the shell draws them when they land.
         _ => pending(route, dark),
     }
