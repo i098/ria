@@ -23,10 +23,10 @@ use super::placeholder::{
     with_source,
 };
 use crate::host::Host;
+use crate::icon_picker::panel::{PickerProps, icon_picker_layer};
 use crate::icon_picker::place::{Place, Room, clamp_left, clamp_top};
 use crate::icon_picker::source::PickerAction;
 use crate::icon_picker::tokens::{SIDEBAR_GAP, WIDTH, WINDOW_MARGIN};
-use crate::icon_picker::{LayerProps, icon_picker_layer};
 use crate::route::Route;
 
 /// The top that the panel aims at when the target has no anchor (`anchor?.y ?? 60`, `IconPicker.tsx:64`).
@@ -108,7 +108,8 @@ pub fn actions_for(pinned_row: bool, current: Option<&str>) -> Vec<PickerAction>
     actions
 }
 
-/// `openIconPicker` (`state/sidebar/actions.ts:110-113`): measure the row, keep the target, show the picker.
+/// `openIconPicker` (`state/sidebar/actions.ts:110-113`): measure the row, keep the target, show the picker. The
+/// panel state empties, so a new target starts fresh (`key={picker.id}`, `IconPicker.tsx:25`).
 pub fn open_icon_picker<S: Host>(s: &mut S, window: &str, kind: StateIconPickerKind, id: &str) {
     with_source(|source| {
         let anchor = source.anchor_of(window, id);
@@ -119,14 +120,18 @@ pub fn open_icon_picker<S: Host>(s: &mut S, window: &str, kind: StateIconPickerK
             anchor,
         }));
     });
-    s.ui_mut().open(Route::SidebarIconPicker);
+    let ui = s.ui_mut();
+    ui.icon_picker = Default::default();
+    ui.open(Route::SidebarIconPicker);
 }
 
-/// `close` (`IconPicker.tsx:44`): clear `sidebarUi.iconPicker`; the picker leaves the overlay layer.
+/// `close` (`IconPicker.tsx:44`): clear `sidebarUi.iconPicker` and the panel state; the picker leaves the overlay
+/// layer.
 pub fn close<S: Host>(s: &mut S) {
     with_source(|source| source.set_picker(None));
-    s.ui_mut()
-        .overlays
+    let ui = s.ui_mut();
+    ui.icon_picker = Default::default();
+    ui.overlays
         .retain(|route| *route != Route::SidebarIconPicker);
 }
 
@@ -138,7 +143,7 @@ fn choose<S: Host>(s: &mut S, target: &IconTarget, icon: Option<String>) {
 
 /// `IconPicker` (`IconPicker.tsx:22-26`): the panel of the target of this window, keyed by the target id so that a
 /// new target starts fresh; nothing when the picker is closed or belongs to another window.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
+pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let Some(picker) =
         with_source(|source| source.picker()).filter(|p| p.window_id == PLACEHOLDER_WINDOW)
     else {
@@ -146,11 +151,11 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
     };
     el().key(format!("sidebar-icon-picker:{}", picker.id))
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-        .child(picker_panel::<S>(picker))
+        .child(picker_panel(state, cx, picker))
 }
 
 /// `PickerPanel` (`IconPicker.tsx:39-69`).
-fn picker_panel<S: Host>(picker: IconTarget) -> El {
+fn picker_panel<S: Host>(state: &S, cx: &mut Cx<S>, picker: IconTarget) -> El {
     let (stored, row, side, sidebar_width) = with_source(|source| {
         (
             source.current_icon(&picker),
@@ -163,16 +168,20 @@ fn picker_panel<S: Host>(picker: IconTarget) -> El {
     let actions = actions_for(row, current.as_deref());
     let anchor = picker.anchor.clone();
     let target = Rc::new(picker);
-    icon_picker_layer::<S>(LayerProps {
-        current,
-        symbols: placeholder_symbols(),
-        actions,
-        on_choose: Rc::new(move |s: &mut S, icon| choose(s, &target, icon)),
-        on_close: Rc::new(close::<S>),
-        place_in: Rc::new(move |height, room| {
-            place_in(anchor.as_ref(), sidebar_width, side, height, room)
-        }),
-    })
+    icon_picker_layer(
+        state,
+        cx,
+        PickerProps {
+            current,
+            symbols: placeholder_symbols(),
+            actions,
+            on_choose: Rc::new(move |s: &mut S, icon| choose(s, &target, icon)),
+            on_close: Rc::new(close::<S>),
+            place_in: Rc::new(move |height, room| {
+                place_in(anchor.as_ref(), sidebar_width, side, height, room)
+            }),
+        },
+    )
 }
 
 #[cfg(test)]
