@@ -150,7 +150,10 @@ fn card<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> El {
         el().key("card")
             .w_full()
             .grow(1.0)
-            .child(screen(state, route, dark, cx))
+            // `DevErrorBoundary` (`main.tsx:97-99`): a debug build shows a failed screen's error in its place.
+            .child(crate::window::controls::dev_error::boundary(|| {
+                screen(state, route, dark, cx)
+            }))
     }
 }
 
@@ -315,6 +318,7 @@ fn screen_site<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> 
         Route::WindowCard => crate::window::card::view(state, cx),
         Route::TabStripChips => crate::tabstrip::chips::view(state, cx),
         Route::TabStripPinned => crate::tabstrip::pinned::view(state, cx),
+        Route::WindowControls => crate::window::controls::view(state, cx),
         // The parts of the chrome of issues #313 to #324 own their files; the shell draws them when they land.
         _ => pending(route, dark),
     }

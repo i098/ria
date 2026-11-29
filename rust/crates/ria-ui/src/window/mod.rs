@@ -3,5 +3,6 @@
 //! issue #313 and the other window issues add their modules here.
 
 pub mod card;
+pub mod controls;
 pub mod dock;
 pub mod overlays;
