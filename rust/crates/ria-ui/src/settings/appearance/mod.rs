@@ -29,7 +29,37 @@ use crate::ui::theme::tokens::space;
 use crate::ui::theme::{theme_for, use_theme, with_theme_override};
 use placeholder::{AppearanceSettingsSource, placeholder_appearance_settings};
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
+/// The screen of the route `settings-appearance`.
+pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
+    let dark = match placeholder_appearance_settings().settings().appearance {
+        SettingsAppearance::Auto => cx.system_dark(),
+        SettingsAppearance::Light => false,
+        SettingsAppearance::Dark => true,
+    };
+    let color = use_theme().profile_color.map_or("plum", |c| c.key());
+    let theme = theme_for(
+        &format!("{color}:{}", if dark { "dark" } else { "light" }),
+        None,
+    );
+    begin_frame();
+    with_theme_override(theme, || {
+        with_settings_pane(SettingsPane::Appearance, || {
+            col()
+                .key("settings-appearance")
+                .w_full()
+                .h_full()
+                .fill(use_settings_colors().window_fill)
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
+                })
+                .child(
+                    col()
+                        .w_full()
+                        .max_w(settings_layout::PANE_MAX_WIDTH + 2.0 * space::XXL)
+                        .padding(space::XXL)
+                        .pb(settings_layout::PANE_BOTTOM)
+                        .child(appearance_pane::<S>()),
+                )
+        })
+    })
 }

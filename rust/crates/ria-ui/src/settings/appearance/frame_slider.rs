@@ -42,6 +42,11 @@ pub fn frame_slider<S: 'static>(
         .gap(space::M)
         .items_center()
         .children(leading)
+        .child(el().w(FRAME_SLIDER_WIDTH).child(amount_slider::<S>(
+            position,
+            Some(tooltip),
+            move |s, v, _| on_change(s, v),
+        )))
         .child(
             Text::new(label)
                 .size(TypeSize::Small)
