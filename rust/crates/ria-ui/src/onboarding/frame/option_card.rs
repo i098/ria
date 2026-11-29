@@ -9,8 +9,6 @@
 //! - `onHover` hears each hover change but not the first state, as Ria's hover tracking reports only changes.
 //! - The hover and press state of a card lives under its `key` in the mounted step ([`super::parts::Local`]).
 
-use std::rc::Rc;
-
 use rune::{El, Tx, col, el, row};
 
 use super::choice_card::{ChoiceCard, Outline};
