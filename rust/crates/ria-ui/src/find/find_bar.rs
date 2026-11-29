@@ -16,6 +16,8 @@
 //!   that, so the repeat guard of a submit ([`submit_repeats`]) only matters for a submit that no key started.
 //! - `replaceInField` returns `{ field, count }`; here it returns a [`ReplaceOutcome`].
 //! - The tab is the active tab of the tab provider, and it has a page when its URL is set.
+//! - The `Panel` of `FindBar.tsx:84` (radius `panel`, shadow `card`) is the floating kit of issue #226, not on main
+//!   yet: the rows show without their panel until it lands.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
@@ -28,6 +30,8 @@ use super::tokens::{FIND_WIDTH, find_appear};
 use crate::entry::{Chord, table};
 use crate::host::Host;
 use crate::route::Route;
+use crate::ui::controls::button::IconButton;
+use crate::ui::controls::{IconSize, Lit, TextButton, TextLook};
 use crate::ui::primitives::{Divider, symbol};
 use crate::ui::theme::look::{TypeSize, WeightName, font};
 use crate::ui::theme::tokens::{TABULAR_NUMS, space};
@@ -111,8 +115,9 @@ pub struct RecordingHost {
 
 impl FindHost for RecordingHost {
     fn find(&mut self, tab: &str, query: &str, forward: bool, again: bool) -> usize {
-        self.calls
-            .push(format!("find {tab} {query:?} forward={forward} again={again}"));
+        self.calls.push(format!(
+            "find {tab} {query:?} forward={forward} again={again}"
+        ));
         3
     }
     fn step(&mut self, tab: &str, backward: bool) {
@@ -137,6 +142,8 @@ pub struct FindBar {
     pub replacement: rune::TextEdit,
     note: Option<(String, bool, Instant)>,
     enter_ms: u64,
+    /// The hover state of the buttons: previous, next, done, replace, all.
+    lit: [Lit; 5],
 }
 
 impl Default for FindBar {
@@ -153,6 +160,7 @@ impl FindBar {
             replacement: rune::TextEdit::default(),
             note: None,
             enter_ms: 0,
+            lit: Default::default(),
         }
     }
 
@@ -184,10 +192,7 @@ impl FindBar {
     /// count and the active match.
     pub fn run(&mut self, tab: &str, backward: bool, again: bool) {
         let query = self.model(tab).query.text.clone();
-        let count = self
-            .host
-            .borrow_mut()
-            .find(tab, &query, !backward, again);
+        let count = self.host.borrow_mut().find(tab, &query, !backward, again);
         let model = self.model_mut(tab);
         if query.is_empty() {
             model.count = None;
@@ -215,10 +220,10 @@ impl FindBar {
         if query.is_empty() {
             return;
         }
-        let outcome =
-            self.host
-                .borrow_mut()
-                .replace(tab, &query, &self.replacement.text, all);
+        let outcome = self
+            .host
+            .borrow_mut()
+            .replace(tab, &query, &self.replacement.text, all);
         if let Some((text, error)) = replace_outcome_note(outcome, all) {
             self.note = Some((text, error, Instant::now() + NOTE));
         }
@@ -336,21 +341,18 @@ pub fn view<S: Host>(state: &S, _cx: &mut Cx<S>) -> El {
     let mut panel = col()
         .key(format!("find-{tab}"))
         .w(FIND_WIDTH)
-        .child(query_row::<S>(&tab, &model));
+        .child(query_row::<S>(&tab, bar, &model));
     if model.replace {
         panel = panel
             .child(Divider::new().thick().build())
             .child(replace_row::<S>(&tab, bar, &model));
     }
     // `FindBar.tsx:75-83`: top `space.ml`, right `space.l`; opacity 0 → 1 and translateY −6 → 0 as it appears.
-    el().key("find")
-        .w_full()
-        .h_full()
-        .child(
-            panel
-                .pin(None, Some(space::ML), Some(space::L), None)
-                .transition(find_appear()),
-        )
+    el().key("find").w_full().h_full().child(
+        panel
+            .pin(None, Some(space::ML), Some(space::L), None)
+            .transition(find_appear()),
+    )
 }
 
 /// A field of the bar in the title type, with the theme's placeholder and selection colours and no focus ring.
@@ -389,8 +391,10 @@ fn count_text(value: usize, secondary: bool) -> El {
 }
 
 /// The query row (`FindBar.tsx:85-132`): the magnifier, the field, and "No results" or the count.
-fn query_row<S: Host>(tab: &str, model: &FindModel) -> El {
-    let roles = &use_theme().roles;
+fn query_row<S: Host>(tab: &str, bar: &FindBar, model: &FindModel) -> El {
+    let theme = use_theme();
+    let roles = &theme.roles;
+    let (previous, next, done) = (tab.to_owned(), tab.to_owned(), tab.to_owned());
     let on_change = tab.to_owned();
     let on_key = tab.to_owned();
     let on_submit = tab.to_owned();
@@ -401,9 +405,7 @@ fn query_row<S: Host>(tab: &str, model: &FindModel) -> El {
         .on_edit(edit_access(move |state: &mut S| {
             &mut state.ui_mut().find.model_mut(&edit_tab).query
         }))
-        .on_input_change(move |state: &mut S, _| {
-            state.ui_mut().find.run(&on_change, false, false)
-        })
+        .on_input_change(move |state: &mut S, _| state.ui_mut().find.run(&on_change, false, false))
         .on_input_key(move |state: &mut S, key: &KeyEvent, tx| match key.key {
             Key::Escape => {
                 close(state, &on_key);
@@ -451,12 +453,59 @@ fn query_row<S: Host>(tab: &str, model: &FindModel) -> El {
                 .child(count_text(model.count.unwrap_or(0), true)),
         );
     }
-    line
+    let step = |icon, title: &str, entry, lit, tab: String, backward| {
+        IconButton::new(icon)
+            .size(IconSize::L)
+            .disabled(model.count.unwrap_or(0) == 0)
+            .tooltip(with_shortcut(title, entry))
+            .build(
+                &theme,
+                lit,
+                move |state: &mut S, _| state.ui_mut().find.step(&tab, backward),
+                None,
+            )
+    };
+    line.child(step(
+        "chevron.up",
+        "Previous",
+        "Find Previous",
+        &bar.lit[0],
+        previous,
+        true,
+    ))
+    .child(step(
+        "chevron.down",
+        "Next",
+        "Find Next",
+        &bar.lit[1],
+        next,
+        false,
+    ))
+    .child(
+        Divider::new()
+            .vertical()
+            .thick()
+            .length(18.0)
+            .build()
+            .mx(space::XS),
+    )
+    .child(
+        IconButton::new("xmark")
+            .size(IconSize::L)
+            .tooltip("Done (Esc)")
+            .build(
+                &theme,
+                &bar.lit[2],
+                move |state: &mut S, _| close(state, &done),
+                None,
+            ),
+    )
 }
 
 /// The replace row (`FindBar.tsx:135-156`): the swap symbol, the field, and the note.
-fn replace_row<S: Host>(tab: &str, bar: &FindBar, _model: &FindModel) -> El {
-    let roles = &use_theme().roles;
+fn replace_row<S: Host>(tab: &str, bar: &FindBar, model: &FindModel) -> El {
+    let theme = use_theme();
+    let roles = &theme.roles;
     let on_key = tab.to_owned();
     let on_submit = tab.to_owned();
     let replacement = field(&bar.replacement, "Replace")
@@ -497,7 +546,17 @@ fn replace_row<S: Host>(tab: &str, bar: &FindBar, _model: &FindModel) -> El {
                 .mr(space::XXS),
         );
     }
-    line
+    let empty = model.query.text.is_empty();
+    let button = |title: &'static str, lit, tab: String, all| {
+        TextButton::new(title)
+            .look(TextLook::Toolbar)
+            .disabled(empty)
+            .build(&theme, lit, move |state: &mut S| {
+                state.ui_mut().find.replace(&tab, all)
+            })
+    };
+    line.child(button("Replace", &bar.lit[3], tab.to_owned(), false))
+        .child(button("All", &bar.lit[4], tab.to_owned(), true))
 }
 
 #[cfg(test)]
