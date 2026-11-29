@@ -191,6 +191,26 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let link = with_state(|st| st.link.clone());
     action_row.push(setup_code_link::<S>(&link, paste_code::<S>));
 
+    let preview = source_preview(chosen.as_ref(), fresh, &found);
+    let body = source_body::<S>(&found, &others, source, fresh_id);
+    let footer = chosen
+        .as_ref()
+        .filter(|t| t.found)
+        .map(|t| import_card::<S>(t, importing == Some(t.id)));
+    let mut layout = StepLayout::new("Where are you coming from?", body, action_row, preview);
+    layout.subtitle = Some("Ria sets itself up the way you're used to.".into());
+    layout.footer = footer;
+    layout.preview_optional = true;
+    layout.build(cx)
+}
+
+/// The tile grids: the browsers found on this computer, then the others with the fresh tile (SourceStep.tsx:74-89).
+fn source_body<S: Host>(
+    found: &[SourceTile],
+    others: &[SourceTile],
+    source: Option<&'static str>,
+    fresh_id: &'static str,
+) -> El {
     let mut body = col().w_full().gap(if card().compact() {
         space::L
     } else {
@@ -204,33 +224,20 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
                     &format!("Found on this {}", PLATFORM_TERMS.computer),
                     None,
                 ))
-                .child(tile_grid::<S>(&found, source, None)),
+                .child(tile_grid::<S>(found, source, None)),
         );
     }
-    body = body.child(
+    let others_title = if found.is_empty() {
+        "Browsers"
+    } else {
+        "Others"
+    };
+    body.child(
         col()
             .gap(space::M)
-            .child(section_label(
-                if found.is_empty() {
-                    "Browsers"
-                } else {
-                    "Others"
-                },
-                None,
-            ))
-            .child(tile_grid::<S>(&others, source, Some(fresh_id))),
-    );
-
-    let preview = source_preview(chosen.as_ref(), fresh, &found);
-    let footer = chosen
-        .as_ref()
-        .filter(|t| t.found)
-        .map(|t| import_card::<S>(t, importing == Some(t.id)));
-    let mut layout = StepLayout::new("Where are you coming from?", body, action_row, preview);
-    layout.subtitle = Some("Ria sets itself up the way you're used to.".into());
-    layout.footer = footer;
-    layout.preview_optional = true;
-    layout.build(cx)
+            .child(section_label(others_title, None))
+            .child(tile_grid::<S>(others, source, Some(fresh_id))),
+    )
 }
 
 /// The import card under the actions (SourceStep.tsx:91-105): bring the stuff, or the import running.
@@ -367,36 +374,7 @@ fn source_preview(tile: Option<&SourceTile>, fresh: bool, found: &[SourceTile]) 
     };
     let mut out = col().items_center().gap(space::XXXL);
     if !from.is_empty() {
-        let marks = from.into_iter().map(|t| {
-            let mark = match browser_icon(t.id) {
-                Some(px) => {
-                    let side = if one { 88.0 } else { 56.0 };
-                    el().size(side, side).radius(icon_radius(side)).pixels(&px)
-                }
-                None => el()
-                    .size(72.0, 72.0)
-                    .radius(radius(RadiusName::Hero))
-                    .center()
-                    .fill(c.icon_container)
-                    .child(el().size(36.0, 36.0).center().child(symbol(
-                        "globe",
-                        28.0,
-                        WeightName::Regular,
-                        c.subtitle,
-                    ))),
-            };
-            col()
-                .items_center()
-                .gap(space::S)
-                .w(if one { 96.0 } else { 72.0 })
-                .child(mark)
-                .child(
-                    Text::new(t.name.clone())
-                        .size(TypeSize::Caption)
-                        .color(c.subtitle)
-                        .build(),
-                )
-        });
+        let marks = from.into_iter().map(|t| preview_mark(t, one));
         out = out
             .child(
                 row()
@@ -418,4 +396,37 @@ fn source_preview(tile: Option<&SourceTile>, fresh: bool, found: &[SourceTile]) 
         out = out.child(tag(&format!("Starts out {preset}-style")));
     }
     out
+}
+
+/// One browser over its name in the preview: its mark, else a globe tile (SourceStep.tsx:166-173).
+fn preview_mark(tile: &SourceTile, one: bool) -> El {
+    let c = colors();
+    let mark = match browser_icon(tile.id) {
+        Some(px) => {
+            let side = if one { 88.0 } else { 56.0 };
+            el().size(side, side).radius(icon_radius(side)).pixels(&px)
+        }
+        None => el()
+            .size(72.0, 72.0)
+            .radius(radius(RadiusName::Hero))
+            .center()
+            .fill(c.icon_container)
+            .child(el().size(36.0, 36.0).center().child(symbol(
+                "globe",
+                28.0,
+                WeightName::Regular,
+                c.subtitle,
+            ))),
+    };
+    col()
+        .items_center()
+        .gap(space::S)
+        .w(if one { 96.0 } else { 72.0 })
+        .child(mark)
+        .child(
+            Text::new(tile.name.clone())
+                .size(TypeSize::Caption)
+                .color(c.subtitle)
+                .build(),
+        )
 }
