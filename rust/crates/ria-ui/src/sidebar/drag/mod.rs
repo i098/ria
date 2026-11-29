@@ -24,4 +24,6 @@ pub mod targeting;
 pub mod zones;
 
 #[cfg(test)]
+mod test_scene;
+#[cfg(test)]
 mod tests;
