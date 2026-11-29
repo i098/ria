@@ -9,6 +9,7 @@
 //! - The key state lives in the module state ([`super::with_consent`]) and resets when the sheet's key changes, as a
 //!   React remount does.
 //! - Every key that the key area takes is consumed; Ardia lists them in `keyDownEvents`.
+//! - `consentKeyDown` is split by key (Space, Tab) into helpers, so each function stays small (issue #85).
 
 use rune::{El, Key, KeyEvent, ScrollSpec, col, el, row};
 
@@ -41,48 +42,62 @@ pub fn consent_key_down(
     e: &KeyEvent,
     can_install: bool,
 ) -> (ConsentKeyState, Option<ConsentButton>) {
-    if e.mods.alt || e.mods.ctrl || e.mods.cmd {
+    if shortcut(e) {
         return (state, None);
     }
     match &e.key {
-        Key::Escape if e.mods.shift => (state, None),
-        Key::Escape => (state, Some(ConsentButton::Cancel)),
-        Key::Text(t) if t == " " => {
-            if e.mods.shift || state.space_down {
-                return (state, None);
-            }
-            let press = match state.selected {
-                Some(ConsentButton::Install) if !can_install => None,
-                selected => selected,
-            };
-            let next = ConsentKeyState {
-                space_down: true,
-                ..state
-            };
-            (next, press)
-        }
-        Key::Tab => {
-            let order: &[ConsentButton] = if can_install {
-                &[ConsentButton::Cancel, ConsentButton::Install]
-            } else {
-                &[ConsentButton::Cancel]
-            };
-            let at = state
-                .selected
-                .and_then(|s| order.iter().position(|b| *b == s));
-            let next = match (at, e.mods.shift) {
-                (None, true) => order.len() - 1,
-                (None, false) => 0,
-                (Some(at), true) => (at + order.len() - 1) % order.len(),
-                (Some(at), false) => (at + 1) % order.len(),
-            };
-            let next = ConsentKeyState {
-                selected: Some(order[next]),
-                ..state
-            };
-            (next, None)
-        }
+        Key::Escape => (state, (!e.mods.shift).then_some(ConsentButton::Cancel)),
+        Key::Text(t) if t == " " => space_press(state, e, can_install),
+        Key::Tab => (tab(state, e.mods.shift, can_install), None),
         _ => (state, None),
+    }
+}
+
+/// Alt, Ctrl or Command makes the key a shortcut of the window (consentKeys.ts:15).
+fn shortcut(e: &KeyEvent) -> bool {
+    e.mods.alt || e.mods.ctrl || e.mods.cmd
+}
+
+/// Space (consentKeys.ts:17-21): the selected action, once per hold.
+fn space_press(
+    state: ConsentKeyState,
+    e: &KeyEvent,
+    can_install: bool,
+) -> (ConsentKeyState, Option<ConsentButton>) {
+    if e.mods.shift || state.space_down {
+        return (state, None);
+    }
+    let press = match state.selected {
+        Some(ConsentButton::Install) if !can_install => None,
+        selected => selected,
+    };
+    (
+        ConsentKeyState {
+            space_down: true,
+            ..state
+        },
+        press,
+    )
+}
+
+/// Tab and Shift+Tab (consentKeys.ts:22-27): the next or the previous action, without a disabled confirmation.
+fn tab(state: ConsentKeyState, back: bool, can_install: bool) -> ConsentKeyState {
+    let mut order = [ConsentButton::Cancel, ConsentButton::Install];
+    if !can_install {
+        order.truncate(1);
+    }
+    let at = state
+        .selected
+        .and_then(|s| order.iter().position(|b| *b == s));
+    let next = match (at, back) {
+        (None, true) => order.len() - 1,
+        (None, false) => 0,
+        (Some(at), true) => (at + order.len() - 1) % order.len(),
+        (Some(at), false) => (at + 1) % order.len(),
+    };
+    ConsentKeyState {
+        selected: Some(order[next]),
+        ..state
     }
 }
 
