@@ -1,0 +1,105 @@
+// Ria original, no Ardia source.
+
+//! What the Settings form reads from stores that Ria does not have yet. Each function names the Ardia store that
+//! replaces it.
+//!
+//! - [`placeholder_profiles`]: `useProfiles` of state/browser/profiles.
+//! - [`placeholder_settings`] and [`update_placeholder_settings`]: `useSettings` and `updateSettings` of
+//!   state/settings. The copy lives in memory, so a `SettingToggle` responds.
+//! - [`placeholder_unshown`]: the layout, `liquidGlass`, state/sync/engine, state/live/calendar and
+//!   state/plugins/officialView that `useUnshownSettings` reads.
+//! - [`placeholder_flash`] and [`flash_setting`]: the flash of state/settings/searchState.
+//! - The avatar of [`placeholder_avatar`] replaces state/telemetry/identity.
+
+use std::cell::RefCell;
+use std::collections::BTreeSet;
+
+use ria_core::identity::anonymous_identity::{AnonymousAvatar, anonymous_identity};
+use ria_state::settings::Settings;
+
+use crate::settings::index::placeholder::placeholder_env as index_env;
+use crate::settings::index::types::SettingsEnv;
+use crate::settings::index::{SettingId, unshown_settings};
+
+/// A profile as the form lists it: its id and name.
+// shortcut: `&'static str` because the kit `PopUp` takes static option text; use `String` when the profile store lands and `PopUp` takes owned text.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct ProfileSummary {
+    pub id: &'static str,
+    pub name: &'static str,
+}
+
+/// Two profiles, so that `ProfilePicker` shows.
+pub fn placeholder_profiles() -> Vec<ProfileSummary> {
+    vec![
+        ProfileSummary {
+            id: "p-1",
+            name: "Work",
+        },
+        ProfileSummary {
+            id: "p-2",
+            name: "Personal",
+        },
+    ]
+}
+
+struct Store {
+    settings: Settings,
+    /// The env the `shown` rules read: the index's placeholder env.
+    env: SettingsEnv,
+    /// The setting that search flashed last, and a stamp that changes on each flash (`flash.at`).
+    flash: Option<(SettingId, u64)>,
+}
+
+thread_local! {
+    static STORE: RefCell<Store> = RefCell::new(Store {
+        settings: Settings {
+            default_profile_id: "p-1".to_owned(),
+            ..Settings::default()
+        },
+        env: index_env(),
+        flash: None,
+    });
+}
+
+/// The settings, as `useSettings` gives them.
+pub fn placeholder_settings() -> Settings {
+    STORE.with(|s| s.borrow().settings.clone())
+}
+
+/// `updateSettings`: change the settings in memory.
+pub fn update_placeholder_settings(change: impl FnOnce(&mut Settings)) {
+    STORE.with(|s| change(&mut s.borrow_mut().settings));
+}
+
+/// Change the env in memory, as the stores it stands for would.
+pub fn update_placeholder_env(change: impl FnOnce(&mut SettingsEnv)) {
+    STORE.with(|s| change(&mut s.borrow_mut().env));
+}
+
+/// `unshownSettings` over the placeholder settings and env.
+pub fn placeholder_unshown() -> BTreeSet<SettingId> {
+    STORE.with(|s| {
+        let s = s.borrow();
+        unshown_settings(&s.settings, &s.env)
+    })
+}
+
+/// The last search flash: the setting and its stamp.
+pub fn placeholder_flash() -> Option<(SettingId, u64)> {
+    STORE.with(|s| s.borrow().flash)
+}
+
+/// Flash the anchor of `id`, as a pick in Settings search does.
+pub fn flash_setting(id: SettingId) {
+    STORE.with(|s| {
+        let mut s = s.borrow_mut();
+        let stamp = s.flash.map_or(1, |(_, stamp)| stamp + 1);
+        s.flash = Some((id, stamp));
+    });
+}
+
+/// The anonymous avatar of this install.
+pub fn placeholder_avatar() -> AnonymousAvatar {
+    anonymous_identity("ria-placeholder-install").avatar
+}
