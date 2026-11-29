@@ -6,5 +6,5 @@ pub mod card;
 pub mod controls;
 pub mod dock;
 pub mod overlays;
-pub mod swipe;
 pub mod pane;
+pub mod swipe;
