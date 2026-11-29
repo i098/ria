@@ -7,3 +7,4 @@ pub mod controls;
 pub mod dock;
 pub mod overlays;
 pub mod swipe;
+pub mod pane;
