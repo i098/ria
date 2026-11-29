@@ -24,31 +24,18 @@ use crate::windows::{Kind, WindowKind};
 const OVERLAY_ORDER: &[Route] = &[
     Route::PageOverlays,
     Route::Find,
-    Route::SitePrompts,
-    Route::SitePageOverlays,
-    Route::SiteControls,
     Route::SharePicker,
     Route::SwipeOverlays,
     Route::CommandBar,
     Route::BookmarkFolderMenus,
     Route::DownloadsPopover,
     Route::ExtensionSurfaces,
-    Route::ToolbarExtensions,
     Route::MediaPlayers,
     Route::BookmarkDialog,
     Route::CreateProfile,
-    Route::ProfileIconPicker,
-    Route::Sidebar,
-    Route::SidebarAddressBar,
-    Route::SidebarHoverCard,
     Route::SidebarIconPicker,
-    Route::SidebarLiveFolders,
-    Route::SidebarPinned,
-    Route::SidebarTabList,
-    Route::SidebarTabRows,
     Route::SearchTabs,
     Route::TabSwitcher,
-    Route::SplitView,
     Route::Onboarding,
     Route::OnboardingHome,
     Route::OnboardingIntro,
@@ -66,19 +53,49 @@ const OVERLAY_ORDER: &[Route] = &[
     Route::ReportSheet,
     Route::Peek,
     Route::IconPicker,
-    Route::ContextMenus,
     Route::PluginChrome,
     Route::PluginConsent,
     Route::PluginQuickPick,
     Route::PluginSidePanel,
-    Route::PluginSurfaceActions,
+];
+
+/// The overlay routes whose screen is a full canvas of samples (a gallery, the sidebar column, a page with its
+/// triggers), not a panel that floats over the page (issue #445). They open and close as overlays, but draw in the
+/// card area in place of the page, so they never cover the strip, the toolbar or the page.
+const CARD_OVERLAYS: &[Route] = &[
+    Route::KitGallery,
+    Route::SettingsFormGallery,
+    Route::SettingsThemeGallery,
+    Route::ContextMenus,
     Route::MeetingAlert,
+    Route::OnboardingPreviewGallery,
+    Route::PluginPage,
+    Route::PluginSurfaceActions,
+    Route::ProfileIconPicker,
+    Route::SplitView,
+    Route::SiteControls,
+    Route::SitePageOverlays,
+    Route::SitePrompts,
+    Route::ToolbarExtensions,
+    Route::Sidebar,
+    Route::SidebarAddressBar,
+    Route::SidebarHoverCard,
+    Route::SidebarLiveFolders,
+    Route::SidebarPinned,
+    Route::SidebarTabList,
+    Route::SidebarTabRows,
 ];
 
 /// The overlay layer draws the screens that show, in the order of Ardia (`App.tsx`), each on top of the one before.
+/// A route of [`CARD_OVERLAYS`] draws in the card instead.
 pub fn overlay<S: Host>(state: &S, dark: bool, cx: &mut Cx<S>) -> El {
     let ui = state.ui();
-    let mut shown = ui.overlays.clone();
+    let mut shown: Vec<Route> = ui
+        .overlays
+        .iter()
+        .filter(|route| !CARD_OVERLAYS.contains(route))
+        .cloned()
+        .collect();
     shown.sort_by_key(|route| {
         OVERLAY_ORDER
             .iter()
@@ -141,9 +158,18 @@ fn browser_window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         .child(overlay(state, dark, cx))
 }
 
-/// What shows under the toolbar: the tab's page in its slot, or the screen of the route.
+/// What shows under the toolbar: the tab's page in its slot, or the screen of the route. The last opened route of
+/// [`CARD_OVERLAYS`] takes the place of both, so the page slot goes and the host hides the native page.
 fn card<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> El {
-    if route == Route::home() {
+    let shown = state
+        .ui()
+        .overlays
+        .iter()
+        .rev()
+        .find(|shown| CARD_OVERLAYS.contains(shown))
+        .cloned()
+        .unwrap_or(route);
+    if shown == Route::home() {
         // The page slot: `WindowSpec::page_slot` of the host. Its rectangle is where the native page shows.
         el().key(PAGE_SLOT).w_full().grow(1.0)
     } else {
@@ -152,7 +178,7 @@ fn card<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> El {
             .grow(1.0)
             // `DevErrorBoundary` (`main.tsx:97-99`): a debug build shows a failed screen's error in its place.
             .child(crate::window::controls::dev_error::boundary(|| {
-                screen(state, route, dark, cx)
+                screen(state, shown, dark, cx)
             }))
     }
 }
@@ -568,5 +594,13 @@ mod tests {
                 Route::ReportSheet
             ]
         );
+    }
+
+    #[test]
+    fn card_overlays_open_as_overlays_and_leave_the_overlay_order() {
+        for route in CARD_OVERLAYS {
+            assert_eq!(route.target(), crate::route::Target::Overlay, "{route:?}");
+            assert!(!OVERLAY_ORDER.contains(route), "{route:?}");
+        }
     }
 }
