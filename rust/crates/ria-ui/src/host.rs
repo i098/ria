@@ -198,6 +198,7 @@ pub struct Ui {
     pub connect_account: crate::settings::connect_account::connect_sheet::ConnectUi, // The Connect Account sheet and its fields (issue #272).
     pub bar: crate::omnibox::bar::omnibox::BarUi, // The command bar and its panel (issue #268).
     pub search_engines: crate::settings::search_engines::SearchEnginesUi, // The search engine sheet (issue #275).
+    pub profile_extensions: crate::settings::profile_extensions::ExtensionsUi, // The Extensions section and page (issue #278).
 }
 
 impl Ui {
