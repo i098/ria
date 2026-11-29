@@ -207,6 +207,7 @@ pub struct Ui {
     pub filter_lists: crate::settings::filter_lists::FilterListsUi, // The Filter lists page field and notes (issue #274).
     pub tabs_pane: crate::settings::tabs::TabsUi, // The new tab URL draft and the clean-up sheet of the Tabs pane (issue #281).
     pub shortcuts: crate::settings::shortcuts::ShortcutsUi, // The query, filter and recording of the Shortcuts pane (issue #279).
+    pub automations: crate::settings::automations::AutomationsUi, // The test link and the app links profile of the Automations pane (issue #294).
 }
 
 impl Ui {
