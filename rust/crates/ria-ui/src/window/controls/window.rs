@@ -344,7 +344,7 @@ mod tests {
         assert!(!window_controls_drawn(Some(
             &ria_state::shared::window_chrome::WINDOW_CHROME
         )));
-        assert!(!ria_state::shared::window_chrome::WINDOW_BUTTONS_CHOOSABLE);
+        const { assert!(!ria_state::shared::window_chrome::WINDOW_BUTTONS_CHOOSABLE) };
         assert_eq!(ria_state::shared::window_chrome::TRAFFIC_LIGHTS_WIDTH, 78.0);
     }
 }
