@@ -185,6 +185,7 @@ pub struct Ui {
     pub find: crate::find::find_bar::FindBar, // The find bar of the window (issue #238).
     pub search_tabs: crate::sidebar::search_tabs::panel::SearchTabsUi, // Search Tabs field and selection (issue #232).
     pub report: crate::report::ReportSource, // The Report a Problem sheet of the window (issue #252).
+    pub split: crate::split_view::SplitState, // Split view source, dividers and empty-pane field (issue #236).
 }
 
 impl Ui {
