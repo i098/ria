@@ -146,8 +146,11 @@ impl Default for PlaceholderCard {
     }
 }
 
+/// What one `RIA_CARD` token sets on the card.
+type SceneSet = fn(&mut PlaceholderCard);
+
 /// The `RIA_CARD` tokens and what each sets on the card.
-const SCENE: &[(&str, fn(&mut PlaceholderCard))] = &[
+const SCENE: &[(&str, SceneSet)] = &[
     ("single", |c| c.split = false),
     ("stacked", |c| c.stacked = true),
     ("sidebar", PlaceholderCard::toggle_tab_layout),
