@@ -394,18 +394,7 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             w: tiles.w,
         };
         let slot = pin_slot(area, total, layout::pinned_height(), x, y, balanced);
-        let found = if !marks.pins {
-            Some(home.unwrap_or(cells.len()))
-        } else if marks.pin_before.as_deref()
-            == Some(tail_key(TailPlace::Section(Section::Tiles)).as_str())
-        {
-            Some(cells.len())
-        } else {
-            cells
-                .iter()
-                .position(|c| Some(&c.key) == marks.pin_before.as_ref())
-        };
-        let gap = found.unwrap_or(cells.len());
+        let gap = self.pin_gap(cells, home);
         let index = if slot < gap {
             Some(slot)
         } else if slot >= gap + count {
@@ -421,6 +410,43 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
                 part: Part::Gap,
             });
         };
+        let part = self.part_at(tiles, total, slot, &cell, (x, y), folders);
+        Some(Pointed {
+            cell: Some(cell),
+            index,
+            gap,
+            part,
+        })
+    }
+
+    /// The index of the gap in the grid: the drag's home while it is off the pins, else the cell it goes before.
+    fn pin_gap(&self, cells: &[Rc<Item>], home: Option<usize>) -> usize {
+        let marks = &self.marks;
+        if !marks.pins {
+            return home.unwrap_or(cells.len());
+        }
+        if marks.pin_before.as_deref()
+            == Some(tail_key(TailPlace::Section(Section::Tiles)).as_str())
+        {
+            return cells.len();
+        }
+        cells
+            .iter()
+            .position(|c| Some(&c.key) == marks.pin_before.as_ref())
+            .unwrap_or(cells.len())
+    }
+
+    /// The part of the tile in `slot` under the pointer: its centre takes a folder, else its halves.
+    fn part_at(
+        &self,
+        tiles: Frame,
+        total: usize,
+        slot: usize,
+        cell: &Item,
+        (x, y): (f32, f32),
+        folders: bool,
+    ) -> Part {
+        let balanced = self.store.settings().balanced_top_apps;
         let grid = pin_grid(total, tiles.w, balanced);
         let mid =
             tiles.x + (slot % grid.columns) as f32 * (grid.width + TILE_GAP) + grid.width / 2.0;
@@ -434,19 +460,13 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         let centre = folders
             && (x - mid).abs() < grid.width * reach
             && (y - (top + tile / 2.0)).abs() <= (tile + TILE_GAP) / 2.0;
-        let part = if centre {
+        if centre {
             Part::Centre
         } else if x < mid {
             Part::Before
         } else {
             Part::After
-        };
-        Some(Pointed {
-            cell: Some(cell),
-            index,
-            gap,
-            part,
-        })
+        }
     }
 
     /// `markPane` (`dragTargeting.ts:246-251`): the slot of the pane preview on a split half.

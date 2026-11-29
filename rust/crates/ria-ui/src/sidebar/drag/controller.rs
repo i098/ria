@@ -20,18 +20,27 @@
 
 use std::rc::Rc;
 
-use ria_state::drag::Drop;
+use ria_state::drag::{Drop, SplitDropSide};
 use ria_state::pins::TabPlacement;
 
 use super::geometry::{DragMarks, DragSession, new_drag_session};
 use super::items::ItemMap;
 use super::model::{
-    Applied, DragNote, DragStore, DragWorld, EDGE, EntryKind, Frame, Ghost, HopBy, Item, ItemSpec,
-    Kind, NO_DROP, SCROLL_TICK_MS, SECTIONS, Section, SplitAdopted, TailPlace, Value, boxed,
-    entry_key, slide, slide_to, tab_cell, tail_key,
+    Applied, DragDrop, DragHome, DragNote, DragStore, DragWorld, EDGE, EntryKind, Frame, Ghost,
+    HopBy, Item, ItemSpec, Kind, NO_DROP, SCROLL_TICK_MS, SECTIONS, Section, SplitAdopted,
+    TailPlace, Value, boxed, entry_key, slide, slide_to, tab_cell, tail_key,
 };
 use super::profiles::{EDGE_HOLD_MS, Edge, HeldTimer, ProfileTargets, edge_at, edge_step};
 use crate::ui::theme::layout;
+
+/// How a drag ends, as [`DragController::apply_end`] applies it.
+struct End {
+    dropped: bool,
+    crossed: bool,
+    to_icon: Option<String>,
+    split_drop: bool,
+    interrupted: bool,
+}
 
 /// The regions that a drag measures.
 pub const REGIONS: [&str; 4] = ["tiles", "pinnedGroups", "list", "folder"];
@@ -538,120 +547,47 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             return;
         }
         let session = self.drag().clone();
-        let DragSession {
-            sources,
-            drop,
-            ghost,
-            measured,
-            into,
-            home,
-            shown,
-            over_profile,
-            gap_key,
-            ..
-        } = &session;
-        let crossed = home
+        let crossed = session
+            .home
             .as_ref()
-            .is_some_and(|h| shown.as_deref() != Some(h.profile_id.as_str()));
-        let to_icon = home
+            .is_some_and(|h| session.shown.as_deref() != Some(h.profile_id.as_str()));
+        let to_icon = session
+            .home
             .as_ref()
-            .zip(over_profile.as_ref())
-            .filter(|(h, o)| commit && *measured && **o != h.profile_id)
+            .zip(session.over_profile.as_ref())
+            .filter(|(h, o)| commit && session.measured && **o != h.profile_id)
             .map(|(_, o)| o.clone());
-        let elsewhere = crossed || to_icon.is_some();
         let split_drop = if commit && to_icon.is_none() {
             self.store.end_tab_drag()
         } else {
             self.store.cancel_tab_drag();
             false
         };
-        let left_panel = sources
+        let left_panel = session
+            .sources
             .first()
             .is_some_and(|s| s.section() == Section::Folder)
             && self.marks.folder_away;
         let folded = self.marks.folded.clone();
-        let source = &sources[0];
-        let lands = !split_drop
-            && !elsewhere
-            && *measured
-            && ghost.is_some()
-            && sources.len() == 1
-            && !source.is_tile()
-            && source.section() != Section::Folder
-            && into.is_none()
-            && !matches!(drop.drop, Drop::Split { .. } | Drop::Folder { .. });
+        let lands = !split_drop && !crossed && to_icon.is_none() && self.lands(&session);
         let spot = if lands {
             self.landing_spot(if commit {
-                drop.drop.clone()
+                session.drop.drop.clone()
             } else {
                 Drop::None
             })
         } else {
             None
         };
-        let dragged: Vec<String> = sources.iter().flat_map(|i| i.tab_ids()).collect();
-        let dropped = commit && !split_drop && *measured && !sources.is_empty();
-        let mut settled: Option<(String, f32)> = None;
-        if dropped && drop.is_none() && to_icon.is_none() {
-            self.store.note(DragNote::WithoutDrop);
-        }
-        if let (Some(home), Some(icon)) = (home, &to_icon) {
-            self.store.apply_drop(Applied::InProfile {
-                tab_ids: dragged.clone(),
-                profile: icon.clone(),
-                drop: NO_DROP,
-                from: home.profile_id.clone(),
-                icon: true,
-            });
-        } else if let (Some(home), true) = (home, crossed) {
-            if dropped && drop.tabs().is_some() {
-                self.store.apply_drop(Applied::InProfile {
-                    tab_ids: dragged.clone(),
-                    profile: shown.clone().unwrap_or_default(),
-                    drop: drop.clone(),
-                    from: home.profile_id.clone(),
-                    icon: false,
-                });
-            } else if !split_drop && !interrupted {
-                self.store.switch_profile(&home.window_id, &home.profile_id);
-            }
-        } else if let (true, Drop::Split { target_id, side }) = (dropped, &drop.drop) {
-            let shift = self.split_shift(self.marks.split.as_ref().map(|s| s.key.as_str()));
-            let made = self.store.apply_drop(Applied::Split {
-                tab_id: dragged[0].clone(),
-                target_id: target_id.clone(),
-                side: *side,
-            });
-            if made.is_some() {
-                settled = Some((dragged[0].clone(), shift));
-                let name = if *side == ria_state::drag::SplitDropSide::Left {
-                    "split_left"
-                } else {
-                    "split_right"
-                };
-                self.store.note(DragNote::Drop(name));
-            }
-            match made {
-                Some(SplitAdopted::Row) => self.store.note(DragNote::Drop("split_pinned")),
-                Some(SplitAdopted::List) => self.store.note(DragNote::Drop("split_unpinned")),
-                _ => {}
-            }
-        } else if dropped {
-            let kind = if self.marks.tile.is_some() {
-                Some("tile")
-            } else if gap_key.is_some() {
-                Some("gap")
-            } else {
-                None
-            };
-            if let Some(kind) = kind.filter(|_| !drop.is_none()) {
-                self.store.note(DragNote::Drop(kind));
-            }
-            self.store.apply_drop(Applied::Tabs {
-                tab_ids: dragged.clone(),
-                drop: drop.clone(),
-            });
-        }
+        let dragged: Vec<String> = session.sources.iter().flat_map(|i| i.tab_ids()).collect();
+        let end = End {
+            dropped: commit && !split_drop && session.measured && !session.sources.is_empty(),
+            crossed,
+            to_icon,
+            split_drop,
+            interrupted,
+        };
+        let settled = self.apply_end(&session, &end, &dragged);
         self.reset();
         if let Some((tab, shift)) = settled {
             self.settle_split(&tab, shift);
@@ -660,16 +596,133 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         if left_panel {
             self.store.close_folder_panel();
         }
-        let unfold = |marks: &mut DragMarks| {
-            if folded.is_some() && marks.folded == folded {
-                marks.folded = None;
-            }
+        self.land_ghost(spot, session.ghost, folded);
+    }
+
+    /// Whether the ghost of an ending drag slides to its place: one measured row that drops into a list.
+    fn lands(&self, session: &DragSession) -> bool {
+        let source = &session.sources[0];
+        session.measured
+            && session.ghost.is_some()
+            && session.sources.len() == 1
+            && !source.is_tile()
+            && source.section() != Section::Folder
+            && session.into.is_none()
+            && !matches!(session.drop.drop, Drop::Split { .. } | Drop::Folder { .. })
+    }
+
+    /// Applies an ending drag to the store, and gives the split tab that settles with its shift.
+    fn apply_end(
+        &mut self,
+        session: &DragSession,
+        end: &End,
+        dragged: &[String],
+    ) -> Option<(String, f32)> {
+        let drop = &session.drop;
+        if end.dropped && drop.is_none() && end.to_icon.is_none() {
+            self.store.note(DragNote::WithoutDrop);
+        }
+        if let (Some(home), Some(icon)) = (&session.home, &end.to_icon) {
+            self.store.apply_drop(Applied::InProfile {
+                tab_ids: dragged.to_vec(),
+                profile: icon.clone(),
+                drop: NO_DROP,
+                from: home.profile_id.clone(),
+                icon: true,
+            });
+        } else if let (Some(home), true) = (&session.home, end.crossed) {
+            self.apply_crossed(session, home, end, dragged);
+        } else if let (true, Drop::Split { target_id, side }) = (end.dropped, &drop.drop) {
+            return self.apply_split(target_id, *side, &dragged[0]);
+        } else if end.dropped {
+            self.apply_list(drop, session.gap_key.is_some(), dragged);
+        }
+        None
+    }
+
+    /// A drag that ends in another profile: it moves there, or the window goes back home.
+    fn apply_crossed(
+        &mut self,
+        session: &DragSession,
+        home: &DragHome,
+        end: &End,
+        dragged: &[String],
+    ) {
+        if end.dropped && session.drop.tabs().is_some() {
+            self.store.apply_drop(Applied::InProfile {
+                tab_ids: dragged.to_vec(),
+                profile: session.shown.clone().unwrap_or_default(),
+                drop: session.drop.clone(),
+                from: home.profile_id.clone(),
+                icon: false,
+            });
+        } else if !end.split_drop && !end.interrupted {
+            self.store.switch_profile(&home.window_id, &home.profile_id);
+        }
+    }
+
+    /// A drop on a split half: the store makes the split, and the new pane settles from the ghost's shift.
+    fn apply_split(
+        &mut self,
+        target_id: &str,
+        side: SplitDropSide,
+        tab: &str,
+    ) -> Option<(String, f32)> {
+        let shift = self.split_shift(self.marks.split.as_ref().map(|s| s.key.as_str()));
+        let made = self.store.apply_drop(Applied::Split {
+            tab_id: tab.to_owned(),
+            target_id: target_id.to_owned(),
+            side,
+        });
+        let adopted = match made? {
+            SplitAdopted::Row => Some("split_pinned"),
+            SplitAdopted::List => Some("split_unpinned"),
+            _ => None,
         };
-        let (Some(at), Some(ghost)) = (spot, ghost.clone()) else {
+        let name = if side == SplitDropSide::Left {
+            "split_left"
+        } else {
+            "split_right"
+        };
+        self.store.note(DragNote::Drop(name));
+        if let Some(adopted) = adopted {
+            self.store.note(DragNote::Drop(adopted));
+        }
+        Some((tab.to_owned(), shift))
+    }
+
+    /// A drop into a list or the tiles.
+    fn apply_list(&mut self, drop: &DragDrop, gap: bool, dragged: &[String]) {
+        let kind = if self.marks.tile.is_some() {
+            Some("tile")
+        } else if gap {
+            Some("gap")
+        } else {
+            None
+        };
+        if let Some(kind) = kind.filter(|_| !drop.is_none()) {
+            self.store.note(DragNote::Drop(kind));
+        }
+        self.store.apply_drop(Applied::Tabs {
+            tab_ids: dragged.to_vec(),
+            drop: drop.clone(),
+        });
+    }
+
+    /// Slides the ghost to `spot`, or takes it away when the drag does not land.
+    fn land_ghost(
+        &mut self,
+        spot: Option<(f32, f32)>,
+        ghost: Option<Ghost>,
+        folded: Option<String>,
+    ) {
+        let (Some(at), Some(ghost)) = (spot, ghost) else {
             self.token = 0;
             self.marks.landing = None;
             self.ghost = None;
-            unfold(&mut self.marks);
+            if folded.is_some() && self.marks.folded == folded {
+                self.marks.folded = None;
+            }
             return;
         };
         self.token += 1;
@@ -751,60 +804,16 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             .and_then(|k| self.items.get(k));
         let reference = target.clone().unwrap_or_else(|| source.clone());
         let top = reference.frame.get()?.y;
-        let now = self.now;
-        let items = self.items.values();
-        let mut closing: f32 = items
-            .iter()
-            .filter(|i| {
-                i.frame.get().is_some_and(|f| {
-                    i.section() != Section::Tiles && (Rc::ptr_eq(i, &reference) || f.y < top)
-                })
-            })
-            .map(|i| i.gap.get(now))
-            .sum();
-        let parent = source.parent_group();
-        let group = parent
-            .as_deref()
-            .and_then(|g| self.items.get(&entry_key(EntryKind::Group, g)));
-        let inside_group = parent.as_deref().is_some_and(|g| {
-            reference.parent_group().as_deref() == Some(g)
-                || reference.key == tail_key(TailPlace::Group(g))
-        });
-        let emptied = group.as_ref().is_some_and(|g| {
-            !inside_group
-                && g.tab_ids().iter().all(|id| source.tab_ids().contains(id))
-                && g.frame.get().is_some_and(|f| f.y < top)
-                && !Rc::ptr_eq(g, &reference)
-        });
-        if !emptied
-            && !Rc::ptr_eq(source, &reference)
-            && source.frame.get().is_some_and(|f| f.y < top)
-        {
-            closing += source.size.get(now);
-        }
-        let container = if reference.is_tail() {
-            items.iter().find(|i| {
-                !Rc::ptr_eq(i, source)
-                    && !i.is_tail()
-                    && i.frame.get().is_some()
-                    && i.section() == reference.section()
-                    && i.parent_group() == reference.parent_group()
-            })
-        } else {
-            Some(&reference)
-        };
         if target.is_none() {
             return self
                 .at(source.frame.get(), self.still(source))
                 .map(|h| (h.x, h.y));
         }
+        let emptied = self.emptied_group(source, &reference, top);
+        let closing = self.closing_above(source, &reference, top, emptied.is_some());
         let f = self.world.item_frames(&reference.key).0?;
-        let gone = if emptied {
-            group.and_then(|g| self.world.item_frames(&g.key).0)
-        } else {
-            None
-        };
-        let x = container.and_then(|c| c.frame.get()).map_or(f.x, |c| c.x);
+        let gone = emptied.and_then(|g| self.world.item_frames(&g.key).0);
+        let x = self.container_x(source, &reference).unwrap_or(f.x);
         let tail = if reference.is_tail() {
             layout::row_gap()
         } else {
@@ -814,6 +823,67 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             x,
             f.y - closing - gone.map_or(0.0, |g| g.h + layout::row_gap()) + tail,
         ))
+    }
+
+    /// The group that the drag empties when it lands outside it, above `top`.
+    fn emptied_group(&self, source: &Rc<Item>, reference: &Rc<Item>, top: f32) -> Option<Rc<Item>> {
+        let parent = source.parent_group()?;
+        let inside_group = reference.parent_group().as_deref() == Some(parent.as_str())
+            || reference.key == tail_key(TailPlace::Group(&parent));
+        let group = self.items.get(&entry_key(EntryKind::Group, &parent))?;
+        let emptied = !inside_group
+            && group
+                .tab_ids()
+                .iter()
+                .all(|id| source.tab_ids().contains(id))
+            && group.frame.get().is_some_and(|f| f.y < top)
+            && !Rc::ptr_eq(&group, reference);
+        emptied.then_some(group)
+    }
+
+    /// The room that closes above `top` while the ghost lands: the open gaps, and the source's own slot.
+    fn closing_above(
+        &self,
+        source: &Rc<Item>,
+        reference: &Rc<Item>,
+        top: f32,
+        emptied: bool,
+    ) -> f32 {
+        let now = self.now;
+        let gaps: f32 = self
+            .items
+            .values()
+            .iter()
+            .filter(|i| {
+                i.frame.get().is_some_and(|f| {
+                    i.section() != Section::Tiles && (Rc::ptr_eq(i, reference) || f.y < top)
+                })
+            })
+            .map(|i| i.gap.get(now))
+            .sum();
+        let own = !emptied
+            && !Rc::ptr_eq(source, reference)
+            && source.frame.get().is_some_and(|f| f.y < top);
+        gaps + if own { source.size.get(now) } else { 0.0 }
+    }
+
+    /// The x of the row the ghost lands in: for a tail, the first laid out row of its section and group.
+    fn container_x(&self, source: &Rc<Item>, reference: &Rc<Item>) -> Option<f32> {
+        if !reference.is_tail() {
+            return reference.frame.get().map(|c| c.x);
+        }
+        self.items
+            .values()
+            .into_iter()
+            .find(|i| {
+                !Rc::ptr_eq(i, source)
+                    && !i.is_tail()
+                    && i.frame.get().is_some()
+                    && i.section() == reference.section()
+                    && i.parent_group() == reference.parent_group()
+            })
+            .and_then(|c| c.frame.get())
+            .map(|c| c.x)
     }
 
     /// `autoScroll` (`dragController.ts:368-382`): the list scrolls in the 28 point band at the viewport's edge.

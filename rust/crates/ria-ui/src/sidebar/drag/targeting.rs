@@ -22,11 +22,12 @@ use ria_state::sidebar::SplitHalfMark;
 use super::controller::DragController;
 use super::geometry::Shape;
 use super::model::{
-    DragDrop, DragStore, DragWorld, EntryKind, FOLDER_HOLD_MS, Item, Kind, Part, SPLIT_REST_SLOP,
-    Section, SpringConfig, boxed, entry_key, folder_of, inside, pinned_block, room_spring,
+    DragDrop, DragStore, DragWorld, EntryKind, FOLDER_HOLD_MS, Frame, Item, Kind, Part, Pointed,
+    SPLIT_REST_SLOP, Section, SpringConfig, boxed, entry_key, folder_of, inside, pinned_block,
+    room_spring,
 };
 use super::pin_zone::{PIN_ZONE_HYSTERESIS, over_pins, pin_grid, pin_grid_height};
-use super::zones::{Kept, Pointing, aim_at};
+use super::zones::{Aim, Kept, Pointing, aim_at};
 use crate::ui::theme::layout;
 
 impl<St: DragStore, W: DragWorld> DragController<St, W> {
@@ -192,76 +193,135 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
 
     /// `retarget` (`dragTargeting.ts:113-244`).
     pub(super) fn retarget(&mut self) {
+        let s = self.scan();
+        let t = self.scan_tiles(&s);
+        let list = self.at(self.drag().region("list"), false);
+        let in_panel = self.in_panel(&s, t.away);
+        let spot = self.tile_spot(&s, &t);
+        let target = spot
+            .as_ref()
+            .filter(|p| p.part == Part::Centre)
+            .and_then(|p| p.cell.clone());
+        match &target {
+            Some(c) => self.hold_over(c),
+            None => self.clear_hold(),
+        }
+        let held = target.filter(|c| self.drag().hold.ready.as_deref() == Some(c.key.as_str()));
+        let drop_was_split = matches!(self.drag().drop.drop, Drop::Split { .. });
+        let in_pinned = list.is_some_and(|l| s.y < l.y);
+        let (aim, offered) = self.aim(&s, &t, spot, in_panel, held, in_pinned);
+        let by_y = |a: &Item, b: &Item| self.by_y(a, b);
+        let beside = offered
+            .as_ref()
+            .filter(|_| aim.split.is_none() && !drop_was_split)
+            .is_some_and(|o| self.gap_beside(&o.key, &s.live, &by_y));
+        match &offered {
+            Some(o) => {
+                self.split_armed(&o.key);
+            }
+            None => self.clear_split_hold(),
+        }
+        if !beside {
+            self.apply_aim(&s, &t, aim, list, in_panel);
+        }
+    }
+
+    /// The facts of the sources that `retarget` reads before it aims.
+    fn scan(&self) -> Scan {
         let d = self.drag();
         let (x, y) = d.pointer;
         let external = d.external;
         let source = d.sources[0].clone();
-        let source_keys: BTreeSet<&str> = d.sources.iter().map(|s| s.key.as_str()).collect();
-        let subtree: Option<BTreeSet<String>> = source.group_id().map(|g| {
-            let mut set: BTreeSet<String> = self.store.descendant_groups(&g).into_iter().collect();
-            set.insert(g);
-            set
-        });
-        let live: Vec<Rc<Item>> = self
-            .items
-            .values()
-            .into_iter()
-            .filter(|i| {
-                !source_keys.contains(i.key.as_str())
-                    && i.frame.get().is_some()
-                    && !subtree.as_ref().is_some_and(|sub| {
-                        i.parent_group().is_some_and(|p| sub.contains(&p))
-                            || i.group_id().is_some_and(|g| sub.contains(&g))
-                    })
-            })
-            .collect();
-        let mut dragged: Vec<String> = Vec::new();
-        for id in d.sources.iter().flat_map(|s| s.tab_ids()) {
-            if !dragged.contains(&id) {
-                dragged.push(id);
-            }
-        }
-        let first_tab = |i: Option<&Item>| {
-            i.and_then(|i| i.tab_ids().into_iter().find(|id| !dragged.contains(id)))
-        };
+        let dragged = self.dragged_tabs();
         let kind = source.kind();
         let tabs_drag = matches!(kind, Kind::Row | Kind::Tile { .. });
         let crossed = self.crossed();
         let folder = folder_of(&source);
-        let splits = self.split_view
-            && tabs_drag
-            && external == 0
-            && !crossed
-            && d.edge.is_none()
-            && d.sources.len() == 1
-            && dragged.len() == 1
-            && folder.is_none();
-        let count = if external > 0 {
-            external
-        } else if folder.is_some() {
-            1
-        } else {
-            dragged.len()
+        let single = d.sources.len() == 1 && dragged.len() == 1 && folder.is_none();
+        let splits =
+            self.split_view && tabs_drag && external == 0 && !crossed && d.edge.is_none() && single;
+        let count = match (external, &folder) {
+            (0, Some(_)) => 1,
+            (0, None) => dragged.len(),
+            (n, _) => n,
         };
-        let row_pitch = if boxed(&source) {
-            source.folded_height() + layout::row_gap()
-        } else {
-            let rows = match (&kind, &d.ghost) {
-                (Kind::Split, _) => 1,
-                (_, Some(g)) => g.count.max(1),
-                _ => external.max(1),
-            };
-            (layout::row_height() + layout::row_gap()) * rows as f32
+        Scan {
+            x,
+            y,
+            external,
+            row_pitch: self.row_pitch(&source, &kind, external),
+            drag_source: drag_source_of(&source, folder.clone(), external),
+            live: self.live_targets(),
+            source,
+            dragged,
+            tabs_drag,
+            crossed,
+            folder,
+            splits,
+            count,
+        }
+    }
+
+    /// The items a drag can aim at: laid out, not a source, and not in the subtree of a dragged group.
+    fn live_targets(&self) -> Vec<Rc<Item>> {
+        let d = self.drag();
+        let source_keys: BTreeSet<&str> = d.sources.iter().map(|s| s.key.as_str()).collect();
+        let subtree: BTreeSet<String> = d.sources[0]
+            .group_id()
+            .map(|g| {
+                let mut set: BTreeSet<String> =
+                    self.store.descendant_groups(&g).into_iter().collect();
+                set.insert(g);
+                set
+            })
+            .unwrap_or_default();
+        let in_subtree = |i: &Item| {
+            i.parent_group().is_some_and(|p| subtree.contains(&p))
+                || i.group_id().is_some_and(|g| subtree.contains(&g))
         };
-        let mut blocks: Vec<Rc<Item>> = live.iter().filter(|i| pinned_block(i)).cloned().collect();
-        blocks.sort_by(|a, b| self.by_y(a, b));
-        let mut moved_sources: Vec<&Rc<Item>> = d
+        self.items
+            .values()
+            .into_iter()
+            .filter(|i| {
+                !source_keys.contains(i.key.as_str()) && i.frame.get().is_some() && !in_subtree(i)
+            })
+            .collect()
+    }
+
+    /// The tab ids of the sources, each once, in order.
+    fn dragged_tabs(&self) -> Vec<String> {
+        let mut dragged = Vec::new();
+        for id in self.drag().sources.iter().flat_map(|s| s.tab_ids()) {
+            if !dragged.contains(&id) {
+                dragged.push(id);
+            }
+        }
+        dragged
+    }
+
+    /// The pitch of what a drag moves: a boxed source's folded height, else one row pitch per ghost row.
+    fn row_pitch(&self, source: &Item, kind: &Kind, external: usize) -> f32 {
+        if boxed(source) {
+            return source.folded_height() + layout::row_gap();
+        }
+        let rows = match (kind, &self.drag().ghost) {
+            (Kind::Split, _) => 1,
+            (_, Some(g)) => g.count.max(1),
+            _ => external.max(1),
+        };
+        (layout::row_height() + layout::row_gap()) * rows as f32
+    }
+
+    /// `moved`: the entry keys of the sources that are laid out, top to bottom.
+    fn moved_keys(&self) -> Vec<String> {
+        let mut sources: Vec<&Rc<Item>> = self
+            .drag()
             .sources
             .iter()
             .filter(|s| s.frame.get().is_some())
             .collect();
-        moved_sources.sort_by(|a, b| self.by_y(a, b));
-        let moved: Vec<String> = moved_sources
+        sources.sort_by(|a, b| self.by_y(a, b));
+        sources
             .iter()
             .flat_map(|s| match s.kind() {
                 Kind::Group { .. } | Kind::Live { .. } | Kind::Split => vec![s.key.clone()],
@@ -271,123 +331,146 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
                     .map(|id| entry_key(EntryKind::Tab, id))
                     .collect(),
             })
-            .collect();
-        let drag_source = DragSource {
-            kind: match kind {
-                Kind::Group { .. } => DragSourceKind::Group,
-                Kind::Split => DragSourceKind::Split,
-                Kind::Live { .. } => DragSourceKind::Live,
-                _ => DragSourceKind::Tab,
-            },
-            group_id: source.group_id(),
-            folder_id: folder.clone(),
-            external: Some(external > 0),
-        };
+            .collect()
+    }
 
+    /// The top apps of the drag: the pointer over them, the grid cells, and the grid grown to take the drag.
+    fn scan_tiles(&mut self, s: &Scan) -> TileScan {
+        let d = self.drag();
         let sidebar = d.viewport.unwrap_or(self.root_frame);
         let tiles = self.at(d.region("tiles"), self.tiles_fixed);
-        let balanced = self.store.settings().balanced_top_apps;
-        let away = x > sidebar.x + sidebar.w + 40.0
-            || x < sidebar.x - 40.0
+        let away = s.x > sidebar.x + sidebar.w + 40.0
+            || s.x < sidebar.x - 40.0
             || self.store.tab_drag_outside()
             || d.over_profile.is_some();
-        let mut cells: Vec<Rc<Item>> = live.iter().filter(|i| i.is_tile()).cloned().collect();
-        cells.sort_by(|a, b| self.by_y(a, b));
         let grid_base = d.grid_base;
+        let mut cells: Vec<Rc<Item>> = s.live.iter().filter(|i| i.is_tile()).cloned().collect();
+        cells.sort_by(|a, b| self.by_y(a, b));
         let over_tiles = !away
-            && tabs_drag
-            && tiles.is_some_and(|t| match grid_base {
-                Some(_) => over_pins(
-                    y,
-                    self.pin_floor(&live, t),
-                    self.pinning(),
-                    PIN_ZONE_HYSTERESIS,
-                ),
-                None => inside(t, x, y, 6.0),
-            });
+            && s.tabs_drag
+            && tiles.is_some_and(|t| self.over_tile_zone(&s.live, t, s.x, s.y));
+        let balanced = self.store.settings().balanced_top_apps;
         if let Some(g) = grid_base {
-            let grown = cells.len() + if over_tiles { count } else { 0 };
-            let height = pin_grid_height(grown, g.w, layout::pinned_height(), balanced);
-            let room = if self.tiles_fixed {
-                self.tiles_room
-            } else {
-                f32::INFINITY
-            };
-            self.drag_mut().grid_growth = height.min(room) - g.h;
+            let grown = cells.len() + if over_tiles { s.count } else { 0 };
+            self.grow_grid(g, grown, balanced);
         }
-        let d = self.drag();
-        let list = self.at(d.region("list"), false);
-        let panel_frame = if self.store.folder_panel_open() {
-            d.region("folder")
+        TileScan {
+            tiles,
+            balanced,
+            away,
+            cells,
+            over_tiles,
+            grid: grid_base.is_some(),
+        }
+    }
+
+    /// Whether the pointer is over the top apps: past the pin zone edge once a grid is laid out.
+    fn over_tile_zone(&self, live: &[Rc<Item>], tiles: Frame, x: f32, y: f32) -> bool {
+        match self.drag().grid_base {
+            Some(_) => over_pins(
+                y,
+                self.pin_floor(live, tiles),
+                self.pinning(),
+                PIN_ZONE_HYSTERESIS,
+            ),
+            None => inside(tiles, x, y, 6.0),
+        }
+    }
+
+    /// Grows the grid to hold `grown` cells, up to the room of the dock.
+    fn grow_grid(&mut self, grid: Frame, grown: usize, balanced: bool) {
+        let height = pin_grid_height(grown, grid.w, layout::pinned_height(), balanced);
+        let room = if self.tiles_fixed {
+            self.tiles_room
+        } else {
+            f32::INFINITY
+        };
+        self.drag_mut().grid_growth = height.min(room) - grid.h;
+    }
+
+    /// Whether the pointer is in the open folder panel, and the drag may drop there.
+    fn in_panel(&self, s: &Scan, away: bool) -> bool {
+        let panel = if self.store.folder_panel_open() {
+            self.drag().region("folder")
         } else {
             None
         };
-        let in_panel = !away
+        !away
             && !self.marks.folder_away
-            && tabs_drag
-            && external == 0
-            && panel_frame.is_some_and(|f| inside(f, x, y, 0.0));
-        let folder_away = source.section() == Section::Folder && !in_panel;
-        let can_folder = tabs_drag && external == 0 && !crossed && folder.is_none();
-        let home = (source.section() == Section::Tiles && source.frame.get().is_some() && !crossed)
-            .then(|| {
-                cells
-                    .iter()
-                    .filter(|c| self.by_y(c, &source) == Ordering::Less)
-                    .count()
-            });
-        let spot = match tiles {
-            Some(t) if !away && tabs_drag && over_tiles => {
-                self.pointed(t, &cells, count, home, x, y, can_folder)
-            }
-            _ => None,
-        };
-        let target = spot
-            .as_ref()
-            .filter(|s| s.part == Part::Centre)
-            .and_then(|s| s.cell.clone());
-        match &target {
-            Some(t) => self.hold_over(t),
-            None => self.clear_hold(),
-        }
+            && s.tabs_drag
+            && s.external == 0
+            && panel.is_some_and(|f| inside(f, s.x, s.y, 0.0))
+    }
 
+    /// The tile cell under the pointer, while the pointer is over the top apps.
+    fn tile_spot(&self, s: &Scan, t: &TileScan) -> Option<Pointed> {
+        let tiles = t.tiles.filter(|_| !t.away && s.tabs_drag && t.over_tiles)?;
+        let can_folder = s.tabs_drag && s.external == 0 && !s.crossed && s.folder.is_none();
+        let home =
+            (s.source.section() == Section::Tiles && s.source.frame.get().is_some() && !s.crossed)
+                .then(|| {
+                    t.cells
+                        .iter()
+                        .filter(|c| self.by_y(c, &s.source) == Ordering::Less)
+                        .count()
+                });
+        self.pointed(tiles, &t.cells, s.count, home, s.x, s.y, can_folder)
+    }
+
+    /// The split half under the pointer that the dragged tab may split.
+    fn split_offer(&self, s: &Scan) -> Option<SplitHalfMark> {
+        let hit = self.split_target(&s.live, s.x, s.y)?;
+        let lead = s.dragged.first()?;
+        let row_tab = self.items.get(&hit.key)?.tab_ids().into_iter().next()?;
+        self.store.splits_on_row(lead, &row_tab).then_some(hit)
+    }
+
+    /// The answer that `splitArmed` gives for `key`, read without changing the hold.
+    fn split_ready(&self, key: &str, x: f32, y: f32) -> bool {
+        let hold = &self.drag().split_hold;
+        let kept = hold.key.as_deref() == Some(key)
+            && (hold.ready || (x - hold.at.0).hypot(y - hold.at.1) <= SPLIT_REST_SLOP);
+        if kept {
+            hold.ready
+        } else {
+            self.split_hold_ms <= 0.0
+        }
+    }
+
+    /// Runs the zones (`aimAt`), and gives the aim and the split half that the pointer was offered.
+    fn aim(
+        &self,
+        s: &Scan,
+        t: &TileScan,
+        spot: Option<Pointed>,
+        in_panel: bool,
+        held: Option<Rc<Item>>,
+        in_pinned: bool,
+    ) -> (Aim, Option<SplitHalfMark>) {
         let d = self.drag();
         let kept = Kept {
             gap_key: d.gap_key.clone(),
             pitch: d.pitch,
         };
-        let held = target
-            .clone()
-            .filter(|t| d.hold.ready.as_deref() == Some(t.key.as_str()));
-        let drop_was_split = matches!(d.drop.drop, Drop::Split { .. });
-        let split_hold = d.split_hold.clone();
-        let hold_ms = self.split_hold_ms;
+        let mut blocks: Vec<Rc<Item>> =
+            s.live.iter().filter(|i| pinned_block(i)).cloned().collect();
+        blocks.sort_by(|a, b| self.by_y(a, b));
         // `splitTarget` asks `splitArmed`, which changes the hold; the zones only read here, and the hold changes
         // after them with the same answer.
         let offered = RefCell::new(None::<SplitHalfMark>);
         let split_target = || {
-            let hit = self.split_target(&live, x, y)?;
-            let lead = dragged.first()?;
-            let row_tab = self.items.get(&hit.key)?.tab_ids().into_iter().next()?;
-            if !self.store.splits_on_row(lead, &row_tab) {
-                return None;
-            }
+            let hit = self.split_offer(s)?;
             *offered.borrow_mut() = Some(hit.clone());
-            let kept = split_hold.key.as_deref() == Some(hit.key.as_str())
-                && (split_hold.ready
-                    || (x - split_hold.at.0).hypot(y - split_hold.at.1) <= SPLIT_REST_SLOP);
-            let ready = if kept {
-                split_hold.ready
-            } else {
-                hold_ms <= 0.0
-            };
-            ready.then_some(hit)
+            self.split_ready(&hit.key, s.x, s.y).then_some(hit)
+        };
+        let first_tab = |i: Option<&Item>| {
+            i.and_then(|i| i.tab_ids().into_iter().find(|id| !s.dragged.contains(id)))
         };
         let cy = |i: &Item| self.cy(i);
         let by_y = |a: &Item, b: &Item| self.by_y(a, b);
         let shown = |i: &Item| self.shown(i);
         let at = |f| self.at(f, false);
-        let over_rows = || self.over_pinned_rows(y);
+        let over_rows = || self.over_pinned_rows(s.y);
         let lead_tab = |key: &str| {
             self.items
                 .get(key)
@@ -395,115 +478,153 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
                 .unwrap_or_default()
         };
         let aim = aim_at(&Pointing {
-            x,
-            y,
-            source: source.clone(),
-            live: live.clone(),
+            x: s.x,
+            y: s.y,
+            source: s.source.clone(),
+            live: s.live.clone(),
             cy: &cy,
             by_y: &by_y,
             first_tab: &first_tab,
-            tabs_drag,
-            external: external > 0,
+            tabs_drag: s.tabs_drag,
+            external: s.external > 0,
             blocks,
-            moved,
-            away,
+            moved: self.moved_keys(),
+            away: t.away,
             in_panel,
             held,
-            over_tiles,
-            tiles,
+            over_tiles: t.over_tiles,
+            tiles: t.tiles,
             spot,
-            cells: cells.clone(),
-            count,
-            balanced,
-            grid: grid_base.is_some(),
-            in_pinned: list.is_some_and(|l| y < l.y),
+            cells: t.cells.clone(),
+            count: s.count,
+            balanced: t.balanced,
+            grid: t.grid,
+            in_pinned,
             kept,
             shown: &shown,
             at: &at,
-            splits,
+            splits: s.splits,
             split_target: &split_target,
             over_pinned_rows: &over_rows,
             lead_tab: &lead_tab,
         });
-        let offered = offered.into_inner();
-        let waiting = offered
-            .as_ref()
-            .filter(|_| aim.split.is_none())
-            .map(|o| o.key.clone());
-        let beside = waiting
-            .as_ref()
-            .is_some_and(|w| !drop_was_split && self.gap_beside(w, &live, &by_y));
-        match &offered {
-            Some(o) => {
-                self.split_armed(&o.key);
-            }
-            None => self.clear_split_hold(),
-        }
-        if beside {
-            return;
-        }
-        let resolved = self.store.resolve_drop(&drag_source, aim.spot.as_ref());
+        (aim, offered.into_inner())
+    }
+
+    /// Resolves the aim to a drop, and moves the session, the marks and the room to it.
+    fn apply_aim(&mut self, s: &Scan, t: &TileScan, aim: Aim, list: Option<Frame>, in_panel: bool) {
+        let resolved = self.store.resolve_drop(&s.drag_source, aim.spot.as_ref());
         let dropped = resolved != Drop::None;
         let drop = DragDrop {
-            sequence: if dropped { aim.sequence.clone() } else { None },
+            sequence: aim.sequence.clone().filter(|_| dropped),
             drop: resolved,
         };
-        let gap_key = if dropped { aim.gap_key.clone() } else { None };
-        let pitch = aim.pitch.unwrap_or(row_pitch);
-        let into = if dropped { aim.into.clone() } else { None };
-        let split = if matches!(drop.drop, Drop::Split { .. }) {
-            aim.split.clone()
-        } else {
-            None
-        };
-
-        let list_row = live
-            .iter()
-            .find(|i| i.is_row() && i.section() == Section::List && i.parent_group().is_none())
-            .and_then(|i| i.frame.get())
-            .or(list);
-        let row = list_row
-            .filter(|_| source.is_tile() && folder.is_none() && !over_tiles && dropped)
-            .map(|l| Shape {
-                w: l.w,
-                h: layout::row_height(),
-            });
-        self.marks.folder_away = folder_away;
-        self.marks.row = row;
-        let s = self.drag();
-        let session_gap = s.gap_key.clone();
-        if s.drop_key.as_ref() == Some(&drop) && gap_key == session_gap {
+        let gap_key = aim.gap_key.clone().filter(|_| dropped);
+        let into = aim.into.clone().filter(|_| dropped);
+        let split = aim
+            .split
+            .clone()
+            .filter(|_| matches!(drop.drop, Drop::Split { .. }));
+        self.marks.folder_away = s.source.section() == Section::Folder && !in_panel;
+        self.marks.row = self.row_shape(s, t, list, dropped);
+        let session_gap = self.drag().gap_key.clone();
+        if self.drag().drop_key.as_ref() == Some(&drop) && gap_key == session_gap {
             return self.mark_pane(split.as_ref());
         }
-        if s.drop_key.is_some() && dropped {
+        if self.drag().drop_key.is_some() && dropped {
             self.store.haptic_tick();
         }
-        let pins = drop.tabs().is_some_and(|p| p.pinned && p.row != Some(true));
-        let held = matches!(drop.drop, Drop::Folder { .. }) && !in_panel;
-        let tile = tiles
-            .filter(|_| (pins || held) && source.is_row())
-            .map(|t| Shape {
-                w: pin_grid(cells.len() + count, t.w, balanced).width,
+        let pinning = drop.tabs().is_some_and(|p| p.pinned && p.row != Some(true))
+            || (matches!(drop.drop, Drop::Folder { .. }) && !in_panel);
+        let tile = t
+            .tiles
+            .filter(|_| pinning && s.source.is_row())
+            .map(|g| Shape {
+                w: pin_grid(t.cells.len() + s.count, g.w, t.balanced).width,
                 h: layout::pinned_height(),
             });
-        let s = self.drag_mut();
-        s.drop_key = Some(drop.clone());
-        s.drop = drop;
-        s.into = into.clone();
+        let d = self.drag_mut();
+        d.drop_key = Some(drop.clone());
+        d.drop = drop;
+        d.into = into.clone();
         let m = &mut self.marks;
         m.drop_into = into;
         m.split = split.clone();
         m.tile = tile;
         m.folder_target = aim.folder_target;
-        m.pins = pins || held;
-        m.pin_count = if pins || held { count } else { 0 };
-        m.pin_before = if pins || held { gap_key.clone() } else { None };
+        m.pins = pinning;
+        m.pin_count = if pinning { s.count } else { 0 };
+        m.pin_before = gap_key.clone().filter(|_| pinning);
         if gap_key != session_gap {
-            let s = self.drag_mut();
-            s.gap_key = gap_key;
-            s.pitch = pitch;
+            let d = self.drag_mut();
+            d.gap_key = gap_key;
+            d.pitch = aim.pitch.unwrap_or(s.row_pitch);
             self.move_room();
         }
         self.mark_pane(split.as_ref());
+    }
+
+    /// The row shape of a tile dragged over the list: the width of a list row.
+    fn row_shape(
+        &self,
+        s: &Scan,
+        t: &TileScan,
+        list: Option<Frame>,
+        dropped: bool,
+    ) -> Option<Shape> {
+        if !(s.source.is_tile() && s.folder.is_none() && !t.over_tiles && dropped) {
+            return None;
+        }
+        s.live
+            .iter()
+            .find(|i| i.is_row() && i.section() == Section::List && i.parent_group().is_none())
+            .and_then(|i| i.frame.get())
+            .or(list)
+            .map(|l| Shape {
+                w: l.w,
+                h: layout::row_height(),
+            })
+    }
+}
+
+/// What `retarget` reads from the sources before it aims.
+struct Scan {
+    x: f32,
+    y: f32,
+    external: usize,
+    source: Rc<Item>,
+    live: Vec<Rc<Item>>,
+    dragged: Vec<String>,
+    tabs_drag: bool,
+    crossed: bool,
+    folder: Option<String>,
+    splits: bool,
+    count: usize,
+    row_pitch: f32,
+    drag_source: DragSource,
+}
+
+/// What `retarget` reads from the top apps.
+struct TileScan {
+    tiles: Option<Frame>,
+    balanced: bool,
+    away: bool,
+    cells: Vec<Rc<Item>>,
+    over_tiles: bool,
+    grid: bool,
+}
+
+/// The source of a drag as the store sees it.
+fn drag_source_of(source: &Item, folder: Option<String>, external: usize) -> DragSource {
+    DragSource {
+        kind: match source.kind() {
+            Kind::Group { .. } => DragSourceKind::Group,
+            Kind::Split => DragSourceKind::Split,
+            Kind::Live { .. } => DragSourceKind::Live,
+            _ => DragSourceKind::Tab,
+        },
+        group_id: source.group_id(),
+        folder_id: folder,
+        external: Some(external > 0),
     }
 }
