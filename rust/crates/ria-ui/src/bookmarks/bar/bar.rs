@@ -6,11 +6,9 @@
 //! Bookmarks.
 //!
 //! Changes from Ardia:
-//! - The bar is an overlay route of the scaffold. [`view`] draws nothing unless `bookmarksBarShown` says that the
-//!   bar shows for the mode and the tab, and it puts the bar under the tab strip and the toolbar. Ardia puts the
-//!   bar in the column of the tab pane (`TabPane.tsx:150`), so the page starts under the bar. The scaffold gives
-//!   the page the full height, so the bar draws over the top of the page until the shell keeps the height of the
-//!   bar.
+//! - The bar is a child of the chrome column of the shell (`shell.rs`), as in the column of the tab pane of
+//!   Ardia (`TabPane.tsx:150`), so the page starts below the bar. [`view`] draws an element without height when
+//!   the bar is hidden. The parent of Ardia asks `bookmarksBarShown` and draws nothing.
 //! - [`placeholder`] keeps the height of the bar for a window that asks for the layout placeholder.
 //! - `itemWidths`, `barRooms` and the layout refs are the rectangles that the parts report through `on_layout`
 //!   ([`BarUi::rects`]). The item row has no width before its first layout, so the first frame mounts no chip.
@@ -37,7 +35,7 @@ use super::source::{
     zone_hit_at,
 };
 use super::tokens::{BarSize, bookmarks_bar};
-use crate::host::{Host, STRIP_HEIGHT, TOOLBAR_HEIGHT};
+use crate::host::Host;
 use crate::ui::primitives::{Divider, Text};
 use crate::ui::theme::look::TypeSize;
 use crate::ui::theme::scope::with_theme_override;
@@ -59,25 +57,54 @@ thread_local! {
     static BAND: RefCell<EasedColor> = RefCell::new(EasedColor::new(None));
 }
 
-/// The bar of a window (`BookmarksBar` and `SiteColoredBar`, `BookmarksBar.tsx:21-39`).
+/// What the bar shows: the bar, its layout placeholder, or nothing (`TabPane.tsx:150`, `BookmarksBar.tsx:21-25`).
+#[derive(Debug, PartialEq)]
+enum Shown {
+    Bar,
+    Placeholder,
+    Hidden,
+}
+
+impl Shown {
+    /// The height that the bar reserves in the chrome column. The page starts below it.
+    fn height(self) -> f32 {
+        match self {
+            Self::Bar | Self::Placeholder => bookmarks_bar_height(),
+            Self::Hidden => 0.0,
+        }
+    }
+}
+
+fn shown(bar: &PlaceholderBar) -> Shown {
+    if bar.placeholder() {
+        return Shown::Placeholder;
+    }
+    if bookmarks_bar_shown(bar.mode(), bar.tab_url().as_deref()) {
+        Shown::Bar
+    } else {
+        Shown::Hidden
+    }
+}
+
+/// The bar of a window (`BookmarksBar` and `SiteColoredBar`, `BookmarksBar.tsx:21-39`), a child of the chrome
+/// column of the shell.
 pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    with_source(|bar| {
-        if bar.placeholder() {
-            return placeholder();
-        }
-        if !bookmarks_bar_shown(bar.mode(), bar.tab_url().as_deref()) {
-            return el();
-        }
-        let theme = use_theme();
-        let palette = toolbar_palette(&theme, bar.site_color());
-        let band = BAND.with(|band| {
-            band.borrow_mut()
-                .use_eased_color(bar.site_color(), bar.ui.clock)
-        });
-        with_theme_override(site_scoped_theme(&theme, &palette), || {
-            bar_view::<S>(bar, band)
-        })
-    })
+    match with_source(|bar| shown(bar)) {
+        Shown::Placeholder => placeholder(),
+        // An element without height: the page keeps its place.
+        Shown::Hidden => el().h(0.0),
+        Shown::Bar => with_source(|bar| {
+            let theme = use_theme();
+            let palette = toolbar_palette(&theme, bar.site_color());
+            let band = BAND.with(|band| {
+                band.borrow_mut()
+                    .use_eased_color(bar.site_color(), bar.ui.clock)
+            });
+            with_theme_override(site_scoped_theme(&theme, &palette), || {
+                bar_view::<S>(bar, band)
+            })
+        }),
+    }
 }
 
 /// The layout placeholder (`BookmarksBar` prop `placeholder`, `BookmarksBar.tsx:24`): the height of the bar, and
@@ -93,20 +120,15 @@ pub fn poll(now: f64) -> bool {
     BAND.with(|band| band.borrow_mut().running(now))
 }
 
-/// `Bar` (`BookmarksBar.tsx:54-236`): the site colour band under the bar, and the bar under the toolbar.
+/// `Bar` (`BookmarksBar.tsx:54-236`): the site colour band under the chips.
 fn bar_view<S: Host>(bar: &PlaceholderBar, band: Color) -> El {
     let size = bar_size();
     let mut root = row()
         .key("bookmarks-bar")
+        .w_full()
         .h(size.height)
         .px(size.padding)
         .items_center()
-        .pin(
-            Some(0.0),
-            Some(STRIP_HEIGHT + TOOLBAR_HEIGHT),
-            Some(0.0),
-            None,
-        )
         // `SiteColoredBar`: the band takes no pointer.
         .child(el().absolute(0.0, 0.0).w_full().h_full().fill(band))
         // `ContextMenuArea` over the bar: a secondary press on the background opens the menu of the bar.
@@ -446,6 +468,8 @@ pub fn track(
 
 #[cfg(test)]
 mod tests {
+    use ria_state::settings::SettingsBookmarksBar;
+
     use super::source::BarDrag;
     use super::*;
 
@@ -509,6 +533,47 @@ mod tests {
             Some(DropSpot::Into("work".into())),
             "the dragged chip leaves its room"
         );
+    }
+
+    #[test]
+    fn the_page_reserves_the_height_of_the_bar_only_when_the_bar_shows() {
+        // `TabPane.tsx:150`: the bar is in the column of the tab pane, so the page starts below it.
+        with_source(|bar| {
+            bar.tab_url = Some("https://ardia.example".into());
+            for (mode, placeholder, reserved, case) in [
+                (
+                    SettingsBookmarksBar::Always,
+                    false,
+                    bookmarks_bar_height(),
+                    "always",
+                ),
+                (
+                    SettingsBookmarksBar::NewTab,
+                    false,
+                    0.0,
+                    "new tab only, on a site",
+                ),
+                (SettingsBookmarksBar::Never, false, 0.0, "never"),
+                (
+                    SettingsBookmarksBar::Never,
+                    true,
+                    bookmarks_bar_height(),
+                    "never, layout placeholder",
+                ),
+            ] {
+                bar.mode = mode;
+                bar.placeholder = placeholder;
+                assert_eq!(shown(bar).height(), reserved, "{case}");
+            }
+            bar.mode = SettingsBookmarksBar::NewTab;
+            bar.placeholder = false;
+            bar.tab_url = None;
+            assert_eq!(
+                shown(bar).height(),
+                bookmarks_bar_height(),
+                "new tab only, on a new tab"
+            );
+        });
     }
 
     #[test]

@@ -4,8 +4,8 @@
 //! `BarItem.tsx`, `source` ports the state math of `state/bookmarks/`, and the other modules port the tokens, the
 //! size, the chip frame and the motion.
 //!
-//! The bar is an overlay route ([`crate::route::Route::BookmarksBar`]). The shell calls [`view`]. The data comes
-//! from the fixture of [`source`] until the stores land.
+//! The shell draws the bar as a child of its chrome column (`crate::shell`): it calls [`view`] under the toolbar,
+//! so the page starts below the bar. The data comes from the fixture of [`source`] until the stores land.
 
 #[allow(clippy::module_inception)]
 mod bar;
