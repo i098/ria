@@ -15,7 +15,7 @@ use std::rc::Rc;
 
 use ria_core::identity::telemetry_wire::Json;
 use ria_state::shared::plugin_protocol::{PluginChild, PluginNode};
-use rune::{El, ScrollSpec, Tx, col, el, row};
+use rune::{El, ScrollSpec, Tx, col, row};
 
 use super::basics::{
     context_menu, loading_spinner, menu_button, secondary, surface_icon, tertiary,
@@ -204,7 +204,7 @@ pub fn list_node<S: Host>(cx: Surface, node: &PluginNode, key: &str) -> El {
         .w_full()
         .gap(space::S)
         .center_y()
-        .child(el().grow(1.0).child(search))
+        .child(search.grow(1.0))
         .children(bool_(prop(node, "isLoading")).then(loading_spinner))
         .children(menu_button::<S>(
             cx,

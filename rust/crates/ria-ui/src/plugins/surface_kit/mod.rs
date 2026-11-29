@@ -136,7 +136,7 @@ fn gallery<S: Host>(ui: &SurfaceKitUi, theme: &Theme) -> El {
         )
         .child(Divider::new().build())
         .child(col().padding(space::M).gap(space::XS).children(log));
-    let mut out = el().w_full().h_full().child(screen);
+    let mut out = el().w_full().h_full().fill(roles.panel).child(screen);
     if let Some(menu) = &ui.menu {
         let actions: Vec<&PluginNode> = menu.actions.iter().collect();
         let hints = panel_shortcuts(&actions, &[]);
