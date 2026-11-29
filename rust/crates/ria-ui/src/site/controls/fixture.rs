@@ -1099,6 +1099,7 @@ mod tests {
         let now = Instant::now();
         f.zoom_changed_by_user(now);
         assert!(f.zoom.open && f.zoom.bubble);
+        f.hover_zoom(true, now);
         assert!(
             !f.expire_bubble(now + BUBBLE_CLOSE * 2),
             "a hovered bubble stays"
