@@ -313,11 +313,17 @@ fn screen_site<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> 
         Route::SitePrompts => crate::site::prompts::view(state, cx),
         Route::SplitView => crate::split_view::view(state, cx),
         Route::CommandBar => crate::omnibox::bar::view(state, cx),
+        Route::TabStripChips => crate::tabstrip::chips::view(state, cx),
+        Route::TabStripPinned => crate::tabstrip::pinned::view(state, cx),
+        _ => screen_window(state, route, dark, cx),
+    }
+}
+
+fn screen_window<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> El {
+    match route {
         Route::PageOverlays => crate::window::overlays::view(state, cx),
         Route::WindowDock => crate::window::dock::view(state, cx),
         Route::WindowCard => crate::window::card::view(state, cx),
-        Route::TabStripChips => crate::tabstrip::chips::view(state, cx),
-        Route::TabStripPinned => crate::tabstrip::pinned::view(state, cx),
         Route::WindowControls => crate::window::controls::view(state, cx),
         Route::SwipeOverlays => crate::window::swipe::view(state, cx),
         // The parts of the chrome of issues #313 to #324 own their files; the shell draws them when they land.
