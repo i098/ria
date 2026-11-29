@@ -194,6 +194,7 @@ pub struct Ui {
     pub air_traffic: crate::settings::air_traffic::AirTrafficUi, // The link routing rule sheet (issue #269).
     pub surface_kit: crate::plugins::surface_kit::fixture::SurfaceKitUi, // The placeholder plugin surfaces (issue #262).
     pub history: crate::pages::history::HistoryUi, // The query, selection and confirmation of the History page (issue #266).
+    pub autofill: crate::settings::autofill::AutofillUi, // The Saved addresses and Saved cards pages and sheets (issue #271).
 }
 
 impl Ui {
