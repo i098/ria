@@ -487,6 +487,25 @@ fn leave(step: &mut PluginStep) {
     with_flow(|f| f.go_to(OnboardingStep::Outro));
 }
 
+/// `onContinue` (PluginsStep.tsx:49): `installPickedPlugins` on the offer, else `finishPluginsStep`.
+fn continue_step(step: &mut PluginStep) {
+    let done = match step.phase {
+        Phase::Working => false,
+        Phase::Offer => install_picked(step),
+        Phase::Installed | Phase::Failed => true,
+    };
+    if done {
+        leave(step);
+    }
+}
+
+/// `pluginsStepHasSomething` (pluginsOffer.ts:9).
+fn step_has_something(plugins: &[OfficialPlugin]) -> bool {
+    plugins
+        .iter()
+        .any(|p| matches!(p.state, PluginState::Available | PluginState::Installed))
+}
+
 /// `PluginsStep` (PluginsStep.tsx:20-62).
 pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
     let session = session();
@@ -503,10 +522,7 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
         && step.phase == Phase::Offer
         && !plugins.iter().any(|p| p.state == PluginState::Available);
     // `pluginsStepShown` (pluginsOffer.ts:13).
-    let pass = known
-        && !plugins
-            .iter()
-            .any(|p| matches!(p.state, PluginState::Available | PluginState::Installed));
+    let pass = known && !step_has_something(plugins);
     let subject = plugins
         .iter()
         .find(|p| Some(p.name) == step.current)
@@ -519,14 +535,7 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
     } else {
         ("Want the extras?", "Official plugins. Optional.")
     };
-    let mut actions = StepActions::<S>::new(move |_| {
-        with_step(session, |s| {
-            if s.phase == Phase::Working || (s.phase == Phase::Offer && !install_picked(s)) {
-                return;
-            }
-            leave(s);
-        })
-    });
+    let mut actions = StepActions::<S>::new(move |_| with_step(session, continue_step));
     actions.continue_title = primary_title(plugins, &step.picks, shown_phase).to_owned();
     actions.disabled = step.phase == Phase::Working || !known;
     if step.phase != Phase::Installed && !nothing_to_do {
@@ -569,8 +578,33 @@ fn plugin_card<S: Host>(step: &PluginStep, plugin: &OfficialPlugin, asking: bool
         return card.build(move |_, _| with_step(session, |s| toggle(s, &plugin)));
     }
     let working = step.phase == Phase::Working && current;
-    let failure = step.failure(plugin.name);
-    // `officialView` (officialView.ts:56-67), as the step reads it.
+    let view = official_view(plugin, step.failure(plugin.name), working);
+    let spin = working.then(|| busy_spinner::<S>(step));
+    let failed = view.failed;
+    let again = (failed && step.phase == Phase::Failed).then(|| {
+        let name = plugin.name;
+        row().child(secondary_button::<S>(
+            &format!("onboarding-plugin-again-{name}"),
+            "Try Again",
+            false,
+            move |_| with_step(session, |s| install_again(s, name)),
+        ))
+    });
+    status_card::<S>(plugin, view, spin).children(again)
+}
+
+/// The parts of `OfficialView` (officialView.ts:11-20) that the step reads.
+struct OfficialView {
+    /// `None` for the blurb, empty for no line (`status`, `note === "comingSoon"`).
+    status: Option<String>,
+    failed: bool,
+    soon: bool,
+    /// An installed plugin that neither fails nor installs (PluginsStep.tsx:73).
+    done: bool,
+}
+
+/// `officialView` (officialView.ts:56-67) for the step: no download, update or program state.
+fn official_view(plugin: &OfficialPlugin, failure: Option<&str>, working: bool) -> OfficialView {
     let soon = plugin.state == PluginState::ComingSoon;
     let installed = plugin.state == PluginState::Installed;
     let status = match (soon, failure, working) {
@@ -581,41 +615,37 @@ fn plugin_card<S: Host>(step: &PluginStep, plugin: &OfficialPlugin, asking: bool
         _ => None,
     };
     let failed = !soon && failure.is_some();
-    let done = installed && !failed && !working;
-    let spin = working.then(|| {
-        let wait = match step.wait {
-            Some(Wait::Install(Some(due))) => Some(due.saturating_duration_since(Instant::now())),
-            _ => None,
-        };
-        spinner(SPINNER)
-            .key(format!("onboarding-plugin-busy-{}", step.ticket))
-            .on_visible(move |_: &mut S, shown, tx| {
-                if let (true, Some(wait)) = (shown, wait) {
-                    tx.wake_after(wait);
-                }
-            })
-    });
-    let again = (failed && step.phase == Phase::Failed).then(|| {
-        let name = plugin.name;
-        row().child(secondary_button::<S>(
-            &format!("onboarding-plugin-again-{name}"),
-            "Try Again",
-            false,
-            move |_| with_step(session, |s| install_again(s, name)),
-        ))
-    });
-    status_card::<S>(plugin, status, failed, soon, done, spin).children(again)
+    OfficialView {
+        status,
+        failed,
+        soon,
+        done: installed && !failed && !working,
+    }
 }
 
-/// `StatusCard` (PluginsStep.tsx:76-109); `status` is `None` for the blurb and empty for no line.
-fn status_card<S: Host>(
-    plugin: &OfficialPlugin,
-    status: Option<String>,
-    failed: bool,
-    soon: bool,
-    done: bool,
-    spin: Option<El>,
-) -> El {
+/// `ActivitySpinner` (PluginsStep.tsx:94) of the install that runs; it wakes the view when the install is due.
+fn busy_spinner<S: Host>(step: &PluginStep) -> El {
+    let wait = match step.wait {
+        Some(Wait::Install(Some(due))) => Some(due.saturating_duration_since(Instant::now())),
+        _ => None,
+    };
+    spinner(SPINNER)
+        .key(format!("onboarding-plugin-busy-{}", step.ticket))
+        .on_visible(move |_: &mut S, shown, tx| {
+            if let (true, Some(wait)) = (shown, wait) {
+                tx.wake_after(wait);
+            }
+        })
+}
+
+/// `StatusCard` (PluginsStep.tsx:76-109).
+fn status_card<S: Host>(plugin: &OfficialPlugin, view: OfficialView, spin: Option<El>) -> El {
+    let OfficialView {
+        status,
+        failed,
+        soon,
+        done,
+    } = view;
     let c = colors();
     let line = match status {
         Some(s) if s.is_empty() => None,
