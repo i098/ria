@@ -16,4 +16,4 @@ mod size;
 pub mod source;
 pub mod tokens;
 
-pub use bar::{placeholder, poll, view};
+pub use bar::{poll, view};

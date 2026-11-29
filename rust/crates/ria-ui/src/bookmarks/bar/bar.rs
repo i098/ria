@@ -9,7 +9,7 @@
 //! - The bar is a child of the chrome column of the shell (`shell.rs`), as in the column of the tab pane of
 //!   Ardia (`TabPane.tsx:150`), so the page starts below the bar. [`view`] draws an element without height when
 //!   the bar is hidden. The parent of Ardia asks `bookmarksBarShown` and draws nothing.
-//! - [`placeholder`] keeps the height of the bar for a window that asks for the layout placeholder.
+//! - [`view`] keeps the height of the bar for a window that asks for the layout placeholder.
 //! - `itemWidths`, `barRooms` and the layout refs are the rectangles that the parts report through `on_layout`
 //!   ([`BarUi::rects`]). The item row has no width before its first layout, so the first frame mounts no chip.
 //! - The drop zone (`registerDropZone`) is [`spot_at`] and [`track`], for the drag of a chip in `bar_item`.
