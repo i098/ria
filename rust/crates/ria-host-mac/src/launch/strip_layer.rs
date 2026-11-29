@@ -36,8 +36,8 @@ use std::cell::RefCell;
 use std::rc::{Rc, Weak};
 use std::time::Duration;
 
-use objc2::rc::Retained;
 use objc2::MainThreadMarker;
+use objc2::rc::Retained;
 use objc2_app_kit::{NSBackingStoreType, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use ria_core::omnibox::omnibox::resolve_input;
@@ -283,8 +283,52 @@ fn spec() -> WindowSpec<ChromeState> {
     }
 }
 
-fn overlay(_: &ChromeState, _: &mut Cx<ChromeState>) -> El {
-    col().w_full().h_full()
+/// A window of its own for a route such as Settings (`settingsWindows.ts:72-90`): the `ria-ui` root of its kind,
+/// with no tab and no page. With `background`, the window shows behind the others and takes no focus.
+fn utility_window(
+    mtm: MainThreadMarker,
+    kind: Kind,
+    background: bool,
+    queue: Rc<ActionQueue>,
+) -> Result<(Retained<NSWindow>, Surface<ChromeState>), String> {
+    // SAFETY: a new titled window on the main thread; the caller keeps it, so it is not released when closed.
+    let window = unsafe {
+        let window = NSWindow::initWithContentRect_styleMask_backing_defer(
+            NSWindow::alloc(mtm),
+            NSRect::new(NSPoint::new(200.0, 200.0), NSSize::new(860.0, 640.0)),
+            NSWindowStyleMask::Titled
+                | NSWindowStyleMask::Closable
+                | NSWindowStyleMask::Miniaturizable
+                | NSWindowStyleMask::Resizable,
+            NSBackingStoreType::Buffered,
+            false,
+        );
+        window.setReleasedWhenClosed(false);
+        window
+    };
+    let title = match kind {
+        Kind::Settings => "Settings",
+        Kind::Import => "Import from Another Browser",
+        Kind::LittleArdia => "Ria",
+    };
+    window.setTitle(&NSString::from_str(title));
+    let content = window
+        .contentView()
+        .ok_or("the window has no content view")?;
+    let state = ChromeState {
+        ui: Ui {
+            kind: WindowKind::Utility(kind),
+            ..Ui::default()
+        },
+        ..ChromeState::default()
+    };
+    let surface = Surface::new(&content, state, spec(), queue)?;
+    if background {
+        window.orderBack(None);
+    } else {
+        window.makeKeyAndOrderFront(None);
+    }
+    Ok((window, surface))
 }
 
 /// The keys in the order Ardia's strip sends with `arrange` after a pin press (`chromeTabs.ts:143-159`):
@@ -885,6 +929,11 @@ mod tests {
         assert!(rt.accessibility_action("go", Ak::Click, None));
         rt.frame(0.0);
         assert_eq!(*sent.borrow(), ["example.com"]);
+        assert_eq!(
+            rt.state.ui.router.current(),
+            Route::home(),
+            "the page shows"
+        );
 
         let tree = rt.accessibility_tree();
         let toggled = |key: &str| {
