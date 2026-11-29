@@ -275,7 +275,7 @@ mod tests {
 
     #[test]
     fn a_window_too_small_for_the_page_drops_the_split_stop_and_the_start_stop_clamps() {
-        start_tool_tour(&session(9, Vec::new()), [250.0, 600.0]);
+        start_tool_tour(&session(9, Vec::new()), [200.0, 600.0]);
         assert_eq!(ids(), ["commandBar", "tabs", "sidebar", "done"]);
         assert_eq!(tour().index, 3);
     }

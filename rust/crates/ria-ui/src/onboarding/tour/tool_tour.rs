@@ -220,12 +220,14 @@ fn coach_mark<S: Host>(stop: &TourStop, index: usize, count: usize) -> El {
         .child(
             text(stop.title.clone())
                 .font(onboarding_type::coach_title())
-                .color(theme.text_primary),
+                .color(theme.text_primary)
+                .wrap(),
         )
         .child(
             text(stop.body.clone())
                 .font(font(TypeSize::Small).lh(prose_line_height::small()))
-                .color(theme.text_secondary),
+                .color(theme.text_secondary)
+                .wrap(),
         )
         .child(buttons);
     Panel::new(radius(RadiusName::Sheet))

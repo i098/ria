@@ -6,16 +6,18 @@
 //! tour layer.
 //!
 //! Changes from Ardia:
-//! - The rectangles are placeholder data (captain order 2026-11-28: UI first, stores later). Ria's chrome does not
-//!   register its command bar, page, tab rows or sidebar button yet, so [`locate_anchor`] lays them out as Ardia's
-//!   sidebar window does, on the side that [`TourSession::side`] names. shortcut: sample rectangles, read the owning
-//!   chrome modules (`tourAnchorRef`, `measureRow`, `toolbarGeometry`) when they land.
+//! - The rectangles are placeholder data (captain order 2026-11-28: UI first, stores later). The tour layer does
+//!   not share a window with the sidebar frame yet, so [`locate_anchor`] returns the rectangles that the sidebar
+//!   frame (`crate::sidebar::frame`, `RIA_SIDEBAR=field-top`) draws at its default width, on the side that
+//!   [`TourSession::side`] names. shortcut: sample rectangles, read the owning chrome modules (`tourAnchorRef`,
+//!   `measureRow`, `toolbarGeometry`) when the browser window draws the sidebar.
 //! - `tourWindowFacts` is [`TourSession`]: a feature that it hides (a closed sidebar, a top tab layout, a split) has
 //!   no rectangle, as `locateAnchor` returns `null` for it.
 //! - The locator is synchronous: Rune measures no native view, so there is no promise.
 
 use ria_state::browser::SidebarSide;
 use ria_state::onboarding::TourStopAnchor;
+use ria_state::shared::window_layout::{CARD_INSET, DEFAULT_SIDEBAR_WIDTH};
 
 use super::TourSession;
 
@@ -28,20 +30,20 @@ pub struct Rect {
     pub height: f32,
 }
 
-/// The sample sidebar: its width, the inset of its rows and the top of its first tab row.
-const SIDEBAR_WIDTH: f32 = 240.0;
-const SIDEBAR_INSET: f32 = 10.0;
-const FIRST_TAB_TOP: f32 = 128.0;
-const TAB_ROW: f32 = 32.0;
-/// The sample command bar under the window buttons.
-const COMMAND_BAR_TOP: f32 = 44.0;
-const COMMAND_BAR_HEIGHT: f32 = 36.0;
-/// The sample sidebar button beside the window buttons (`currentToolbarRow().button`).
-const BUTTON_LEFT: f32 = 84.0;
+/// The sidebar at its default width, and the inset of its rows and of the page card.
+const SIDEBAR_WIDTH: f32 = DEFAULT_SIDEBAR_WIDTH as f32;
+const SIDEBAR_INSET: f32 = CARD_INSET as f32;
+const PAGE_INSET: f32 = CARD_INSET as f32;
+/// The first tab row of the sample list, under the pinned tiles.
+const FIRST_TAB_TOP: f32 = 184.0;
+const TAB_ROW: f32 = 34.0;
+/// The address row of the `field-top` header, under the window buttons.
+const COMMAND_BAR_TOP: f32 = 46.0;
+const COMMAND_BAR_HEIGHT: f32 = 34.0;
+/// The Hide Tabs button beside the window buttons (`sidebar-toggle`).
+const BUTTON_LEFT: f32 = 82.0;
 const BUTTON_TOP: f32 = 8.0;
-const BUTTON: f32 = 28.0;
-/// The inset of the page card in the window.
-const PAGE_INSET: f32 = 8.0;
+const BUTTON: f32 = 32.0;
 
 /// `locateAnchor` (anchors.ts:20-43) for a tour layer of `size`: `None` when the feature is hidden or the control
 /// has no area (`measure`, anchors.ts:15-18).
