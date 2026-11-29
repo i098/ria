@@ -35,6 +35,7 @@ pub mod shell;
 pub mod sidebar;
 pub mod site;
 pub mod split_view;
+pub mod tabstrip;
 pub mod ui;
 pub mod unread;
 pub mod window;
