@@ -293,6 +293,8 @@ impl<'a, S: 'static> SearchField<'a, S> {
         };
         let mut input = text_input(self.edit, super::font(size, look::WeightName::Regular))
             .single_line()
+            .color(roles.text_primary)
+            .caret(roles.text_primary, roles.selection)
             .placeholder(self.placeholder, placeholder);
         if self.autofocus {
             input = input.autofocus();
@@ -413,8 +415,9 @@ impl<'a, S: 'static> TextField<'a, S> {
             if self.secure { shown.secure() } else { shown }
         } else {
             let mut input = text_input(self.edit, style)
-                .placeholder(placeholder, roles.text_tertiary)
-                .selection_color(roles.selection);
+                .color(roles.text_primary)
+                .caret(roles.text_primary, roles.selection)
+                .placeholder(placeholder, roles.text_tertiary);
             if !multiline {
                 input = input.single_line();
             }
