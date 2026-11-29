@@ -19,7 +19,6 @@
 //! - [`engine_mode_footer`]: engineModeCopy.ts, ported whole; [`placeholder_switching`] stands for `useEngineMode`.
 //! - [`category_on`] and [`set_blocking_category`]: contentBlocking.ts, ported whole.
 //! - [`platform`]: `PLATFORM_FEATURES` with the gates of this pane, so a proof render can turn one off.
-//! - [`apply_setup_code`]: `applySetupCode` of state/presets/actions; it checks the prefix and the length only.
 //!
 //! `RIA_GENERAL_STATE` seeds the placeholders once, for a proof render: a comma list of `dark`, `light`,
 //! `sync-on`, `locked`, `has-data`, `no-icloud`, `joining`, `sync-unavailable`, `sync-error`, `default`,
@@ -356,35 +355,6 @@ pub fn engine_mode_footer(
 /// `getPasskeyAccess().entitled`: whether WebKit pages can use passkeys.
 pub fn placeholder_passkey_entitled() -> bool {
     false
-}
-
-// --- Setup code ---------------------------------------------------------------------------------------------
-
-/// `SETUP_CODE_PREFIX` (state/presets/setupCode.ts:8).
-pub const SETUP_CODE_PREFIX: &str = "ria1-";
-
-/// `applySetupCode`: the lines of what the code applied, or the error. The placeholder checks only the prefix and
-/// the length (`SETUP_CODE_ERRORS`, setupCode.ts:81-87).
-pub fn apply_setup_code(code: &str) -> Result<Vec<String>, String> {
-    let code = code.trim();
-    if code.is_empty() {
-        return Err("Paste a setup code first.".to_owned());
-    }
-    let Some(body) = code.strip_prefix(SETUP_CODE_PREFIX) else {
-        return Err(format!(
-            "That doesn't look like a setup code. It starts with {SETUP_CODE_PREFIX}"
-        ));
-    };
-    if body.len() < 4 {
-        return Err(
-            "That code looks cut off or mistyped. Copy it again from ardia.dev.".to_owned(),
-        );
-    }
-    update_settings(|s| s.restore_session = true);
-    Ok(vec![
-        "Tabs in the sidebar".to_owned(),
-        "Plum theme".to_owned(),
-    ])
 }
 
 // --- Sync ---------------------------------------------------------------------------------------------------

@@ -4,13 +4,14 @@
 
 //! `SetupCodeRow`: the "Apply a setup code" row of Import.
 //!
-//! Changes from Ardia: `code` and `result` live in [`GeneralUi`]; typing clears the result as the field writes.
+//! Changes from Ardia: `code` and `result` live in [`GeneralUi`]; typing clears the result as the field writes. The
+//! code check is the one the onboarding step uses (`setup_code_step::with_setup_code`).
 
 use rune::{El, TextEdit, Tx};
 
 use super::GeneralUi;
-use super::placeholder::{SETUP_CODE_PREFIX, apply_setup_code};
 use crate::host::Host;
+use crate::onboarding::source::setup_code_step::{SETUP_CODE_PREFIX, with_setup_code};
 use crate::settings::form::Row;
 use crate::ui::controls::{FieldKeys, Push, TextField};
 use crate::ui::theme::use_theme;
@@ -25,7 +26,7 @@ fn apply<S: Host>(s: &mut S) {
     if code.trim().is_empty() {
         return;
     }
-    let applied = apply_setup_code(&code);
+    let applied = with_setup_code(|checker| checker.apply(&code));
     if applied.is_ok() {
         ui.setup_code = TextEdit::new("");
     }
