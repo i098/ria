@@ -1,11 +1,14 @@
-// Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
+// Ported from ardia apps/browser/src/components/ntp/NewTabPage.tsx at 551d3c13c.
+// Copyright 2026 Mantra Patel, Apache-2.0.
+// This file is a Rust port of that file, with changes.
 
-use rune::{Cx, El, el};
+//! The New Tab page (`components/ntp/`): the page, its mark, the incognito heading, the layout rules and the
+//! tokens. `Route::NewTab` draws [`view`].
 
-use crate::host::Host;
+pub mod incognito_heading;
+pub mod layout;
+#[allow(clippy::module_inception)]
+pub mod page;
+pub mod tokens;
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+pub use page::view;
