@@ -1,11 +1,19 @@
-// Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
+// Ported from ardia apps/browser/src/components/sidebar/Sidebar.tsx at 551d3c13c.
+// Copyright 2026 Mantra Patel, Apache-2.0.
+// This file is a Rust port of that file, with changes.
+//! The sidebar frame (issue #291) and the screen of `Route::Sidebar`: `frame` lays out the header, the profile
+//! pages, the footer and the layers over them; the other modules are its parts.
 
-use rune::{Cx, El, el};
+pub mod drop_area;
+pub mod edge_glow;
+pub mod frame;
+pub mod ghost;
+pub mod page;
+pub mod pill;
+pub mod resize;
+pub mod reveal;
+pub mod selected_row;
+#[cfg(test)]
+mod tests;
 
-use crate::host::Host;
-
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+pub use frame::view;
