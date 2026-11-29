@@ -3,10 +3,11 @@
 // This file is a Rust port of that file, with changes.
 
 //! The colours and the motion of the window: the status bubble, the notices, the crashed and frozen page, the
-//! swipe, the pills, the dock slide, the peek and the window buttons (`tokens.ts:5-112`).
+//! swipe, the pills and the window buttons (`tokens.ts:5-112`).
 //!
 //! Changes from Ardia: a motion is a [`Motion`] of a duration in ms, a curve and a delay. `DEV_ERROR` and `SHADOWS`
-//! read the font and shadow tables of the kit and stay with the screens that draw them.
+//! read the font and shadow tables of the kit and stay with the screens that draw them. The dock slide and the peek
+//! timings (`tokens.ts:94-99`) are in [`crate::window::dock::motion`].
 
 use rune::Color;
 
@@ -192,23 +193,6 @@ pub const TAB_SWIPE_DISTANCE: f32 = 16.0;
 
 /// `SWIPE_PILL_SPRING` (`tokens.ts:92`): `(response, damping)`.
 pub const SWIPE_PILL_SPRING: (f32, f32) = (0.27, 0.9);
-
-/// `DOCK_SLIDE_CURVE`, `DOCK_SLIDE` (`tokens.ts:94-95`).
-pub const DOCK_SLIDE_CURVE: [f32; 4] = [0.42, 0.0, 0.58, 1.0];
-pub const DOCK_SLIDE: Motion = motion(
-    200.0,
-    Ease::Bezier(
-        DOCK_SLIDE_CURVE[0],
-        DOCK_SLIDE_CURVE[1],
-        DOCK_SLIDE_CURVE[2],
-        DOCK_SLIDE_CURVE[3],
-    ),
-);
-
-/// `PEEK_IN_MS`, `ARC_PEEK_OUT_MS`, `ARC_HIDE_MS` (`tokens.ts:97-99`).
-pub const PEEK_IN_MS: f32 = duration::BASE;
-pub const ARC_PEEK_OUT_MS: f32 = 150.0;
-pub const ARC_HIDE_MS: f32 = duration::FAST;
 
 /// `WINDOW_BUTTONS.plateRadius` (`tokens.ts:111`).
 #[derive(Clone, Copy, Debug, PartialEq)]

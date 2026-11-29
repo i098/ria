@@ -15,18 +15,14 @@ use std::collections::HashMap;
 use ria_state::shared::window_layout::{PageFrame, page_frame_of};
 
 use crate::split_view::WINDOW_RADIUS;
-use crate::ui::theme::{PerLook, layout};
+use crate::ui::theme::PerLook;
+use crate::window::dock::motion::sidebar_card_gap;
 
 /// `CardFrame` (`cardFrame.ts:7`): the page frame and the gap between the card and a docked sidebar.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct CardFrame {
     pub page: PageFrame,
-    pub dock_gap: f64,
-}
-
-/// `sidebarCardGap` (`dockMotion.ts:36`).
-pub fn sidebar_card_gap(inset: f64) -> f64 {
-    (inset - f64::from(layout::SIDEBAR_INSET)).max(0.0)
+    pub dock_gap: f32,
 }
 
 type Frames = RefCell<HashMap<String, CardFrame>>;
@@ -47,7 +43,7 @@ pub fn card_frame_of(inset: f64, scale: f64) -> CardFrame {
         let frames = per_look.get();
         *frames.borrow_mut().entry(key).or_insert_with(|| CardFrame {
             page: page_frame_of(inset, WINDOW_RADIUS, None),
-            dock_gap: sidebar_card_gap(inset),
+            dock_gap: sidebar_card_gap(inset as f32),
         })
     })
 }

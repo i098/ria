@@ -85,10 +85,10 @@ pub fn overlay<S: Host>(state: &S, dark: bool, cx: &mut Cx<S>) -> El {
             .position(|ordered| ordered == route)
             .unwrap_or(OVERLAY_ORDER.len())
     });
+    // Out of flow above the window: in the column, a full-height layer took the height of the route's card.
     let layer = col()
         .key("overlays")
-        .w_full()
-        .h_full()
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .fill(Color::TRANSPARENT);
     layer.children(
         shown
