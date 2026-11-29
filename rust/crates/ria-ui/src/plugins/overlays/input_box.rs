@@ -37,7 +37,7 @@ fn initial(value: &str) -> TextEdit {
 /// `resolveInputBox`: answer the plugin and drop the value. `None` is a cancellation.
 fn resolve<S: Host>(s: &mut S, id: &str, confirm: bool) {
     let edit = kit(s).edits.remove(&edit_key(id));
-    let value = confirm.then(|| edit.map(|e| e.text).unwrap_or_default());
+    let value = confirm.then(|| edit.map(|e| e.text.clone()).unwrap_or_default());
     with(|o| o.fixture.resolve_input_box(id, value));
 }
 
