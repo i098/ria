@@ -42,7 +42,7 @@ fn close_menu() {
 
 /// `open`: the current tab or a split goes to the item; another mode opens its URL, and only a background open
 /// keeps the menu.
-fn open<S: Host>(item: &HistoryItem, mode: OpenMode) {
+fn open(item: &HistoryItem, mode: OpenMode) {
     if matches!(mode, OpenMode::Current | OpenMode::Split) || item.url.is_empty() {
         close_menu();
         with_store_mut(|s| s.go_to_history_item(item));
@@ -72,10 +72,10 @@ fn history_row<S: Host>(item: &HistoryItem, dark: bool) -> El {
     let middle = item.clone();
     row.action(move |el| {
         el.on_press_tx(move |_: &mut S, tx: &mut Tx| {
-            open::<S>(&pressed, open_mode_for(tx.mods(), false))
+            open(&pressed, open_mode_for(tx.mods(), false))
         })
         .on_middle_press(move |_: &mut S, tx: &mut Tx| {
-            open::<S>(&middle, open_mode_for(tx.mods(), true))
+            open(&middle, open_mode_for(tx.mods(), true))
         })
     })
     .build()

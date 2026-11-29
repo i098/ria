@@ -96,6 +96,15 @@ pub struct Tracker {
     speed: f32,
 }
 
+/// A travel to the right goes back, to the left forward.
+fn direction_of(dx: f32) -> Direction {
+    if dx > 0.0 {
+        Direction::Back
+    } else {
+        Direction::Forward
+    }
+}
+
 impl Tracker {
     /// One wheel event over an area `width` wide that can swipe back or forward per `can`. `None` when the event is
     /// not a swipe; the area then leaves it to the page.
@@ -106,13 +115,6 @@ impl Tracker {
         can: impl Fn(Direction) -> bool,
         now: f64,
     ) -> Option<SwipeEvent> {
-        let direction_of = |dx: f32| {
-            if dx > 0.0 {
-                Direction::Back
-            } else {
-                Direction::Forward
-            }
-        };
         if ev.momentum {
             return None;
         }
@@ -135,47 +137,56 @@ impl Tracker {
                 };
                 None
             }
-            GesturePhase::Moved => {
-                if self.refused {
-                    return None;
-                }
-                self.dx += ev.dx;
-                self.dy += ev.dy;
-                let dt = (now - self.last_at).max(1e-3) as f32;
-                self.speed = ev.dx.abs() / dt;
-                self.last_at = now;
-                let phase = match self.direction {
-                    Some(_) => Phase::Changed,
-                    None if self.dx.abs() <= self.dy.abs() => {
-                        self.refused = self.dy != 0.0;
-                        return None;
-                    }
-                    None => {
-                        let direction = direction_of(self.dx);
-                        if !can(direction) {
-                            self.refused = true;
-                            return None;
-                        }
-                        self.direction = Some(direction);
-                        Phase::Began
-                    }
-                };
-                Some(self.event(phase, width))
-            }
-            GesturePhase::Ended => {
-                self.direction?;
-                let at = self.event(Phase::Ended, width);
-                let phase = if at.distance <= 0.0 {
-                    Phase::Cancelled
-                } else if at.distance < SWIPE_UNIT && self.speed >= FLICK_SPEED {
-                    Phase::Swipe
-                } else {
-                    Phase::Ended
-                };
-                *self = Tracker::default();
-                Some(SwipeEvent { phase, ..at })
-            }
+            GesturePhase::Moved => self.moved(ev, width, can, now),
+            GesturePhase::Ended => self.ended(width),
         }
+    }
+
+    /// A move of the fingers: the first horizontal travel claims the gesture toward a direction the area can take.
+    fn moved(
+        &mut self,
+        ev: &WheelEvent,
+        width: f32,
+        can: impl Fn(Direction) -> bool,
+        now: f64,
+    ) -> Option<SwipeEvent> {
+        if self.refused {
+            return None;
+        }
+        self.dx += ev.dx;
+        self.dy += ev.dy;
+        let dt = (now - self.last_at).max(1e-3) as f32;
+        self.speed = ev.dx.abs() / dt;
+        self.last_at = now;
+        if self.direction.is_some() {
+            return Some(self.event(Phase::Changed, width));
+        }
+        if self.dx.abs() <= self.dy.abs() {
+            self.refused = self.dy != 0.0;
+            return None;
+        }
+        let direction = direction_of(self.dx);
+        if !can(direction) {
+            self.refused = true;
+            return None;
+        }
+        self.direction = Some(direction);
+        Some(self.event(Phase::Began, width))
+    }
+
+    /// The fingers lifted: no travel cancels, a flick under one unit is a whole swipe.
+    fn ended(&mut self, width: f32) -> Option<SwipeEvent> {
+        self.direction?;
+        let at = self.event(Phase::Ended, width);
+        let phase = if at.distance <= 0.0 {
+            Phase::Cancelled
+        } else if at.distance < SWIPE_UNIT && self.speed >= FLICK_SPEED {
+            Phase::Swipe
+        } else {
+            Phase::Ended
+        };
+        *self = Tracker::default();
+        Some(SwipeEvent { phase, ..at })
     }
 
     fn event(&self, phase: Phase, width: f32) -> SwipeEvent {

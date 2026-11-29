@@ -253,28 +253,32 @@ fn on_swipe(g: &mut Gesture, e: &SwipeEvent, height: f32, now: f64) -> bool {
             true
         }
         Phase::Wheel => false,
-        Phase::Began | Phase::Changed => {
-            let progress = swipe_progress(e.distance);
-            let mut springs = false;
-            if s.list.is_some() && progress < LIST_FOLD_PROGRESS {
-                // `foldList`.
-                s.list = None;
-                s.selected = 0;
-                s.nudge = 0.0;
-                springs = true;
-            }
-            springs |= if s.list.is_some() {
-                select(s, e.dy)
-            } else {
-                set_confirmed(s, progress >= 1.0, now)
-            };
-            s.progress = progress;
-            if s.confirmed && (now - s.confirmed_at) * 1000.0 >= LIST_IDLE_MS {
-                springs |= present_list(s, e.dy, height);
-            }
-            springs
-        }
+        Phase::Began | Phase::Changed => on_move(s, e, height, now),
     }
+}
+
+/// A `began` or `changed` event: fold the list under its progress, select a row or confirm, and open the list
+/// after the confirmed swipe rests.
+fn on_move(s: &mut Shown, e: &SwipeEvent, height: f32, now: f64) -> bool {
+    let progress = swipe_progress(e.distance);
+    let mut springs = false;
+    if s.list.is_some() && progress < LIST_FOLD_PROGRESS {
+        // `foldList`.
+        s.list = None;
+        s.selected = 0;
+        s.nudge = 0.0;
+        springs = true;
+    }
+    springs |= if s.list.is_some() {
+        select(s, e.dy)
+    } else {
+        set_confirmed(s, progress >= 1.0, now)
+    };
+    s.progress = progress;
+    if s.confirmed && (now - s.confirmed_at) * 1000.0 >= LIST_IDLE_MS {
+        springs |= present_list(s, e.dy, height);
+    }
+    springs
 }
 
 /// The wheel handler of the swipe area.
@@ -329,11 +333,8 @@ pub fn swipe_overlay<S: 'static>(cx: &mut Cx<S>) -> El {
     }
 }
 
-/// The capsule, or the list it grew into.
-fn capsule(shown: &Shown, id: u32, [pane_width, height]: [f32; 2]) -> El {
-    let theme = use_theme();
-    let colors = window_colors(theme.dark);
-    let back = shown.direction == Direction::Back;
+/// The frame of the capsule, or of the list it grew into: `[left, top, width, height]` and the corner radius.
+fn capsule_frame(shown: &Shown, pane_width: f32, height: f32) -> ([f32; 4], f32) {
     let (width, tall, top, corner) = match &shown.list {
         Some(list) => (
             LIST_WIDTH,
@@ -355,26 +356,53 @@ fn capsule(shown: &Shown, id: u32, [pane_width, height]: [f32; 2]) -> El {
     } else {
         capsule_offset(shown.progress, width)
     };
-    let left = if back { x } else { pane_width - x - width };
-    let back_closes = back && with_store(|s| s.back_closes_pane());
-    let icon = match (back, back_closes) {
+    let left = if shown.direction == Direction::Back {
+        x
+    } else {
+        pane_width - x - width
+    };
+    ([left, top, width, tall], corner)
+}
+
+/// The chevron, or the cross of a back swipe that closes the pane: half shown, full once confirmed, gone under
+/// the list.
+fn capsule_icon(shown: &Shown, color: Color) -> El {
+    let back = shown.direction == Direction::Back;
+    let icon = match (back, back && with_store(|s| s.back_closes_pane())) {
         (true, true) => "xmark",
         (true, false) => "chevron.left",
         (false, _) => "chevron.right",
     };
-    let listed = shown.list.is_some();
-    let icon_opacity = if listed {
-        0.0
-    } else if shown.confirmed {
-        1.0
-    } else {
-        0.5
+    let opacity = match (shown.list.is_some(), shown.confirmed) {
+        (true, _) => 0.0,
+        (false, true) => 1.0,
+        (false, false) => 0.5,
     };
-    let icon_scale = if shown.confirmed {
+    let scale = if shown.confirmed {
         ICON_CONFIRMED / ICON
     } else {
         1.0
     };
+    el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .center()
+        .opacity(opacity)
+        .opacity_motion(tween(SWIPE_MOTION.confirm))
+        .child(
+            el().size(ICON + 6.0, ICON + 6.0)
+                .center()
+                .scale(scale)
+                .scale_motion(springs::SNAPPY.anim())
+                .child(symbol(icon, ICON, WeightName::Bold, color)),
+        )
+}
+
+/// The capsule, or the list it grew into.
+fn capsule(shown: &Shown, id: u32, [pane_width, height]: [f32; 2]) -> El {
+    let theme = use_theme();
+    let colors = window_colors(theme.dark);
+    let back = shown.direction == Direction::Back;
+    let listed = shown.list.is_some();
+    let ([left, top, width, tall], corner) = capsule_frame(shown, pane_width, height);
     let mut clip = el()
         .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
         .clip_rounded(corner);
@@ -386,19 +414,7 @@ fn capsule(shown: &Shown, id: u32, [pane_width, height]: [f32; 2]) -> El {
                 .opacity_motion(tween(SWIPE_MOTION.confirm)),
         );
     }
-    clip = clip.child(
-        el().pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .center()
-            .opacity(icon_opacity)
-            .opacity_motion(tween(SWIPE_MOTION.confirm))
-            .child(
-                el().size(ICON + 6.0, ICON + 6.0)
-                    .center()
-                    .scale(icon_scale)
-                    .scale_motion(springs::SNAPPY.anim())
-                    .child(symbol(icon, ICON, WeightName::Bold, colors.swipe_chevron)),
-            ),
-    );
+    clip = clip.child(capsule_icon(shown, colors.swipe_chevron));
     if let Some(list) = &shown.list {
         clip = clip.child(destination_list(list, shown.selected, theme.dark));
     }
