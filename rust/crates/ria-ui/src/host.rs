@@ -182,6 +182,7 @@ pub struct Ui {
     pub windows: crate::windows::Windows,
     /// The placeholder data of the screens.
     pub providers: Providers,
+    pub find: crate::find::find_bar::FindBar, // The find bar of the window (issue #238).
 }
 
 impl Ui {

@@ -1,11 +1,10 @@
-// Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
+// Ported from ardia apps/browser/src/components/find/ at 551d3c13c.
+// Copyright 2026 Mantra Patel, Apache-2.0.
+// This file is a Rust port of that folder, with changes.
 
-use rune::{Cx, El, el};
+//! The find bar (`components/find/`): `find_bar` ports `FindBar.tsx`, `tokens` ports `tokens.ts`.
 
-use crate::host::Host;
+pub mod find_bar;
+pub mod tokens;
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+pub use find_bar::view;
