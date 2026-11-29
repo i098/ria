@@ -182,8 +182,9 @@ pub fn use_toolbar_row() -> ToolbarRow {
 
 #[cfg(test)]
 mod tests {
+    use super::super::theme::{CustomLook, ProfileLook, scoped_theme};
+    use super::super::tokens::{ProfileColor, ink};
     use super::*;
-    use crate::ui::theme::{ProfileColor, ProfileLook, scoped_theme};
 
     fn key(theme: &Theme) -> (Option<ProfileColor>, bool) {
         (theme.profile_color, theme.dark)
@@ -262,10 +263,10 @@ mod tests {
     fn the_tinted_ink_scope_gives_the_tint_theme_without_a_component() {
         let look = ProfileLook {
             color: ProfileColor::Neutral,
-            custom: Some(Rc::new(crate::ui::theme::CustomLook {
-                accent: crate::ui::theme::tokens::ink::WHITE,
+            custom: Some(Rc::new(CustomLook {
+                accent: ink::WHITE,
                 palette: vec![],
-                window_tint: [crate::ui::theme::tokens::ink::WHITE; 2],
+                window_tint: [ink::WHITE; 2],
                 dark: true,
             })),
         };

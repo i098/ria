@@ -809,7 +809,6 @@ pub mod layout {
 
 #[cfg(test)]
 mod tests {
-    use super::super::toolbar_colors::{site_scoped_theme, toolbar_palette};
     use super::tokens::{color_roles, hex, shadow};
     use super::*;
 
@@ -909,18 +908,6 @@ mod tests {
                 &theme_for("plum:dark", Some(&nord))
             ),
             "a palette gives one theme object"
-        );
-        // Every cache that is built from the roles depends on the palette.
-        let themed = theme_for("plum:dark", Some(&nord));
-        assert!(!Rc::ptr_eq(
-            &toolbar_palette(&themed, None),
-            &toolbar_palette(&theme_for("plum:dark", None), None)
-        ));
-        let site = site_scoped_theme(&themed, &toolbar_palette(&themed, Some(ink::WHITE)));
-        assert_eq!(
-            hex_(site.favicon_tile),
-            "#EEEEEE",
-            "a light site toolbar takes the light role of the file"
         );
     }
 

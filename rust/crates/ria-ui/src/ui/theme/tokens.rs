@@ -495,28 +495,6 @@ pub mod tracking {
     pub const WIDE: f32 = 1.2;
 }
 
-/// The type sizes above the scale (tokens.ts:315-321). `title` and `large` take the look's family, `code` its mono
-/// family; `wordmark` has neither.
-pub mod display {
-    use super::super::look;
-    use super::tracking;
-    use rune::{TextStyle, tok};
-
-    pub fn title() -> TextStyle {
-        look::with_face(tok::TextStyle::new(22.0, 400.0))
-    }
-
-    pub fn large() -> TextStyle {
-        look::with_face(tok::TextStyle::new(26.0, 400.0).tracking(tracking::TIGHT))
-    }
-
-    pub fn code() -> TextStyle {
-        look::with_mono(tok::TextStyle::new(26.0, 400.0).tracking(3.0))
-    }
-
-    pub const WORDMARK: TextStyle = TextStyle::new(64.0, 400.0).tracking(-1.5);
-}
-
 /// One shadow level (tokens.ts:329): `opacity` by mode, or `panel_share` of the theme's panel shadow opacity.
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct ShadowLevel {
@@ -841,19 +819,6 @@ mod tests {
             (tracking::TIGHT, tracking::CAPS, tracking::WIDE),
             (-0.4, 0.4, 1.2)
         );
-        assert_eq!(display::WORDMARK.size, 64.0);
-        assert_eq!(display::WORDMARK.tracking, -1.5);
-        assert_eq!(
-            (
-                display::title().size,
-                display::large().size,
-                display::large().tracking,
-                display::code().size,
-                display::code().tracking
-            ),
-            (22.0, 26.0, -0.4, 26.0, 3.0)
-        );
-        assert_eq!(display::code().family, super::super::look::MONO_FAMILY);
         assert_eq!(
             (
                 shadow::TOOLTIP.radius,

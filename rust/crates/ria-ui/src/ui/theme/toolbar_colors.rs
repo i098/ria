@@ -203,12 +203,29 @@ impl EasedColor {
 
 #[cfg(test)]
 mod tests {
+    use super::super::theme::{LookSource, profile_theme, theme_for};
+    use super::super::tokens::{BasePalette, hex};
     use super::*;
-    use crate::ui::theme::{LookSource, profile_theme, tokens::hex};
 
     fn c(s: &str) -> Color {
         let h = |i: usize| u8::from_str_radix(&s[i..i + 2], 16).unwrap() as f32;
         super::super::tokens::from_srgb([h(1), h(3), h(5)], 1.0)
+    }
+
+    #[test]
+    fn a_base_palette_gives_its_own_toolbar_palette() {
+        let own = theme_for("plum:dark", None);
+        let other = theme_for(
+            "plum:dark",
+            Some(&BasePalette {
+                revision: 1,
+                ..BasePalette::OWN
+            }),
+        );
+        assert!(!Rc::ptr_eq(
+            &toolbar_palette(&other, None),
+            &toolbar_palette(&own, None)
+        ));
     }
 
     #[test]

@@ -537,6 +537,28 @@ pub fn text_style(size: TypeSize) -> TextStyle {
     font(size).lh(line_height(size))
 }
 
+/// The type sizes above the scale (`tokens.ts:315-321`). `title` and `large` take the look's family, `code` its
+/// mono family; `wordmark` has neither. They live here, not in `tokens`, because two of them read the look.
+pub mod display {
+    use super::super::tokens::tracking;
+    use super::{with_face, with_mono};
+    use rune::{TextStyle, tok};
+
+    pub fn title() -> TextStyle {
+        with_face(tok::TextStyle::new(22.0, 400.0))
+    }
+
+    pub fn large() -> TextStyle {
+        with_face(tok::TextStyle::new(26.0, 400.0).tracking(tracking::TIGHT))
+    }
+
+    pub fn code() -> TextStyle {
+        with_mono(tok::TextStyle::new(26.0, 400.0).tracking(3.0))
+    }
+
+    pub const WORDMARK: TextStyle = TextStyle::new(64.0, 400.0).tracking(-1.5);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -600,6 +622,19 @@ mod tests {
             with_mono(tok::TextStyle::new(26.0, 400.0)).family,
             MONO_FAMILY
         );
+        assert_eq!(display::WORDMARK.size, 64.0);
+        assert_eq!(display::WORDMARK.tracking, -1.5);
+        assert_eq!(
+            (
+                display::title().size,
+                display::large().size,
+                display::large().tracking,
+                display::code().size,
+                display::code().tracking
+            ),
+            (22.0, 26.0, -0.4, 26.0, 3.0)
+        );
+        assert_eq!(display::code().family, MONO_FAMILY);
     }
 
     #[test]
