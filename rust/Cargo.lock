@@ -2844,6 +2844,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ria-ui"
+version = "0.0.0"
+dependencies = [
+ "ria-core",
+ "ria-state",
+ "rune",
+]
+
+[[package]]
 name = "ria-workspace"
 version = "0.0.0"
 
