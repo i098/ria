@@ -91,6 +91,8 @@ fn shown(bar: &PlaceholderBar) -> Shown {
 /// of the bar, and nothing in it.
 pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
     let (what, height) = with_source(|bar| {
+        // The handlers of the last input ran: the press of a release that ended a drag came, or will not come.
+        bar.ui.drag_release = None;
         let shown = shown(bar);
         (shown, shown.height())
     });

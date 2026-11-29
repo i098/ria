@@ -356,9 +356,14 @@ pub fn bar_item<S: Host>(
     );
     let press_url = middle_url.clone();
     let mut chip = button
-        .build(move |s: &mut S, mods| match &press_url {
-            Some(url) => open_link(s, url, mods, false),
-            None => open_folder(s, &press_id, 0, &press_id, FolderOpen::Toggle),
+        .build(move |s: &mut S, mods| {
+            // Rune also sends the release that ended the drag of this chip as its press.
+            if with_source(|bar| bar.ui.takes_press(&press_id)) {
+                match &press_url {
+                    Some(url) => open_link(s, url, mods, false),
+                    None => open_folder(s, &press_id, 0, &press_id, FolderOpen::Toggle),
+                }
+            }
         })
         .on_secondary_press(move |s: &mut S, _, _| {
             context_menu(s, MenuTarget::Node(menu_id.clone()))
@@ -462,5 +467,6 @@ fn drop_chip(
     }
     let dropped = commit && bar.ui.spot.is_some();
     bar.ui.end_drag();
+    bar.ui.drag_release = Some(id.to_owned());
     dropped
 }

@@ -419,6 +419,9 @@ pub struct BarUi {
     pub drag: Option<BarDrag>,
     pub spot: Option<DropSpot>,
     pub spring: Option<SpringOpen>,
+    /// The chip whose drag ended in the last run of the handlers. Rune also sends that release as the press of
+    /// the chip when the pointer is still on it; the chip ignores that press, and the next view clears this.
+    pub drag_release: Option<String>,
     /// The clock of the last frame in seconds, as the owner's poll gives it.
     pub clock: f64,
 }
@@ -469,6 +472,15 @@ impl BarUi {
         self.drag = None;
         self.spot = None;
         self.spring = None;
+    }
+
+    /// Whether the press of chip `id` opens it: not the press of the release that ended the drag of the chip.
+    pub fn takes_press(&mut self, id: &str) -> bool {
+        if self.drag_release.as_deref() != Some(id) {
+            return true;
+        }
+        self.drag_release = None;
+        false
     }
 }
 
@@ -951,6 +963,20 @@ mod tests {
             ui.spot.is_none() && ui.spring.is_none(),
             "the end of a drag clears the timer"
         );
+    }
+
+    #[test]
+    fn the_release_of_a_drag_does_not_press_the_chip() {
+        let mut ui = BarUi::default();
+        assert!(ui.takes_press("gh"), "a press opens the chip");
+        ui.drag_release = Some("gh".into());
+        assert!(
+            !ui.takes_press("gh"),
+            "the release of its drag opens nothing"
+        );
+        assert!(ui.takes_press("gh"), "the next press opens the chip again");
+        ui.drag_release = Some("gh".into());
+        assert!(ui.takes_press("yt"), "the press of another chip opens it");
     }
 
     #[test]
