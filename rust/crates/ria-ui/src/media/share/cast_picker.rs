@@ -206,6 +206,26 @@ fn source_button<S: 'static>(dialog: u32, screen: bool) -> El {
     })
 }
 
+/// The name of a sink over its issue in the destructive colour, or its status (CastPicker.tsx:85-93).
+fn sink_text(sink: &CastSink) -> El {
+    let name = col()
+        .grow(1.0)
+        .shrink()
+        .min_w(0.0)
+        .child(Text::new(sink.name.clone()).lines(1).build());
+    let detail = if sink.issue.is_empty() {
+        &sink.status
+    } else {
+        &sink.issue
+    };
+    let line = Text::new(detail.clone()).lines(1).size(TypeSize::Caption);
+    match (sink.issue.is_empty(), sink.status.is_empty()) {
+        (false, _) => name.child(line.tone(|r| r.destructive).build()),
+        (true, false) => name.child(line.tone(|r| r.text_secondary).build()),
+        (true, true) => name,
+    }
+}
+
 /// `SinkRow` (CastPicker.tsx:70-100): the icon tile, the name, the issue or status, the spinner of a busy sink and
 /// the Stop of the active one. Only an available idle sink takes a press, and only its icon scales.
 fn sink_row<S: 'static>(sink: &CastSink) -> El {
@@ -237,25 +257,6 @@ fn sink_row<S: 'static>(sink: &CastSink) -> El {
             button_motion::CONTROL_PRESS_SCALE,
         );
     }
-    let mut text = col()
-        .grow(1.0)
-        .shrink()
-        .min_w(0.0)
-        .child(Text::new(sink.name.clone()).lines(1).build());
-    let detail = if sink.issue.is_empty() {
-        &sink.status
-    } else {
-        &sink.issue
-    };
-    if !detail.is_empty() {
-        let line = Text::new(detail.clone()).lines(1).size(TypeSize::Caption);
-        let line = if sink.issue.is_empty() {
-            line.tone(|r| r.text_secondary)
-        } else {
-            line.tone(|r| r.destructive)
-        };
-        text = text.child(line.build());
-    }
     let mut face = row()
         .key(format!("cast-sink-{}", sink.id))
         .min_h(ROW_MIN_HEIGHT)
@@ -266,7 +267,7 @@ fn sink_row<S: 'static>(sink: &CastSink) -> El {
         .py(space::XS)
         .label(sink.name.clone())
         .child(tile)
-        .child(text);
+        .child(sink_text(sink));
     if busy {
         face = face.child(el().size(16.0, 16.0).center().child(spinner(SPINNER)));
     }
