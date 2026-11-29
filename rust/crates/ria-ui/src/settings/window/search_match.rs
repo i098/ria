@@ -200,6 +200,11 @@ impl TokenMatch {
             ranges,
         }
     }
+
+    /// A match of one range of chars.
+    fn one(score: f64, whole: bool, kind: Kind, range: Range<usize>) -> Self {
+        TokenMatch::new(score, whole, kind, vec![range])
+    }
 }
 
 /// `indexOf` over chars.
@@ -231,12 +236,12 @@ fn word_start_match(f: &Folded, token: &[char], mid_word: bool) -> Option<TokenM
         let end = at + token.len();
         if !f.starts[at] {
             if mid_word && token.len() >= 4 && best.is_none() {
-                best = Some(TokenMatch::new(MID_WORD, false, Kind::Mid, vec![at..end]));
+                best = Some(TokenMatch::one(MID_WORD, false, Kind::Mid, at..end));
             }
             continue;
         }
         if ends_word(f, end) {
-            return Some(TokenMatch::new(WHOLE, true, Kind::Word, vec![at..end]));
+            return Some(TokenMatch::one(WHOLE, true, Kind::Word, at..end));
         }
         let m = prefix_match(f, at, end);
         if best.as_ref().is_none_or(|b| m.score > b.score) {
@@ -259,7 +264,7 @@ fn prefix_match(f: &Folded, at: usize, end: usize) -> TokenMatch {
     } else {
         PREFIX_FLOOR + 0.2 * (end - at) as f64 / (word - at) as f64
     };
-    TokenMatch::new(score, plural, Kind::Word, vec![at..end])
+    TokenMatch::one(score, plural, Kind::Word, at..end)
 }
 
 /// A token that is a whole word plus `s` or `es` (searchMatch.ts:127-132).
@@ -273,7 +278,7 @@ fn plural_match(f: &Folded, token: &[char]) -> Option<TokenMatch> {
                 && token.ends_with(suffix)
         };
         (plural(&['s']) || plural(&['e', 's']))
-            .then(|| TokenMatch::new(PLURAL, true, Kind::Word, vec![at..end]))
+            .then(|| TokenMatch::one(PLURAL, true, Kind::Word, at..end))
     })
 }
 
@@ -383,14 +388,7 @@ fn typo_at(f: &Folded, token: &[char], at: usize) -> Option<TokenMatch> {
         .into_iter()
         .filter(|&length| length <= word.len() && length >= 3)
         .find(|&length| typo_prefix(token, &word[..length], short))
-        .map(|length| {
-            TokenMatch::new(
-                TYPO,
-                length == word.len(),
-                Kind::Typo,
-                vec![at..at + length],
-            )
-        })
+        .map(|length| TokenMatch::one(TYPO, length == word.len(), Kind::Typo, at..at + length))
 }
 
 /// Whether `prefix` is `token` with one typo, or two for a token of 8 or more chars (searchMatch.ts:192-199).
@@ -909,7 +907,8 @@ mod tests {
 
     #[test]
     fn ranges_split_and_snippets_cut() {
-        let parts = split_by_ranges("Show tabs", &[5..9]);
+        let tabs = 5..9;
+        let parts = split_by_ranges("Show tabs", &[tabs]);
         assert_eq!(
             parts,
             [
@@ -932,9 +931,11 @@ mod tests {
         );
         let long = "one two three four five six seven eight nine ten eleven twelve";
         let at = long.find("twelve").unwrap();
-        let (cut, ranges) = snippet_around(long, &[at..at + 6], SNIPPET_ROOM);
+        let twelve = at..at + 6;
+        let (cut, ranges) = snippet_around(long, &[twelve], SNIPPET_ROOM);
         assert!(cut.starts_with('…'));
         assert_eq!(&cut[ranges[0].clone()], "twelve");
-        assert_eq!(snippet_around("short", &[0..1], SNIPPET_ROOM).0, "short");
+        let first = 0..1;
+        assert_eq!(snippet_around("short", &[first], SNIPPET_ROOM).0, "short");
     }
 }
