@@ -444,14 +444,13 @@ fn command_key_row<S: Host>(hit: &CommandKeyHit, selected: bool, rank: usize, th
 pub fn command_key_line(title: &str, keys: &str, color: rune::Color) -> El {
     row()
         .w_full()
-        .child(Text::new(title).lines(1).color(color).build().shrink(1.0))
+        .child(Text::new(title).lines(1).color(color).build().shrink())
         .child(
             Text::new(format!("\u{a0}\u{2014}\u{a0}{keys}"))
                 .lines(1)
                 .weight(WeightName::Bold)
                 .color(color)
-                .build()
-                .shrink(0.0),
+                .build(),
         )
 }
 

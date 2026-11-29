@@ -133,7 +133,7 @@ fn profile_name(id: &str) -> Option<String> {
     placeholder_profiles()
         .into_iter()
         .find(|p| p.id == id)
-        .map(|p| p.name)
+        .map(|p| p.name.to_owned())
 }
 
 /// The window close hook (`settingsSearchHost`, searchState.ts:57-59): a closing window drops its search.
@@ -148,8 +148,38 @@ pub fn poll<S: Host>(s: &mut S, tx: &mut Tx) -> bool {
     let before = (ui.nav.clone(), ui.search.clone(), ui.timers.clone());
     let mut wake: Vec<f64> = Vec::new();
     sync_query(ui);
+    poll_empty_check(ui, now, &mut wake);
+    poll_pane_hold(ui, now, &mut wake);
 
-    // The empty-window warning (UtilityWindow.tsx:11-26), once per opening.
+    // `trackSettingsSection` on each pane change (SettingsWindow.tsx:89).
+    let pane = ui.nav.place.pane;
+    if ui.timers.tracked != Some(pane) {
+        ui.timers.tracked = Some(pane);
+        track_settings_section(pane);
+    }
+
+    // The scroll reset on a new page (SettingsWindow.tsx:94).
+    let shown = shown_place(ui);
+    let page = shown.as_ref().map(page_key);
+    if page != ui.timers.page {
+        ui.timers.page = page;
+        tx.scroll_to_instant(PANE_SCROLL, 0.0, 0.0);
+    }
+    let shown_key_now = shown.as_ref().map(shown_key);
+    let switched = ui.timers.switched != shown_key_now;
+    poll_reveal(ui, shown.as_ref(), switched, now, &mut wake, tx);
+    ui.timers.switched = shown_key_now;
+    poll_results(ui, now, &mut wake);
+
+    if let Some(at) = wake.into_iter().reduce(f64::min) {
+        tx.wake_after(std::time::Duration::from_secs_f64((at - now).max(0.0)));
+    }
+    let ui = &s.ui().settings;
+    (ui.nav.clone(), ui.search.clone(), ui.timers.clone()) != before
+}
+
+/// The empty-window warning (UtilityWindow.tsx:11-26), once per opening.
+fn poll_empty_check(ui: &mut SettingsUi, now: f64, wake: &mut Vec<f64>) {
     let t = &mut ui.timers;
     match t.empty_check {
         None => t.empty_check = Some(now + EMPTY_CHECK),
@@ -169,134 +199,135 @@ pub fn poll<S: Host>(s: &mut S, tx: &mut Tx) -> bool {
         }
         Some(at) => wake.push(at),
     }
+}
 
-    // The pane hold (SettingsWindow.tsx:52-67) and the prefetch of every pane (:69-76).
+/// The pane hold (SettingsWindow.tsx:52-67) and the prefetch of every pane (:69-76).
+fn poll_pane_hold(ui: &mut SettingsUi, now: f64, wake: &mut Vec<f64>) {
     let target = ui.nav.place.clone();
     let key = shown_key(&target);
     if pane_loaded(target.pane, target.profile_id.as_deref())
         || ui.timers.expired.as_deref() == Some(key.as_str())
     {
-        ui.timers.last = Some(target.clone());
+        ui.timers.last = Some(target);
         ui.timers.hold = None;
         if !ui.timers.prefetched {
             ui.timers.prefetched = true;
             every_pane().for_each(|pane| prepare_pane(pane, None));
         }
+        return;
+    }
+    match ui.timers.hold.clone() {
+        Some((held, at)) if held == key && now >= at => {
+            ui.timers.expired = Some(key);
+            ui.timers.hold = None;
+            ui.timers.last = Some(target);
+        }
+        Some((held, at)) if held == key => wake.push(at),
+        _ => {
+            prepare_pane(target.pane, target.profile_id.as_deref());
+            ui.timers.hold = Some((key, now + HOLD_CAP));
+            wake.push(now + HOLD_CAP);
+        }
+    }
+}
+
+/// The reveal (SettingsWindow.tsx:103-125): one frame after the pane shows, scroll the anchor in view and flash it.
+fn poll_reveal(
+    ui: &mut SettingsUi,
+    shown: Option<&SettingsPlace>,
+    switched: bool,
+    now: f64,
+    wake: &mut Vec<f64>,
+    tx: &mut Tx,
+) {
+    let Some(reveal) = ui.search.reveal else {
+        return;
+    };
+    let pane = setting(reveal.id).pane;
+    if ui.nav.place.pane != pane {
+        clear_settings_reveal(ui);
+    } else if shown.is_some_and(|p| p.pane == pane) {
+        if ui.timers.reveal_armed != Some(reveal.at) {
+            ui.timers.reveal_armed = Some(reveal.at);
+            wake.push(now);
+            return;
+        }
+        ui.timers.reveal_armed = None;
+        if let Some([_, y, _, h]) = anchor_view(reveal.id) {
+            scroll_to_reveal(y, h, switched, tx);
+        }
+        flash_setting(ui, reveal.id);
+    }
+}
+
+/// Scroll the pane so the anchor at window `y`, `h` tall, sits a third down the viewport, unless it is in view.
+fn scroll_to_reveal(y: f32, h: f32, switched: bool, tx: &mut Tx) {
+    let [pane_top, offset, viewport] = PANE.get();
+    let top = if switched { 0.0 } else { offset };
+    let y = y - pane_top + offset;
+    let in_view = y >= top + REVEAL_MARGIN && y + h <= top + viewport - REVEAL_MARGIN;
+    if in_view {
+        return;
+    }
+    let to = (y - viewport / 3.0).max(0.0);
+    if switched {
+        tx.scroll_to_instant(PANE_SCROLL, 0.0, to);
     } else {
-        match ui.timers.hold.clone() {
-            Some((held, at)) if held == key => {
-                if now >= at {
-                    ui.timers.expired = Some(key);
-                    ui.timers.hold = None;
-                    ui.timers.last = Some(target.clone());
-                } else {
-                    wake.push(at);
-                }
-            }
-            _ => {
-                prepare_pane(target.pane, target.profile_id.as_deref());
-                ui.timers.hold = Some((key, now + HOLD_CAP));
-                wake.push(now + HOLD_CAP);
-            }
-        }
+        tx.scroll_to(PANE_SCROLL, 0.0, to);
     }
+}
 
-    // `trackSettingsSection` on each pane change (SettingsWindow.tsx:89).
-    if ui.timers.tracked != Some(target.pane) {
-        ui.timers.tracked = Some(target.pane);
-        track_settings_section(target.pane);
-    }
-
-    // The scroll reset on a new page (SettingsWindow.tsx:94).
-    let shown = shown_place(ui);
-    let page = shown.as_ref().map(page_key);
-    if page != ui.timers.page {
-        ui.timers.page = page;
-        tx.scroll_to_instant(PANE_SCROLL, 0.0, 0.0);
-    }
-    let shown_key_now = shown.as_ref().map(shown_key);
-    let switched = ui.timers.switched != shown_key_now;
-
-    // The reveal (SettingsWindow.tsx:103-125): one frame after the pane shows, scroll the anchor in view and flash it.
-    if let Some(reveal) = ui.search.reveal {
-        let pane = setting(reveal.id).pane;
-        if target.pane != pane {
-            clear_settings_reveal(ui);
-        } else if shown.as_ref().is_some_and(|p| p.pane == pane) {
-            if ui.timers.reveal_armed != Some(reveal.at) {
-                ui.timers.reveal_armed = Some(reveal.at);
-                wake.push(now);
-            } else {
-                ui.timers.reveal_armed = None;
-                if let Some([_, y, _, h]) = anchor_view(reveal.id) {
-                    let [pane_top, offset, viewport] = PANE.get();
-                    let top = if switched { 0.0 } else { offset };
-                    let y = y - pane_top + offset;
-                    let in_view =
-                        y >= top + REVEAL_MARGIN && y + h <= top + viewport - REVEAL_MARGIN;
-                    if !in_view {
-                        let to = (y - viewport / 3.0).max(0.0);
-                        if switched {
-                            tx.scroll_to_instant(PANE_SCROLL, 0.0, to);
-                        } else {
-                            tx.scroll_to(PANE_SCROLL, 0.0, to);
-                        }
-                    }
-                }
-                flash_setting(ui, reveal.id);
-            }
-        }
-    }
-    ui.timers.switched = shown_key_now;
-
-    // The result effects (SettingsSearch.tsx:118-142): the empty note, the key-search note and the preview.
+/// The result effects (SettingsSearch.tsx:118-142): the empty note, the key-search note and the preview.
+fn poll_results(ui: &mut SettingsUi, now: f64, wake: &mut Vec<f64>) {
     let query = ui.search.query.clone();
-    if !query.trim().is_empty() {
-        let keys = command_key_hits(&query);
-        if keys.is_empty()
-            && query.trim().chars().count() >= 2
-            && settings_results(&query, &use_unshown_settings()).is_empty()
-        {
-            note_settings_search_empty(ui);
-        }
-        let first = keys.first().map(|k| k.keys.clone());
-        if first != ui.timers.key_settle.as_ref().map(|(k, _)| k.clone()) {
-            ui.timers.key_settle = first.map(|k| (k, now + KEY_SEARCH_SETTLE));
-        }
-        if let Some((keys, at)) = ui.timers.key_settle.clone() {
-            if now >= at {
-                ui.timers.key_settle = Some((keys, f64::INFINITY));
-                note_settings_key_search(consent_token());
-            } else if at.is_finite() {
-                wake.push(at);
-            }
-        }
-        let pick = selected(ui);
-        if pick != ui.timers.preview.as_ref().and_then(|(p, _)| p.clone()) {
-            ui.timers.preview = Some((pick, now + PREVIEW_DELAY));
-        }
-        if let Some((pick, at)) = ui.timers.preview.clone() {
-            if now >= at {
-                ui.timers.preview = Some((pick.clone(), f64::INFINITY));
-                match pick {
-                    Some(Selected::Keys(keys)) => preview_command_keys(ui, &keys),
-                    Some(Selected::Setting(target)) => preview_setting(ui, target),
-                    None => {}
-                }
-            } else if at.is_finite() {
-                wake.push(at);
-            }
-        }
-    } else {
+    if query.trim().is_empty() {
         ui.timers.key_settle = None;
         ui.timers.preview = None;
+        return;
     }
+    let keys = command_key_hits(&query);
+    if keys.is_empty()
+        && query.trim().chars().count() >= 2
+        && settings_results(&query, &use_unshown_settings()).is_empty()
+    {
+        note_settings_search_empty(ui);
+    }
+    let first = keys.first().map(|k| k.keys.clone());
+    if first != ui.timers.key_settle.as_ref().map(|(k, _)| k.clone()) {
+        ui.timers.key_settle = first.map(|k| (k, now + KEY_SEARCH_SETTLE));
+    }
+    if let Some((keys, at)) = ui.timers.key_settle.clone() {
+        if now >= at {
+            ui.timers.key_settle = Some((keys, f64::INFINITY));
+            note_settings_key_search(consent_token());
+        } else if at.is_finite() {
+            wake.push(at);
+        }
+    }
+    poll_preview(ui, now, wake);
+}
 
-    if let Some(at) = wake.into_iter().reduce(f64::min) {
-        tx.wake_after(std::time::Duration::from_secs_f64((at - now).max(0.0)));
+/// The preview of the selected result after `PREVIEW_DELAY_MS` (SettingsSearch.tsx:129-142).
+fn poll_preview(ui: &mut SettingsUi, now: f64, wake: &mut Vec<f64>) {
+    let pick = selected(ui);
+    if pick != ui.timers.preview.as_ref().and_then(|(p, _)| p.clone()) {
+        ui.timers.preview = Some((pick, now + PREVIEW_DELAY));
     }
-    let ui = &s.ui().settings;
-    (ui.nav.clone(), ui.search.clone(), ui.timers.clone()) != before
+    let Some((pick, at)) = ui.timers.preview.clone() else {
+        return;
+    };
+    if now < at {
+        if at.is_finite() {
+            wake.push(at);
+        }
+        return;
+    }
+    ui.timers.preview = Some((pick.clone(), f64::INFINITY));
+    match pick {
+        Some(Selected::Keys(keys)) => preview_command_keys(ui, &keys),
+        Some(Selected::Setting(target)) => preview_setting(ui, target),
+        None => {}
+    }
 }
 
 /// `SettingsWindow` (SettingsWindow.tsx:78-199), inside `UtilityWindow` (UtilityWindow.tsx:28-34).

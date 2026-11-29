@@ -229,82 +229,96 @@ fn word_start_match(f: &Folded, token: &[char], mid_word: bool) -> Option<TokenM
     while let Some(at) = find(&f.text, token, from) {
         from = at + 1;
         let end = at + token.len();
-        if f.starts[at] {
-            if ends_word(f, end) {
-                return Some(TokenMatch::new(WHOLE, true, Kind::Word, vec![at..end]));
+        if !f.starts[at] {
+            if mid_word && token.len() >= 4 && best.is_none() {
+                best = Some(TokenMatch::new(MID_WORD, false, Kind::Mid, vec![at..end]));
             }
-            let word = word_end(f, at);
-            let rest = &f.text[end..word];
-            let plural = rest == ['s'] || rest == ['e', 's'];
-            let score = if plural {
-                PLURAL
-            } else {
-                PREFIX_FLOOR + 0.2 * token.len() as f64 / (word - at) as f64
-            };
-            if best.as_ref().is_none_or(|b| score > b.score) {
-                best = Some(TokenMatch::new(score, plural, Kind::Word, vec![at..end]));
-            }
-        } else if mid_word && token.len() >= 4 && best.is_none() {
-            best = Some(TokenMatch::new(MID_WORD, false, Kind::Mid, vec![at..end]));
+            continue;
+        }
+        if ends_word(f, end) {
+            return Some(TokenMatch::new(WHOLE, true, Kind::Word, vec![at..end]));
+        }
+        let m = prefix_match(f, at, end);
+        if best.as_ref().is_none_or(|b| m.score > b.score) {
+            best = Some(m);
         }
     }
     if best.is_none() && token.len() > 2 {
-        for at in (0..f.text.len()).filter(|&at| f.starts[at]) {
-            let end = word_end(f, at);
-            let word = &f.text[at..end];
-            let plural = |suffix: &[char]| {
-                token.len() == word.len() + suffix.len()
-                    && token.starts_with(word)
-                    && token.ends_with(suffix)
-            };
-            if plural(&['s']) || plural(&['e', 's']) {
-                return Some(TokenMatch::new(PLURAL, true, Kind::Word, vec![at..end]));
-            }
-        }
+        return plural_match(f, token);
     }
     best
 }
 
+/// The match of a token that ends inside the word starting at `at`: a plural (`s`, `es`) or a prefix.
+fn prefix_match(f: &Folded, at: usize, end: usize) -> TokenMatch {
+    let word = word_end(f, at);
+    let rest = &f.text[end..word];
+    let plural = rest == ['s'] || rest == ['e', 's'];
+    let score = if plural {
+        PLURAL
+    } else {
+        PREFIX_FLOOR + 0.2 * (end - at) as f64 / (word - at) as f64
+    };
+    TokenMatch::new(score, plural, Kind::Word, vec![at..end])
+}
+
+/// A token that is a whole word plus `s` or `es` (searchMatch.ts:127-132).
+fn plural_match(f: &Folded, token: &[char]) -> Option<TokenMatch> {
+    (0..f.text.len()).filter(|&at| f.starts[at]).find_map(|at| {
+        let end = word_end(f, at);
+        let word = &f.text[at..end];
+        let plural = |suffix: &[char]| {
+            token.len() == word.len() + suffix.len()
+                && token.starts_with(word)
+                && token.ends_with(suffix)
+        };
+        (plural(&['s']) || plural(&['e', 's']))
+            .then(|| TokenMatch::new(PLURAL, true, Kind::Word, vec![at..end]))
+    })
+}
+
 /// `joinedMatch` (searchMatch.ts:136-158): a token typed without the spaces of the words it covers.
 fn joined_match(f: &Folded, token: &[char]) -> Option<TokenMatch> {
-    for at in 0..f.text.len() {
-        if !f.starts[at] || Some(&f.text[at]) != token.first() {
-            continue;
-        }
-        let mut ranges = Vec::new();
-        let mut rest = token;
-        let mut pos = at;
-        while !rest.is_empty() && pos < f.text.len() {
-            let end = word_end(f, pos);
-            let word = &f.text[pos..end];
-            if rest.len() <= word.len() && word.starts_with(rest) {
-                ranges.push(pos..pos + rest.len());
-                rest = &[];
-            } else if rest.starts_with(word) {
-                ranges.push(pos..end);
-                rest = &rest[word.len()..];
-                pos = end;
-                while pos < f.text.len() && !f.starts[pos] {
-                    pos += 1;
-                }
-            } else {
-                break;
-            }
-        }
-        let Some(last) = ranges.last().cloned() else {
-            continue;
-        };
-        if !rest.is_empty() || ranges.len() < 2 {
-            continue;
-        }
-        if ends_word(f, last.end) {
-            return Some(TokenMatch::new(JOINED_WHOLE, true, Kind::Joined, ranges));
-        }
-        if last.len() >= 3 {
-            return Some(TokenMatch::new(JOINED, false, Kind::Joined, ranges));
+    (0..f.text.len())
+        .filter(|&at| f.starts[at] && Some(&f.text[at]) == token.first())
+        .find_map(|at| joined_at(f, token, at))
+}
+
+/// The joined match of `token` from the word that starts at `at`.
+fn joined_at(f: &Folded, token: &[char], at: usize) -> Option<TokenMatch> {
+    let mut ranges = Vec::new();
+    let mut rest = token;
+    let mut pos = at;
+    while !rest.is_empty() && pos < f.text.len() {
+        let end = word_end(f, pos);
+        let word = &f.text[pos..end];
+        if rest.len() <= word.len() && word.starts_with(rest) {
+            ranges.push(pos..pos + rest.len());
+            rest = &[];
+        } else if rest.starts_with(word) {
+            ranges.push(pos..end);
+            rest = &rest[word.len()..];
+            pos = next_start(f, end);
+        } else {
+            break;
         }
     }
-    None
+    let last = ranges.last().cloned()?;
+    if !rest.is_empty() || ranges.len() < 2 {
+        return None;
+    }
+    if ends_word(f, last.end) {
+        return Some(TokenMatch::new(JOINED_WHOLE, true, Kind::Joined, ranges));
+    }
+    (last.len() >= 3).then(|| TokenMatch::new(JOINED, false, Kind::Joined, ranges))
+}
+
+/// The start of the next word at or after `pos`.
+fn next_start(f: &Folded, mut pos: usize) -> usize {
+    while pos < f.text.len() && !f.starts[pos] {
+        pos += 1;
+    }
+    pos
 }
 
 /// `acronymMatch` (searchMatch.ts:160-170).
@@ -344,45 +358,50 @@ fn typo_match(f: &Folded, token: &[char]) -> Option<TokenMatch> {
     if token.len() < 3 || !token.iter().any(char::is_ascii_lowercase) {
         return None;
     }
-    let short = token.len() <= 4;
-    let limit = if token.len() >= 8 { 2 } else { 1 };
-    for at in (0..f.text.len()).filter(|&at| f.starts[at]) {
-        let first_kept = f.text[at] == token[0]
-            || (token.len() > 3 && f.text[at] == token[1] && f.text.get(at + 1) == Some(&token[0]));
-        if !first_kept {
-            continue;
-        }
-        let word = &f.text[at..word_end(f, at)];
-        let n = token.len();
-        let lengths = if short {
-            vec![n, n + 1]
-        } else {
-            vec![n, n - 1, n + 1, n + 2, word.len()]
-        };
-        for length in lengths {
-            if length > word.len() || length < 3 {
-                continue;
-            }
-            let prefix = &word[..length];
-            let ok = if short {
-                (length == n
-                    && edit_distance(token, prefix, 1) == 1
-                    && sorted(token) == sorted(prefix))
-                    || (length == n + 1 && is_subsequence(token, prefix))
-            } else {
-                edit_distance(token, prefix, limit) <= limit
-            };
-            if ok {
-                return Some(TokenMatch::new(
-                    TYPO,
-                    length == word.len(),
-                    Kind::Typo,
-                    vec![at..at + length],
-                ));
-            }
-        }
+    (0..f.text.len())
+        .filter(|&at| f.starts[at] && first_kept(f, token, at))
+        .find_map(|at| typo_at(f, token, at))
+}
+
+/// Whether the word at `at` starts with the token's first char, or with its first two chars swapped.
+fn first_kept(f: &Folded, token: &[char], at: usize) -> bool {
+    f.text[at] == token[0]
+        || (token.len() > 3 && f.text[at] == token[1] && f.text.get(at + 1) == Some(&token[0]))
+}
+
+/// The typo match of `token` against the prefixes of the word at `at`.
+fn typo_at(f: &Folded, token: &[char], at: usize) -> Option<TokenMatch> {
+    let word = &f.text[at..word_end(f, at)];
+    let n = token.len();
+    let short = n <= 4;
+    let lengths = if short {
+        vec![n, n + 1]
+    } else {
+        vec![n, n - 1, n + 1, n + 2, word.len()]
+    };
+    lengths
+        .into_iter()
+        .filter(|&length| length <= word.len() && length >= 3)
+        .find(|&length| typo_prefix(token, &word[..length], short))
+        .map(|length| {
+            TokenMatch::new(
+                TYPO,
+                length == word.len(),
+                Kind::Typo,
+                vec![at..at + length],
+            )
+        })
+}
+
+/// Whether `prefix` is `token` with one typo, or two for a token of 8 or more chars (searchMatch.ts:192-199).
+fn typo_prefix(token: &[char], prefix: &[char], short: bool) -> bool {
+    let n = token.len();
+    if !short {
+        let limit = if n >= 8 { 2 } else { 1 };
+        return edit_distance(token, prefix, limit) <= limit;
     }
-    None
+    (prefix.len() == n && edit_distance(token, prefix, 1) == 1 && sorted(token) == sorted(prefix))
+        || (prefix.len() == n + 1 && is_subsequence(token, prefix))
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -525,6 +544,124 @@ fn merge_ranges(mut ranges: Vec<SearchRange>) -> Vec<SearchRange> {
     out
 }
 
+/// The best field of one token, and whether the token names the entry strongly or whole (searchMatch.ts:276-296).
+struct TokenBest {
+    value: f64,
+    index: usize,
+    m: TokenMatch,
+    strong: bool,
+    whole: bool,
+}
+
+fn best_field(p: &Prepared, token: &[char], typos: bool, short_query: bool) -> Option<TokenBest> {
+    let mut best: Option<TokenBest> = None;
+    let (mut strong, mut whole) = (false, false);
+    for (index, field) in p.fields.iter().enumerate() {
+        let Some(m) = match_field(field, token, typos, short_query) else {
+            continue;
+        };
+        let weight = if field.role == Role::Keyword && short_query {
+            0.8
+        } else {
+            field.weight
+        };
+        let value = m.score * weight;
+        strong |= names_strongly(field.role, &m);
+        whole |=
+            matches!(field.role, Role::Title | Role::Keyword) && m.whole && m.kind != Kind::Typo;
+        if best.as_ref().is_none_or(|b| value > b.value) {
+            best = Some(TokenBest {
+                value,
+                index,
+                m,
+                strong: false,
+                whole: false,
+            });
+        }
+    }
+    best.map(|b| TokenBest { strong, whole, ..b })
+}
+
+fn names_strongly(role: Role, m: &TokenMatch) -> bool {
+    let named = matches!(role, Role::Title | Role::Keyword) || (role == Role::Pane && m.whole);
+    named
+        && m.kind != Kind::Typo
+        && (m.score >= STRONG || matches!(m.kind, Kind::Joined | Kind::Acronym))
+}
+
+/// The sums and ranges of the tokens of one entry so far.
+#[derive(Default)]
+struct Tally {
+    total: f64,
+    counted: usize,
+    whole: bool,
+    strong: bool,
+    any_word_start: bool,
+    via_pane: bool,
+    title_ranges: Vec<Range<usize>>,
+    section_ranges: Vec<Range<usize>>,
+    notes: Vec<(usize, Vec<Range<usize>>)>,
+}
+
+impl Tally {
+    /// Count the best field of a token; an `optional` filler token adds to the score only.
+    fn add(&mut self, p: &Prepared, b: TokenBest, optional: bool) {
+        if matches!(b.m.kind, Kind::Word | Kind::Joined | Kind::Acronym) {
+            self.any_word_start = true;
+        }
+        self.total += b.value;
+        self.counted += 1;
+        if optional {
+            return;
+        }
+        self.strong &= b.strong;
+        self.whole &= b.whole;
+        match p.fields[b.index].role {
+            Role::Pane => self.via_pane = true,
+            Role::Title => self.title_ranges.extend(b.m.ranges),
+            Role::Section => self.section_ranges.extend(b.m.ranges),
+            Role::Keyword | Role::Description => {
+                match self.notes.iter_mut().find(|(i, _)| *i == b.index) {
+                    Some((_, ranges)) => ranges.extend(b.m.ranges),
+                    None => self.notes.push((b.index, b.m.ranges)),
+                }
+            }
+        }
+    }
+}
+
+/// The bonus of an exact title, of the phrase inside the title, or of an exact keyword (searchMatch.ts:309-316).
+fn title_bonus(p: &Prepared, tokens: &[String], phrase: &str) -> f64 {
+    let title = p.fields[0].folded.text();
+    if title == phrase {
+        EXACT_TITLE_BONUS
+    } else if tokens.len() > 1 && format!(" {title} ").contains(&format!(" {phrase} ")) {
+        0.25
+    } else if p.keyword_phrases.iter().any(|k| k == phrase) {
+        0.2
+    } else {
+        0.0
+    }
+}
+
+/// The note of a hit whose title did not match: a keyword note before a description note; the sort is stable.
+fn first_note(
+    p: &Prepared,
+    notes: &mut [(usize, Vec<Range<usize>>)],
+    title_ranges: &[Range<usize>],
+) -> Option<SearchNote> {
+    if !title_ranges.is_empty() {
+        return None;
+    }
+    notes.sort_by_key(|(index, _)| u8::from(p.fields[*index].role != Role::Keyword));
+    let (index, ranges) = notes.first()?;
+    let folded = &p.fields[*index].folded;
+    Some(SearchNote {
+        text: folded.raw.clone(),
+        ranges: to_source(folded, ranges),
+    })
+}
+
 /// `scoreEntry` (searchMatch.ts:260-331).
 fn score_entry(
     p: &Prepared,
@@ -544,122 +681,54 @@ fn score_entry(
         .chars()
         .count()
         < SHORT_QUERY;
-    let mut title_ranges = Vec::new();
-    let mut section_ranges = Vec::new();
-    let mut notes: Vec<(usize, Vec<Range<usize>>)> = Vec::new();
-    let (mut total, mut counted) = (0.0, 0);
-    let (mut whole, mut strong, mut any_word_start, mut via_pane) = (true, true, false, false);
+    let mut tally = Tally {
+        whole: true,
+        strong: true,
+        ..Tally::default()
+    };
     for token in tokens {
+        let optional = filler_optional && filler(token);
         let chars: Vec<char> = token.chars().collect();
-        let mut best: Option<(f64, usize, TokenMatch)> = None;
-        let (mut token_strong, mut token_whole) = (false, false);
-        for (index, field) in p.fields.iter().enumerate() {
-            let Some(m) = match_field(field, &chars, typos, short_query) else {
-                continue;
-            };
-            let weight = if field.role == Role::Keyword && short_query {
-                0.8
-            } else {
-                field.weight
-            };
-            let value = m.score * weight;
-            let named = matches!(field.role, Role::Title | Role::Keyword)
-                || (field.role == Role::Pane && m.whole);
-            if named
-                && m.kind != Kind::Typo
-                && (m.score >= STRONG || matches!(m.kind, Kind::Joined | Kind::Acronym))
-            {
-                token_strong = true;
-            }
-            if matches!(field.role, Role::Title | Role::Keyword) && m.whole && m.kind != Kind::Typo
-            {
-                token_whole = true;
-            }
-            if best.as_ref().is_none_or(|b| value > b.0) {
-                best = Some((value, index, m));
-            }
-        }
-        let Some((value, index, m)) = best else {
-            if filler_optional && filler(token) {
-                continue;
-            }
-            return None;
-        };
-        if matches!(m.kind, Kind::Word | Kind::Joined | Kind::Acronym) {
-            any_word_start = true;
-        }
-        total += value;
-        counted += 1;
-        if filler(token) && filler_optional {
-            continue;
-        }
-        strong &= token_strong;
-        whole &= token_whole;
-        match p.fields[index].role {
-            Role::Pane => via_pane = true,
-            Role::Title => title_ranges.extend(m.ranges),
-            Role::Section => section_ranges.extend(m.ranges),
-            Role::Keyword | Role::Description => {
-                match notes.iter_mut().find(|(i, _)| *i == index) {
-                    Some((_, ranges)) => ranges.extend(m.ranges),
-                    None => notes.push((index, m.ranges)),
-                }
-            }
+        match best_field(p, &chars, typos, short_query) {
+            Some(best) => tally.add(p, best, optional),
+            None if optional => {}
+            None => return None,
         }
     }
-    if counted == 0 {
+    if tally.counted == 0 {
         return None;
     }
-    let mut score = total / counted as f64;
-    let title = p.fields[0].folded.text();
-    if title == phrase {
-        score += EXACT_TITLE_BONUS;
-    } else if tokens.len() > 1 && format!(" {title} ").contains(&format!(" {phrase} ")) {
-        score += 0.25;
-    } else if p.keyword_phrases.iter().any(|k| k == phrase) {
-        score += 0.2;
-    }
+    let score = tally.total / tally.counted as f64 + title_bonus(p, tokens, phrase);
     if score < MIN_QUALITY {
         return None;
     }
     let tier = if score >= WHOLE + EXACT_TITLE_BONUS {
         3
-    } else if strong {
+    } else if tally.strong {
         2
     } else {
-        u8::from(any_word_start)
+        u8::from(tally.any_word_start)
     };
-    // A keyword note comes before a description note; the sort is stable.
-    notes.sort_by_key(|(index, _)| u8::from(p.fields[*index].role != Role::Keyword));
+    let note = first_note(p, &mut tally.notes, &tally.title_ranges);
     let section = p
         .fields
         .iter()
         .find(|f| f.role == Role::Section)
         .expect("every entry has a section field");
-    let note = match notes.first() {
-        Some((index, ranges)) if title_ranges.is_empty() => {
-            let folded = &p.fields[*index].folded;
-            Some(SearchNote {
-                text: folded.raw.clone(),
-                ranges: to_source(folded, ranges),
-            })
-        }
-        _ => None,
-    };
     Some(Scored {
         hit: SearchHit {
             entry: Arc::clone(&p.entry),
             score,
             tier,
-            title: to_source(&p.fields[0].folded, &title_ranges),
-            section: to_source(&section.folded, &section_ranges),
+            title: to_source(&p.fields[0].folded, &tally.title_ranges),
+            section: to_source(&section.folded, &tally.section_ranges),
             note,
         },
-        whole,
-        strong,
+        whole: tally.whole,
+        strong: tally.strong,
         order,
         title_length: p.title_length,
-        via_pane,
+        via_pane: tally.via_pane,
     })
 }
 
