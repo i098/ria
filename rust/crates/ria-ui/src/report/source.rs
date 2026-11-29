@@ -20,8 +20,8 @@ use std::path::PathBuf;
 
 use ria_state::kernel::Number;
 use ria_state::report::{
-    AttachmentKey, Recording, ReportDraftAttach, ReportDraftKind, SentReport, SentReportAvatar,
-    State, StateLocal, Trace, UploadState,
+    AttachmentKey, Recording, ReportDraft, ReportDraftAttach, ReportDraftKind, SentReport,
+    SentReportAvatar, State, StateLocal, Trace, UploadState,
 };
 use rune::{Player, TextEdit};
 
@@ -477,66 +477,15 @@ impl ReportSource {
     pub fn apply(&mut self, action: ReportAction) -> bool {
         let store = &mut self.store;
         match action {
-            ReportAction::SetKind(kind) => {
-                // A trace belongs to a slow report only (actions.ts:118).
-                store.draft.trace = kind == ReportDraftKind::Slow && store.draft.trace;
-                store.draft.kind = kind;
-            }
-            ReportAction::SetWatch(on) => store.draft.watch = on,
-            ReportAction::SetTrace(on) => store.draft.trace = on,
-            ReportAction::SetIncludePages(on) => store.draft.include_pages = on,
-            ReportAction::SetAttach(key, on) => {
-                let attach = &mut store.draft.attach;
-                match key {
-                    AttachmentKey::System => attach.system = on,
-                    AttachmentKey::Errors => attach.errors = on,
-                    AttachmentKey::Settings => attach.settings = on,
-                    AttachmentKey::Page => attach.page = on,
-                }
-            }
-            ReportAction::SetAttachedOpen(open) => {
-                store.attached_open = open;
-                // An open checklist hides the player (RecordSection.tsx:36).
-                if open {
-                    self.watch(false);
-                }
-            }
-            ReportAction::SetPreview(on) => {
-                store.preview = on;
-                store.attached_open = false;
-            }
-            ReportAction::Watch(on) => {
-                if on {
-                    self.store.attached_open = false;
-                }
-                self.watch(on);
-            }
-            ReportAction::StartRecording => {
-                if !self.can_record {
-                    return false;
-                }
-                self.watch(false);
-                let store = &mut self.store;
-                let include_pages = store.draft.include_pages && !self.private_window;
-                store.recording = Recording::Ready {
-                    path: sample_clip_path().display().to_string(),
-                    thumbnail: None,
-                    seconds: Number(SAMPLE_SECONDS),
-                    bytes: Number(SAMPLE_CLIP.len() as f64),
-                    include_pages,
-                    picture_in_picture: Some(false),
-                    withheld_windows: None,
-                };
-                store.trace = if store.draft.kind == ReportDraftKind::Slow && store.draft.trace {
-                    Trace::Ready {
-                        path: String::new(),
-                        bytes: Number(48_128.0),
-                        seconds: Number(SAMPLE_SECONDS),
-                    }
-                } else {
-                    Trace::None
-                };
-            }
+            ReportAction::SetKind(_)
+            | ReportAction::SetWatch(_)
+            | ReportAction::SetTrace(_)
+            | ReportAction::SetIncludePages(_)
+            | ReportAction::SetAttach(..) => set_draft(&mut store.draft, action),
+            ReportAction::SetAttachedOpen(_)
+            | ReportAction::SetPreview(_)
+            | ReportAction::Watch(_) => self.set_view(action),
+            ReportAction::StartRecording => self.start_recording(),
             ReportAction::DiscardRecording => {
                 self.watch(false);
                 self.player = None;
@@ -544,13 +493,7 @@ impl ReportSource {
             }
             ReportAction::Send => self.send(),
             ReportAction::Close => {
-                self.watch(false);
-                if self.store.sent.is_some() {
-                    self.reset();
-                } else {
-                    self.store.attached_open = false;
-                    self.store.preview = false;
-                }
+                self.close();
                 return true;
             }
             ReportAction::Finish => {
@@ -563,6 +506,69 @@ impl ReportSource {
             ReportAction::Upload(upload) => store.upload = upload,
         }
         false
+    }
+
+    /// Opens or closes the checklist, the payload preview and the player; only one shows at a time.
+    fn set_view(&mut self, action: ReportAction) {
+        match action {
+            ReportAction::SetAttachedOpen(open) => {
+                self.store.attached_open = open;
+                // An open checklist hides the player (RecordSection.tsx:36).
+                if open {
+                    self.watch(false);
+                }
+            }
+            ReportAction::SetPreview(on) => {
+                self.store.preview = on;
+                self.store.attached_open = false;
+            }
+            ReportAction::Watch(on) => {
+                if on {
+                    self.store.attached_open = false;
+                }
+                self.watch(on);
+            }
+            _ => {}
+        }
+    }
+
+    /// Attaches the sample clip, and a trace for a slow report, as a finished recording would.
+    fn start_recording(&mut self) {
+        if !self.can_record {
+            return;
+        }
+        self.watch(false);
+        let store = &mut self.store;
+        let include_pages = store.draft.include_pages && !self.private_window;
+        store.recording = Recording::Ready {
+            path: sample_clip_path().display().to_string(),
+            thumbnail: None,
+            seconds: Number(SAMPLE_SECONDS),
+            bytes: Number(SAMPLE_CLIP.len() as f64),
+            include_pages,
+            picture_in_picture: Some(false),
+            withheld_windows: None,
+        };
+        store.trace = if store.draft.kind == ReportDraftKind::Slow && store.draft.trace {
+            Trace::Ready {
+                path: String::new(),
+                bytes: Number(48_128.0),
+                seconds: Number(SAMPLE_SECONDS),
+            }
+        } else {
+            Trace::None
+        };
+    }
+
+    /// Closes the sheet: a sent report starts a new draft, an unsent one keeps its draft.
+    fn close(&mut self) {
+        self.watch(false);
+        if self.store.sent.is_some() {
+            self.reset();
+        } else {
+            self.store.attached_open = false;
+            self.store.preview = false;
+        }
     }
 
     fn watch(&mut self, on: bool) {
@@ -624,6 +630,27 @@ impl ReportSource {
             sharing: self.sharing,
             ..fresh
         };
+    }
+}
+
+/// Applies an action that only changes a field of the draft.
+fn set_draft(draft: &mut ReportDraft, action: ReportAction) {
+    match action {
+        ReportAction::SetKind(kind) => {
+            // A trace belongs to a slow report only (actions.ts:118).
+            draft.trace = kind == ReportDraftKind::Slow && draft.trace;
+            draft.kind = kind;
+        }
+        ReportAction::SetWatch(on) => draft.watch = on,
+        ReportAction::SetTrace(on) => draft.trace = on,
+        ReportAction::SetIncludePages(on) => draft.include_pages = on,
+        ReportAction::SetAttach(key, on) => match key {
+            AttachmentKey::System => draft.attach.system = on,
+            AttachmentKey::Errors => draft.attach.errors = on,
+            AttachmentKey::Settings => draft.attach.settings = on,
+            AttachmentKey::Page => draft.attach.page = on,
+        },
+        _ => {}
     }
 }
 
