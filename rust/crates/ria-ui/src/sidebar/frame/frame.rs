@@ -16,6 +16,7 @@
 //!   their profile. The scroll offset of the list is not read yet, so the frame keeps it at 0.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 use ria_state::browser::SidebarSide;
 use ria_state::shared::window_chrome::{WINDOW_CHROME, caption_room};
@@ -462,7 +463,7 @@ fn open_menu(at: PointerPress) {
 /// The footer of the sidebar (`Sidebar.tsx:176-190`): the bottom field, the profile dots and the downloads button.
 fn footer_view<S: Host>(
     f: &SidebarFixture,
-    theme: &Theme,
+    theme: &Rc<Theme>,
     mode: HeaderMode,
     width: f32,
     footer: f32,
@@ -500,7 +501,7 @@ fn footer_view<S: Host>(
 /// and the downloads button.
 fn header_view<S: Host>(
     f: &SidebarFixture,
-    theme: &Theme,
+    theme: &Rc<Theme>,
     mode: HeaderMode,
     width: f32,
     header: f32,

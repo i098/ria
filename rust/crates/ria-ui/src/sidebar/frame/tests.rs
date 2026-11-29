@@ -383,18 +383,18 @@ fn a_new_target_before_the_frame_asks_for_one_frame_and_reveals_the_selected_tab
         !reveal.target(Some("switched"), None, false),
         "one frame for both targets"
     );
-    let mut asked = Vec::new();
+    let asked = std::cell::RefCell::new(Vec::new());
     reveal.reveal(
         300.0,
         0.0,
         0.0,
         |id| {
-            asked.push(id.to_owned());
+            asked.borrow_mut().push(id.to_owned());
             None
         },
         false,
     );
-    assert_eq!(asked, ["switched"]);
+    assert_eq!(*asked.borrow(), ["switched"]);
 }
 
 #[test]
