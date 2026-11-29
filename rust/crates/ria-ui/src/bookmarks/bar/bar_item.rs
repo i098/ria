@@ -3,32 +3,38 @@
 // This file is a Rust port of that file, with changes.
 
 //! A chip of the bookmarks bar (`BarItem`), its button (`BarButton`), the chip frame and plates (`Chip`), its icon
-//! (`ChipIcon`) and the Import bookmarks button (`ImportButton`).
+//! (`ChipIcon`), the Import bookmarks button (`ImportButton`), and the press, the hover and the drag of a chip.
 //!
 //! Changes from Ardia:
 //! - `useBookmarkDragResponder` is a Rune `on_drag` on the chip: Rune sends the press, the moves and the release,
 //!   and the drag starts once the pointer has moved `bookmarksBar.dragStart` points. The grab is the press point
 //!   in the chip. A cancelled gesture (`Drag::cancelled`, the terminate of a PanResponder) moves nothing.
+//! - The spring delay of a folder under the drag asks Rune to send the move again when the delay is over
+//!   ([`Tx::drag_repeat_after`]): the drag needs no poll.
 //! - Rune draws the hover and press plate as element tracks (`El::hover`, `El::press`) with the `useEased` timing;
 //!   the plate of an open folder or of a drop target is a layer that eases in over the chip.
 //! - `measureRect` is the window rectangle each chip reports through `on_layout` into [`BarUi::rects`].
+//! - A link chip with a title has a tooltip of two rows, the title and the URL. Ardia has one tooltip with a line
+//!   break.
 //! - A press on a link opens it through [`BookmarkBarAction::Open`]; the current-tab mode also loads it in the
 //!   active tab through `Host::tab`. The folder overlay and the context menu open their scaffold routes
 //!   (`Route::BookmarkFolderMenus`, `Route::ContextMenus`); their presenters read the request from the source.
 //!
 //! [`BarUi::rects`]: super::source::BarUi::rects
+//! [`Tx::drag_repeat_after`]: rune::Tx::drag_repeat_after
 
-use std::time::Instant;
+use std::time::Duration;
 
-use rune::{Drag, El, Mods, Phase, Tx, el, row};
+use ria_state::bookmarks::OpenMode;
 use ria_state::browser::BookmarkNode;
+use rune::{Drag, El, Mods, Phase, Tx, el, row};
 
 use super::chip_frame::chip_frame;
 use super::motion::{eased, slide};
 use super::size::bar_size;
 use super::source::{
-    BarDrag, BookmarkBarAction, BookmarkBarSource, MenuTarget, PlaceholderBar, move_target, open_mode_for,
-    with_source,
+    BarDrag, BookmarkBarAction, DropSpot, MenuTarget, PlaceholderBar, move_target, open_mode_for,
+    spring_open, with_source,
 };
 use super::tokens::{BarText, bookmarks_bar};
 use crate::favicon::{FaviconProps, PlaceholderFavicons, favicon};
@@ -38,7 +44,6 @@ use crate::ui::controls::button::press_over;
 use crate::ui::primitives::{Text, symbol};
 use crate::ui::theme::look::{TypeSize, WeightName};
 use crate::ui::theme::use_theme;
-use ria_state::bookmarks::OpenMode;
 
 /// The profile of the fixture window (`useBookmarkProfileId`).
 const PROFILE: &str = "default";
@@ -46,7 +51,10 @@ const PROFILE: &str = "default";
 /// The icon of a chip: a site favicon or a symbol (`ChipIcon` props).
 #[derive(Clone, Debug, PartialEq)]
 pub enum ChipIcon {
-    Favicon { url: String, favicon: Option<String> },
+    Favicon {
+        url: String,
+        favicon: Option<String>,
+    },
     Symbol(&'static str),
 }
 
@@ -56,10 +64,20 @@ pub struct BarButton {
     pub key: String,
     pub title: String,
     pub icon: Option<ChipIcon>,
-    pub tooltip: Option<String>,
+    /// The rows of the tooltip (`tooltip`): the help, then its detail rows.
+    pub tooltip: Vec<String>,
     pub width: Option<f32>,
     pub active: bool,
     pub drop_ring: bool,
+}
+
+/// How a folder panel opens: `toggleFolderMenu` from a press, or `openFolderMenu` from a hover and after the
+/// spring delay of a drag (`openFrom(…, toggle)`, `BookmarksBar.tsx:238-243`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FolderOpen {
+    Toggle,
+    Hover,
+    Sprung,
 }
 
 impl BarButton {
@@ -68,7 +86,7 @@ impl BarButton {
             key: key.into(),
             title: String::new(),
             icon: None,
-            tooltip: None,
+            tooltip: Vec::new(),
             width: None,
             active: false,
             drop_ring: false,
@@ -77,16 +95,22 @@ impl BarButton {
 
     /// The chip, pressing `on_press` with the modifiers of the click.
     pub fn build<S: Host>(self, on_press: impl Fn(&mut S, Mods) + 'static) -> El {
-        let label = if self.title.is_empty() { self.tooltip.clone().unwrap_or_default() } else { self.title.clone() };
+        let label = if self.title.is_empty() {
+            self.tooltip.first().cloned().unwrap_or_default()
+        } else {
+            self.title.clone()
+        };
         let key = self.key.clone();
         let mut chip = chip(&self)
             .key(format!("bar-chip-{}", self.key))
             .role("button")
             .label(label)
-            .on_layout(move |_: &mut S, rect| with_source(|bar| bar.ui.rects.insert(key.clone(), rect)).map_or((), drop))
+            .on_layout(move |_: &mut S, rect| with_source(|bar| bar.ui.report(&key, rect)))
             .on_press_tx(move |s: &mut S, tx: &mut Tx| on_press(s, tx.mods()));
-        if let Some(tip) = self.tooltip {
-            chip = chip.help(tip);
+        let mut rows = self.tooltip.iter();
+        if let Some(help) = rows.next() {
+            chip = chip.help(help.as_str());
+            chip = rows.fold(chip, |chip, row| chip.help_row(row.as_str()));
         }
         chip
     }
@@ -107,7 +131,11 @@ fn chip(b: &BarButton) -> El {
         .w_full()
         .h_full()
         .radius(radius)
-        .fill(if b.active { theme.toolbar_pressed } else { theme.toolbar_hover })
+        .fill(if b.active {
+            theme.toolbar_pressed
+        } else {
+            theme.toolbar_hover
+        })
         .opacity(if forced { 1.0 } else { 0.0 })
         .opacity_motion(eased(forced));
     let ring = el()
@@ -145,7 +173,14 @@ fn chip(b: &BarButton) -> El {
             BarText::Small => TypeSize::Small,
             BarText::Body => TypeSize::Body,
         };
-        out = out.child(Text::new(&b.title).size(text).tone(|r| r.text_tab).lines(1).build().shrink());
+        out = out.child(
+            Text::new(b.title.as_str())
+                .size(text)
+                .tone(|r| r.text_tab)
+                .lines(1)
+                .build()
+                .shrink(),
+        );
     }
     out
 }
@@ -156,7 +191,10 @@ fn chip_icon(icon: &ChipIcon) -> El {
     let theme = use_theme();
     let size = bar_size();
     match icon {
-        ChipIcon::Favicon { url, favicon: image } => {
+        ChipIcon::Favicon {
+            url,
+            favicon: image,
+        } => {
             let mut props = FaviconProps::new(url.clone());
             props.favicon = image.clone();
             props.size = size.favicon;
@@ -171,12 +209,24 @@ fn chip_icon(icon: &ChipIcon) -> El {
     }
 }
 
+/// `tooltip` (`BarItem.tsx:110`): the URL alone for a link without a title, else the title and the URL. A folder
+/// has no tooltip.
+fn tooltip_rows(title: &str, url: Option<&str>) -> Vec<String> {
+    let mut rows = match url {
+        Some(url) if title.is_empty() => vec![url.to_owned()],
+        Some(url) => vec![title.to_owned(), url.to_owned()],
+        None => Vec::new(),
+    };
+    rows.retain(|row| !row.is_empty());
+    rows
+}
+
 /// `ImportButton` (`BarItem.tsx:198-206`): opens Import; its context menu offers to hide it.
 pub fn import_button<S: Host>() -> El {
     let mut button = BarButton::new("import");
     button.title = "Import bookmarks".into();
     button.icon = Some(ChipIcon::Symbol("rectangle.portrait.and.arrow.right"));
-    button.tooltip = Some("Add bookmarks from another browser".into());
+    button.tooltip = vec!["Add bookmarks from another browser".into()];
     button
         .build(|s: &mut S, _| {
             s.ui_mut().open(Route::Import);
@@ -190,18 +240,39 @@ pub fn context_menu<S: Host>(s: &mut S, target: MenuTarget) {
     s.ui_mut().open(Route::ContextMenus);
 }
 
-/// Toggle or open the level-0 folder panel of `parent` from `anchor_key`, and show or hide the folder overlay.
-pub fn open_folder<S: Host>(s: &mut S, parent: &str, from: usize, anchor_key: &str, toggle: bool) {
+/// Open the level-0 folder panel of `parent` from `anchor_key`, and show or hide the folder overlay.
+pub fn open_folder<S: Host>(
+    s: &mut S,
+    parent: &str,
+    from: usize,
+    anchor_key: &str,
+    how: FolderOpen,
+) {
     let open = with_source(|bar| {
-        let Some(&anchor) = bar.ui.rects.get(anchor_key) else {
+        let Some(anchor) = bar.ui.rect(anchor_key) else {
             return bar.open_folder.is_some();
         };
         let parent = parent.to_owned();
-        bar.act(if toggle {
-            BookmarkBarAction::ToggleFolder { parent, from, anchor }
-        } else {
-            BookmarkBarAction::OpenFolder { parent, from, anchor, sprung: false }
-        });
+        let request = match how {
+            FolderOpen::Toggle => BookmarkBarAction::ToggleFolder {
+                parent,
+                from,
+                anchor,
+            },
+            FolderOpen::Hover => BookmarkBarAction::OpenFolder {
+                parent,
+                from,
+                anchor,
+                sprung: false,
+            },
+            FolderOpen::Sprung => BookmarkBarAction::OpenFolder {
+                parent,
+                from,
+                anchor,
+                sprung: true,
+            },
+        };
+        bar.act(request);
         bar.open_folder.is_some()
     });
     let ui = s.ui_mut();
@@ -212,10 +283,23 @@ pub fn open_folder<S: Host>(s: &mut S, parent: &str, from: usize, anchor_key: &s
     }
 }
 
+/// `closeFolderMenus` after a drop on the bar: the folder menus hide.
+fn close_folders<S: Host>(s: &mut S) {
+    with_source(|bar| bar.act(BookmarkBarAction::CloseFolders));
+    s.ui_mut()
+        .overlays
+        .retain(|r| *r != Route::BookmarkFolderMenus);
+}
+
 /// `openUrl(url, windowId, openModeFor(e))`. The current-tab mode loads the link in the active tab.
 fn open_link<S: Host>(s: &mut S, url: &str, mods: Mods, middle: bool) {
     let mode = open_mode_for(mods, middle);
-    with_source(|bar| bar.act(BookmarkBarAction::Open { url: url.to_owned(), mode }));
+    with_source(|bar| {
+        bar.act(BookmarkBarAction::Open {
+            url: url.to_owned(),
+            mode,
+        })
+    });
     if mode == OpenMode::Current {
         s.tab(TabAction::Go(url.to_owned()));
     }
@@ -224,7 +308,12 @@ fn open_link<S: Host>(s: &mut S, url: &str, mods: Mods, middle: bool) {
 /// The title, the URL and the folder flag of a node.
 pub fn node_parts(node: &BookmarkNode) -> (&str, Option<&str>, Option<&str>) {
     match node {
-        BookmarkNode::Url { title, url, favicon, .. } => (title, Some(url), favicon.as_deref()),
+        BookmarkNode::Url {
+            title,
+            url,
+            favicon,
+            ..
+        } => (title, Some(url), favicon.as_deref()),
         BookmarkNode::Folder { title, .. } => (title, None, None),
     }
 }
@@ -240,37 +329,43 @@ pub fn bar_item<S: Host>(bar: &PlaceholderBar, id: &str, hidden: bool, offset: f
     let mut button = BarButton::new(id);
     button.title = trimmed.to_owned();
     button.icon = Some(match url {
-        Some(url) => ChipIcon::Favicon { url: url.to_owned(), favicon: image.map(Into::into) },
+        Some(url) => ChipIcon::Favicon {
+            url: url.to_owned(),
+            favicon: image.map(Into::into),
+        },
         None => ChipIcon::Symbol("folder"),
     });
-    // `BarItem.tsx:110`: the URL alone for an untitled link, else the title and the URL.
-    button.tooltip = Some(match url {
-        Some(url) if !trimmed.is_empty() => format!("{title}\n{url}"),
-        Some(url) => url.to_owned(),
-        None => title.to_owned(),
-    });
+    button.tooltip = tooltip_rows(trimmed, url);
     button.active = bar.open_folder.as_deref() == Some(id);
-    button.drop_ring = bar.ui.spot == Some(super::source::DropSpot::Into(id.to_owned()));
-    let (press_id, middle_url, drag_id) = (id.to_owned(), url.map(str::to_owned), id.to_owned());
+    button.drop_ring = bar.ui.spot == Some(DropSpot::Into(id.to_owned()));
+    let (press_id, middle_url, drag_id, menu_id) = (
+        id.to_owned(),
+        url.map(str::to_owned),
+        id.to_owned(),
+        id.to_owned(),
+    );
     let press_url = middle_url.clone();
-    let menu_id = id.to_owned();
     let mut chip = button
         .build(move |s: &mut S, mods| match &press_url {
             Some(url) => open_link(s, url, mods, false),
-            None => open_folder(s, &press_id, 0, &press_id, true),
+            None => open_folder(s, &press_id, 0, &press_id, FolderOpen::Toggle),
         })
-        .on_secondary_press(move |s: &mut S, _, _| context_menu(s, MenuTarget::Node(menu_id.clone())))
+        .on_secondary_press(move |s: &mut S, _, _| {
+            context_menu(s, MenuTarget::Node(menu_id.clone()))
+        })
         .on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| drag_chip(s, &drag_id, d, tx));
     if let Some(url) = middle_url {
-        chip = chip.on_middle_press(move |s: &mut S, tx: &mut Tx| open_link(s, &url, tx.mods(), true));
+        chip =
+            chip.on_middle_press(move |s: &mut S, tx: &mut Tx| open_link(s, &url, tx.mods(), true));
     }
     if folder {
         // `BarItem.tsx:100`: a hover switches folders only while a menu is open and no drag runs.
         let hover_id = id.to_owned();
         chip = chip.on_hover_change(move |s: &mut S, on, _| {
-            let switch = on && with_source(|bar| bar.ui.drag.is_none() && bar.open_folder.is_some());
+            let switch =
+                on && with_source(|bar| bar.ui.drag.is_none() && bar.open_folder.is_some());
             if switch {
-                open_folder(s, &hover_id, 0, &hover_id, false);
+                open_folder(s, &hover_id, 0, &hover_id, FolderOpen::Hover);
             }
         });
     }
@@ -287,37 +382,68 @@ pub fn bar_item<S: Host>(bar: &PlaceholderBar, id: &str, hidden: bool, offset: f
 }
 
 /// The drag of a chip (`useBookmarkDragResponder`): start past the threshold, follow the pointer through the drop
-/// zone of the bar, open a folder after the spring delay, and move the bookmark on release.
-fn drag_chip<S: Host>(_s: &mut S, id: &str, d: &mut Drag, tx: &mut Tx) {
-    let now = Instant::now();
+/// zone of the bar, and open a folder after the spring delay.
+fn drag_chip<S: Host>(s: &mut S, id: &str, d: &mut Drag, tx: &mut Tx) {
+    let now = tx.clock();
     let at = d.window_point();
+    let (mut sprung, mut dropped) = (None, false);
     with_source(|bar| match d.phase {
         Phase::Down => {}
         Phase::Move => {
             if bar.ui.drag.is_none() {
+                // `onMoveShouldSetPanResponder`: the drag starts past `bookmarksBar.dragStart`.
                 if d.dx.hypot(d.dy) <= bookmarks_bar::DRAG_START {
                     return;
                 }
                 let sidebar_edge = bar.sidebar_edge();
-                bar.ui.drag = Some(BarDrag { id: id.to_owned(), grab: [d.start_x, d.start_y], at, sidebar_edge });
+                bar.ui.drag = Some(BarDrag {
+                    id: id.to_owned(),
+                    grab: [d.start_x, d.start_y],
+                    at,
+                    sidebar_edge,
+                });
             }
             if let Some(drag) = &mut bar.ui.drag {
                 drag.at = at;
             }
-            let spot = super::bar::spot_at(bar, at, Some(id));
-            bar.ui.set_spot(spot, now);
-            super::bar::spring_open_due(bar, now);
-            tx.wake_after(super::source::spring_open());
+            sprung = super::bar::track(bar, at, Some(id), now);
+            // The delay runs while the pointer rests: Rune sends this move again when it is over.
+            tx.drag_repeat_after(Duration::from_secs_f64(spring_open()));
         }
-        Phase::Up => {
-            let spot = bar.ui.spot.clone();
-            let dropped = bar.ui.drag.is_some() && !d.cancelled();
-            bar.ui.end_drag();
-            if let (true, Some(spot)) = (dropped, spot)
-                && let Some((parent, index)) = move_target(&bar.bookmarks, id, &spot)
-            {
-                bar.act(BookmarkBarAction::Move { id: id.to_owned(), parent, index });
-            }
-        }
+        Phase::Up => dropped = drop_chip(bar, id, at, now, d.cancelled()),
     });
+    if let Some(folder) = sprung {
+        open_folder(s, &folder, 0, &folder, FolderOpen::Sprung);
+    }
+    if dropped {
+        close_folders(s);
+    }
+}
+
+/// `endBookmarkDrag(commit)` (`barDrag.ts:111-125`): the drop moves the bookmark and closes the folder menus. A
+/// cancelled gesture moves nothing. Returns whether the pointer released on a drop spot.
+fn drop_chip(bar: &mut PlaceholderBar, id: &str, at: [f32; 2], now: f64, cancelled: bool) -> bool {
+    // The release of a chip that does not drag ends nothing.
+    if !bar.ui.drag.as_ref().is_some_and(|drag| drag.id == id) {
+        return false;
+    }
+    let commit = !cancelled;
+    if commit {
+        super::bar::track(bar, at, Some(id), now);
+        let moved = bar
+            .ui
+            .spot
+            .as_ref()
+            .and_then(|spot| move_target(&bar.bookmarks, id, spot));
+        if let Some((parent, index)) = moved {
+            bar.act(BookmarkBarAction::Move {
+                id: id.to_owned(),
+                parent,
+                index,
+            });
+        }
+    }
+    let dropped = commit && bar.ui.spot.is_some();
+    bar.ui.end_drag();
+    dropped
 }

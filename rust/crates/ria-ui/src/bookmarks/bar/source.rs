@@ -9,19 +9,17 @@
 //!   reads them through [`BookmarkBarSource`] and posts its requests as [`BookmarkBarAction`]s. [`PlaceholderBar`]
 //!   is the in-memory fixture; it applies moves and drops in memory and saves nothing.
 //! - `barFit` (`barFit.ts:12-29`), `zoneHitAt`, `roomOffsets`, `moveTarget`, `insertTarget` and `linkTitle`
-//!   (`barDrop.ts`), `openModeFor` (`actions.ts:13-18`), `bookmarksBarShown` (`BookmarksBar.tsx:41-44`) and
-//!   `dropLineX` (`BookmarksBar.tsx:240-252`) are here, with the bar's view state ([`BarUi`]): the measured chip
-//!   widths and rectangles, the drag and the drop spot. Ardia keeps those in module maps, `useBarDrag` and refs.
+//!   `dropLineX` (`BookmarksBar.tsx:245-257`) are here, with the bar's view state ([`BarUi`]): the measured
+//!   rectangles, the drag, the drop spot and the spring timer. Ardia keeps those in module maps, `useBarDrag` and refs.
 //! - A rectangle is `[x, y, w, h]` in window points, as Rune's `on_layout` reports it, not a `MenuRect`.
 
 use std::cell::RefCell;
 use std::collections::HashMap;
-use std::time::{Duration, Instant};
 
-use rune::{Color, Mods};
 use ria_state::bookmarks::OpenMode;
 use ria_state::browser::{BookmarkNode, Bookmarks, SidebarSide};
 use ria_state::settings::SettingsBookmarksBar;
+use rune::{Color, Mods};
 
 use super::tokens::bookmarks_bar::SPRING_OPEN_MS;
 
@@ -71,15 +69,33 @@ pub enum BookmarkBarAction {
     /// `openUrl(url, windowId, mode)`.
     Open { url: String, mode: OpenMode },
     /// `toggleFolderMenu`: a press on a folder chip, on Other Bookmarks or on More bookmarks.
-    ToggleFolder { parent: String, from: usize, anchor: [f32; 4] },
+    ToggleFolder {
+        parent: String,
+        from: usize,
+        anchor: [f32; 4],
+    },
     /// `openFolderMenu` at level 0: a hover while a menu is open, or a spring open under a drag (`sprung`).
-    OpenFolder { parent: String, from: usize, anchor: [f32; 4], sprung: bool },
+    OpenFolder {
+        parent: String,
+        from: usize,
+        anchor: [f32; 4],
+        sprung: bool,
+    },
     /// `openBarMenu` or `openImportButtonMenu`.
     ContextMenu(MenuTarget),
     /// `moveBookmark` at the end of a drag.
-    Move { id: String, parent: String, index: usize },
+    Move {
+        id: String,
+        parent: String,
+        index: usize,
+    },
     /// `dropLinksAt`: links dropped from outside the app.
-    DropLinks { links: Vec<DroppedLink>, spot: DropSpot },
+    DropLinks {
+        links: Vec<DroppedLink>,
+        spot: DropSpot,
+    },
+    /// `closeFolderMenus` (`barDrag.ts:124`): the folder menus hide, as after a drop on the bar.
+    CloseFolders,
 }
 
 /// The data and the actions of the bookmarks bar. A store replaces [`PlaceholderBar`] with its own implementation.
@@ -100,6 +116,9 @@ pub trait BookmarkBarSource {
     fn site_color(&self) -> Option<Color>;
     /// The level-0 folder panel that shows (`useFolderMenus` panels, level 0, not retained).
     fn open_folder(&self) -> Option<String>;
+    /// The window asks for the layout placeholder (`BookmarksBar` prop `placeholder`): the bar keeps its height
+    /// and draws nothing.
+    fn placeholder(&self) -> bool;
     /// Run a request.
     fn act(&mut self, action: BookmarkBarAction);
     /// The requests run so far, the first first.
@@ -166,11 +185,19 @@ pub fn bar_fit(
     }
     let mounted = starts.len();
     if mounted == ids.len() && ends.iter().all(|&end| end <= room) {
-        return BarFit { mounted, shown: mounted, starts };
+        return BarFit {
+            mounted,
+            shown: mounted,
+            starts,
+        };
     }
     let limit = room - chevron;
     let shown = ends.iter().take_while(|&&end| end <= limit).count();
-    BarFit { mounted, shown, starts }
+    BarFit {
+        mounted,
+        shown,
+        starts,
+    }
 }
 
 /// A chip as a drop zone sees it (`ZoneItem`, `barDrop.ts:6`).
@@ -191,28 +218,52 @@ pub fn zone_hit_at(items: &[ZoneItem], at: f32, dragged: Option<&str>, gap: f32)
         if Some(i) == from {
             continue;
         }
-        let start = item.start - if from.is_some_and(|f| i > f) { removed } else { 0.0 };
+        let start = item.start
+            - if from.is_some_and(|f| i > f) {
+                removed
+            } else {
+                0.0
+            };
         if item.folder && at > start + item.size * 0.25 && at < start + item.size * 0.75 {
             return DropSpot::Into(item.id.clone());
         }
         if at < start + item.size / 2.0 {
-            return DropSpot::Slot { parent: String::new(), slot: i };
+            return DropSpot::Slot {
+                parent: String::new(),
+                slot: i,
+            };
         }
     }
-    DropSpot::Slot { parent: String::new(), slot: items.len() }
+    DropSpot::Slot {
+        parent: String::new(),
+        slot: items.len(),
+    }
 }
 
 /// `roomOffsets` (`barDrop.ts:26-34`): the chips after the dragged one close its room, the chips from the slot on
 /// open `width` for the drop.
-pub fn room_offsets(ids: &[String], dragged: Option<&str>, slot: Option<usize>, width: f32) -> Vec<f32> {
+pub fn room_offsets(
+    ids: &[String],
+    dragged: Option<&str>,
+    slot: Option<usize>,
+    width: f32,
+) -> Vec<f32> {
     let from = dragged.and_then(|d| ids.iter().position(|id| id == d));
     (0..ids.len())
         .map(|i| {
             if Some(i) == from {
                 return 0.0;
             }
-            let pulled = if from.is_some_and(|f| i > f) { -width } else { 0.0 };
-            let pushed = if slot.is_some_and(|s| i >= s) { width } else { 0.0 };
+            let pulled = if from.is_some_and(|f| i > f) {
+                -width
+            } else {
+                0.0
+            };
+            let pushed = if slot.is_some_and(|s| i >= s) {
+                width
+            } else {
+                0.0
+            };
             pulled + pushed
         })
         .collect()
@@ -220,7 +271,14 @@ pub fn room_offsets(ids: &[String], dragged: Option<&str>, slot: Option<usize>, 
 
 /// `dropLineX` (`BookmarksBar.tsx:240-252`): the x of the insertion line, half the room before the first chip at
 /// or after the slot, else half the room after the last chip before it. `frames` holds each chip's start and width.
-pub fn drop_line_x(ids: &[String], frames: &[(f32, f32)], offsets: &[f32], dragged: Option<&str>, slot: usize, room: f32) -> f32 {
+pub fn drop_line_x(
+    ids: &[String],
+    frames: &[(f32, f32)],
+    offsets: &[f32],
+    dragged: Option<&str>,
+    slot: usize,
+    room: f32,
+) -> f32 {
     let skip = |i: usize| dragged == Some(ids[i].as_str());
     if let Some(i) = (slot..ids.len()).find(|&i| !skip(i)) {
         return frames[i].0 + offsets[i] - room / 2.0;
@@ -233,7 +291,7 @@ pub fn drop_line_x(ids: &[String], frames: &[(f32, f32)], offsets: &[f32], dragg
 
 fn parent_of(node: &BookmarkNode) -> Option<&str> {
     match node {
-        BookmarkNode::Url { parent_id, .. } => Some(parent_id),
+        BookmarkNode::Url { parent_id, .. } => Some(parent_id.as_str()),
         BookmarkNode::Folder { parent_id, .. } => parent_id.as_deref(),
     }
 }
@@ -246,10 +304,11 @@ pub fn children_of<'a>(b: &'a Bookmarks, id: &str) -> &'a [String] {
     }
 }
 
-/// `isWithin` (`bookmarks.ts`): `id` is `ancestor` or below it.
-fn is_within(b: &Bookmarks, mut id: &str, ancestor: &str) -> bool {
+/// `isWithin` (`bookmarks.ts`): `id` is `of` or below it. A drop never puts a node into itself or into its own
+/// subtree.
+pub fn is_within(b: &Bookmarks, mut id: &str, of: &str) -> bool {
     loop {
-        if id == ancestor {
+        if id == of {
             return true;
         }
         match b.nodes.get(id).and_then(parent_of) {
@@ -273,15 +332,18 @@ pub fn move_target(b: &Bookmarks, id: &str, spot: &DropSpot) -> Option<(String, 
     }
     match spot {
         DropSpot::Into(_) => (parent != node_parent).then(|| (parent.clone(), children.len())),
-        DropSpot::Slot { slot, .. } => {
-            slot_target(children, id, node_parent == parent, *slot).map(|index| (parent.clone(), index))
-        }
+        DropSpot::Slot { slot, .. } => slot_target(children, id, node_parent == parent, *slot)
+            .map(|index| (parent.clone(), index)),
     }
 }
 
 /// The index of a move to `slot` in `children`; `None` when the node is at that slot already (`barDrop.ts:43-47`).
 fn slot_target(children: &[String], id: &str, same_parent: bool, slot: usize) -> Option<usize> {
-    let from = if same_parent { children.iter().position(|c| c == id) } else { None };
+    let from = if same_parent {
+        children.iter().position(|c| c == id)
+    } else {
+        None
+    };
     let slot = slot.min(children.len());
     match from {
         Some(f) if slot == f || slot == f + 1 => None,
@@ -313,11 +375,13 @@ pub fn link_title(url: &str, text: Option<&str>) -> String {
         .split_once("://")
         .filter(|(scheme, _)| {
             scheme.starts_with(|c: char| c.is_ascii_alphabetic())
-                && scheme.chars().all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
+                && scheme
+                    .chars()
+                    .all(|c| c.is_ascii_alphanumeric() || "+.-".contains(c))
         })
         .map(|(_, rest)| {
             let authority = rest.split(['/', '?', '#']).next().unwrap_or("");
-            let host = authority.rsplit_once('@').map_or(authority, |(_, h)| h);
+            let host = authority.split_once('@').map_or(authority, |(_, h)| h);
             host.split(':').next().unwrap_or("")
         })
         .filter(|host| !host.is_empty());
@@ -338,58 +402,79 @@ pub struct BarDrag {
     pub sidebar_edge: SidebarEdge,
 }
 
-/// The view state of the bar: the measured chips and rectangles, the drag, the drop spot and the spring timer.
+/// The spring-open timer of the folder under a drag (`armSpring`, `barDrag.ts:69-74`).
+#[derive(Clone, Debug, PartialEq)]
+pub struct SpringOpen {
+    pub folder: String,
+    /// The clock when the drag reached the folder. `None` after the folder opened, until the drag reaches it again.
+    pub since: Option<f64>,
+}
+
+/// The view state of the bar: the measured rectangles, the drag, the drop spot and the spring timer.
 #[derive(Clone, Debug, Default)]
 pub struct BarUi {
-    /// The width of each measured chip (`itemWidths`).
-    pub widths: HashMap<String, f32>,
-    /// The window rectangle of each chip, of the bar (`bar`), of the item row (`items`), of More bookmarks
-    /// (`overflow`) and of Other Bookmarks (`other`).
+    /// The window rectangle (`[x, y, w, h]`) of each chip, of the bar (`bar`), of the item row (`items`), of More
+    /// bookmarks (`overflow`) and of Other Bookmarks (`other`).
     pub rects: HashMap<String, [f32; 4]>,
     pub drag: Option<BarDrag>,
-    /// A drag of links from outside the app, at this window point.
-    pub link_drag: Option<[f32; 2]>,
     pub spot: Option<DropSpot>,
-    /// The folder under the drag and when the drag reached it.
-    pub spring: Option<(String, Instant)>,
+    pub spring: Option<SpringOpen>,
+    /// The clock of the last frame in seconds, as the owner's poll gives it.
+    pub clock: f64,
 }
 
 impl BarUi {
-    /// The spring-open delay is over for the folder under the drag: the folder to open, once.
-    pub fn spring_due(&mut self, now: Instant) -> Option<String> {
-        let (id, since) = self.spring.as_ref()?;
-        if now.duration_since(*since) < spring_open() {
-            return None;
-        }
-        let id = id.clone();
-        self.spring = None;
-        Some(id)
+    /// A part of the bar reports its window rectangle.
+    pub fn report(&mut self, key: &str, rect: [f32; 4]) {
+        self.rects.insert(key.to_owned(), rect);
     }
 
-    /// Track the spot under a drag: a new folder under it restarts the spring timer.
-    pub fn set_spot(&mut self, spot: Option<DropSpot>, now: Instant) {
+    /// The rectangle a part reported.
+    pub fn rect(&self, key: &str) -> Option<[f32; 4]> {
+        self.rects.get(key).copied()
+    }
+
+    /// The measured width of a chip (`itemWidths`).
+    pub fn width_of(&self, id: &str) -> Option<f32> {
+        self.rect(id).map(|[_, _, w, _]| w)
+    }
+
+    /// `setSpot` with `armSpring`: a drag that reaches a folder starts the timer of that folder.
+    pub fn set_spot(&mut self, spot: Option<DropSpot>, now: f64) {
         let folder = match &spot {
-            Some(DropSpot::Into(id)) => Some(id.clone()),
+            Some(DropSpot::Into(into)) => Some(into.as_str()),
             _ => None,
         };
-        if folder.as_ref() != self.spring.as_ref().map(|(id, _)| id) {
-            self.spring = folder.map(|id| (id, now));
+        if self.spring.as_ref().map(|spring| spring.folder.as_str()) != folder {
+            self.spring = folder.map(|folder| SpringOpen {
+                folder: folder.to_owned(),
+                since: Some(now),
+            });
         }
         self.spot = spot;
     }
 
-    /// End a drag or a link drag.
+    /// The spring delay is over for the folder under the drag: the folder to open, once for each visit.
+    pub fn spring_due(&mut self, now: f64) -> Option<String> {
+        let since = self.spring.as_ref()?.since?;
+        if now - since < spring_open() {
+            return None;
+        }
+        self.spring.as_mut()?.since = None;
+        Some(self.spring.as_ref()?.folder.clone())
+    }
+
+    /// End a drag: no source, no spot and no spring timer (`finish`).
     pub fn end_drag(&mut self) {
         self.drag = None;
-        self.link_drag = None;
         self.spot = None;
         self.spring = None;
     }
 }
 
-/// `bookmarksBar.springOpenMs`.
-pub fn spring_open() -> Duration {
-    Duration::from_millis(SPRING_OPEN_MS as u64)
+/// `bookmarksBar.springOpenMs`, in seconds on the clock of the UI.
+pub fn spring_open() -> f64 {
+    f64::from(SPRING_OPEN_MS) / 1000.0
 }
 
 /// The fixture of the bar: a profile with links, nested folders, a long title, an icon-only link and a full Other
@@ -400,6 +485,8 @@ pub struct PlaceholderBar {
     pub mode: SettingsBookmarksBar,
     pub tab_url: Option<String>,
     pub import_dismissed: bool,
+    /// The window asks for the layout placeholder: the bar keeps its height and draws nothing.
+    pub placeholder: bool,
     pub site_color: Option<Color>,
     pub open_folder: Option<String>,
     pub actions: Vec<BookmarkBarAction>,
@@ -440,14 +527,26 @@ impl PlaceholderBar {
                 BAR_ROOT,
                 None,
                 "Bookmarks Bar",
-                &["gh", "work", "yt", "docs", "fig", "news", "rust", "ddg", "spotify"],
+                &[
+                    "gh", "work", "yt", "docs", "fig", "news", "rust", "ddg", "spotify",
+                ],
             ),
             link("gh", BAR_ROOT, "GitHub", "https://github.com"),
             folder("work", Some(BAR_ROOT), "Work", &["ria", "rune", "reading"]),
-            link("ria", "work", "Ria milestone", "https://github.com/i098/ria/milestone/1"),
+            link(
+                "ria",
+                "work",
+                "Ria milestone",
+                "https://github.com/i098/ria/milestone/1",
+            ),
             link("rune", "work", "Rune", "https://github.com/anomalyco/rune"),
             folder("reading", Some("work"), "Reading", &["hn"]),
-            link("hn", "reading", "Hacker News", "https://news.ycombinator.com"),
+            link(
+                "hn",
+                "reading",
+                "Hacker News",
+                "https://news.ycombinator.com",
+            ),
             link("yt", BAR_ROOT, "", "https://youtube.com"),
             link(
                 "docs",
@@ -457,7 +556,12 @@ impl PlaceholderBar {
             ),
             link("fig", BAR_ROOT, "Figma", "https://figma.com"),
             folder("news", Some(BAR_ROOT), "News", &[]),
-            link("rust", BAR_ROOT, "The Rust Book", "https://doc.rust-lang.org/book/"),
+            link(
+                "rust",
+                BAR_ROOT,
+                "The Rust Book",
+                "https://doc.rust-lang.org/book/",
+            ),
             link("ddg", BAR_ROOT, "DuckDuckGo", "https://duckduckgo.com"),
             link("spotify", BAR_ROOT, "Spotify", "https://open.spotify.com"),
             folder(OTHER_ROOT, None, "Other Bookmarks", &["notion"]),
@@ -465,11 +569,15 @@ impl PlaceholderBar {
         ];
         PlaceholderBar {
             bookmarks: Bookmarks {
-                nodes: nodes.into_iter().map(|n| (node_id(&n).to_owned(), n)).collect(),
+                nodes: nodes
+                    .into_iter()
+                    .map(|n| (node_id(&n).to_owned(), n))
+                    .collect(),
             },
             mode: SettingsBookmarksBar::Always,
             tab_url: Some("https://github.com/i098/ria".into()),
             import_dismissed: false,
+            placeholder: false,
             site_color: None,
             open_folder: None,
             actions: Vec::new(),
@@ -480,7 +588,9 @@ impl PlaceholderBar {
     /// The same profile with an empty bar and an empty Other Bookmarks.
     pub fn empty() -> PlaceholderBar {
         let mut bar = PlaceholderBar::filled();
-        bar.bookmarks.nodes.retain(|id, _| id == BAR_ROOT || id == OTHER_ROOT);
+        bar.bookmarks
+            .nodes
+            .retain(|id, _| [BAR_ROOT, OTHER_ROOT].contains(&id.as_str()));
         for root in [BAR_ROOT, OTHER_ROOT] {
             if let Some(BookmarkNode::Folder { children, .. }) = bar.bookmarks.nodes.get_mut(root) {
                 children.clear();
@@ -509,7 +619,10 @@ impl BookmarkBarSource for PlaceholderBar {
     }
 
     fn roots(&self) -> Option<Roots> {
-        Some(Roots { bar: BAR_ROOT.into(), other: OTHER_ROOT.into() })
+        Some(Roots {
+            bar: BAR_ROOT.into(),
+            other: OTHER_ROOT.into(),
+        })
     }
 
     fn mode(&self) -> SettingsBookmarksBar {
@@ -521,11 +634,18 @@ impl BookmarkBarSource for PlaceholderBar {
     }
 
     fn sidebar_edge(&self) -> SidebarEdge {
-        SidebarEdge { side: SidebarSide::Left, x: 0.0 }
+        SidebarEdge {
+            side: SidebarSide::Left,
+            x: 0.0,
+        }
     }
 
     fn import_dismissed(&self) -> bool {
         self.import_dismissed
+    }
+
+    fn placeholder(&self) -> bool {
+        self.placeholder
     }
 
     fn site_color(&self) -> Option<Color> {
@@ -539,9 +659,11 @@ impl BookmarkBarSource for PlaceholderBar {
     fn act(&mut self, action: BookmarkBarAction) {
         match &action {
             BookmarkBarAction::ToggleFolder { parent, .. } => {
-                self.open_folder = (self.open_folder.as_ref() != Some(parent)).then(|| parent.clone());
+                self.open_folder =
+                    (self.open_folder.as_ref() != Some(parent)).then(|| parent.clone());
             }
             BookmarkBarAction::OpenFolder { parent, .. } => self.open_folder = Some(parent.clone()),
+            BookmarkBarAction::CloseFolders => self.open_folder = None,
             BookmarkBarAction::Move { id, parent, index } => {
                 for node in self.bookmarks.nodes.values_mut() {
                     if let BookmarkNode::Folder { children, .. } = node {
@@ -550,7 +672,9 @@ impl BookmarkBarSource for PlaceholderBar {
                 }
                 match self.bookmarks.nodes.get_mut(id) {
                     Some(BookmarkNode::Url { parent_id, .. }) => *parent_id = parent.clone(),
-                    Some(BookmarkNode::Folder { parent_id, .. }) => *parent_id = Some(parent.clone()),
+                    Some(BookmarkNode::Folder { parent_id, .. }) => {
+                        *parent_id = Some(parent.clone())
+                    }
                     None => {}
                 }
                 self.insert(id.clone(), parent, *index);
@@ -559,7 +683,8 @@ impl BookmarkBarSource for PlaceholderBar {
                 if let Some((parent, index)) = insert_target(&self.bookmarks, spot) {
                     for (i, l) in links.iter().enumerate() {
                         let id = format!("dropped-{}", self.bookmarks.nodes.len());
-                        let node = link(&id, &parent, &link_title(&l.url, l.text.as_deref()), &l.url);
+                        let node =
+                            link(&id, &parent, &link_title(&l.url, l.text.as_deref()), &l.url);
                         self.bookmarks.nodes.insert(id.clone(), node);
                         self.insert(id, &parent, index + i);
                     }
@@ -585,11 +710,6 @@ pub fn with_source<R>(body: impl FnOnce(&mut PlaceholderBar) -> R) -> R {
     BAR.with(|bar| body(&mut bar.borrow_mut()))
 }
 
-/// Hide the Import bookmarks button (`openImportButtonMenu` "Hide Import Bookmarks Button").
-pub fn hide_import_button() {
-    with_source(|bar| bar.import_dismissed = true);
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -605,23 +725,52 @@ mod tests {
     // barFit.test.mjs
     #[test]
     fn a_bar_fits_or_hides_the_rest_behind_the_chevron() {
-        assert_eq!(fit(3, 100.0, 300.0, 0.0), BarFit { mounted: 3, shown: 3, starts: vec![0.0, 100.0, 200.0] });
+        assert_eq!(
+            fit(3, 100.0, 300.0, 0.0),
+            BarFit {
+                mounted: 3,
+                shown: 3,
+                starts: vec![0.0, 100.0, 200.0]
+            }
+        );
         let many = fit(2500, 120.0, 1000.0, 0.0);
         assert_eq!((many.mounted, many.shown), (9, 8));
         let cold = bar_fit(&ids(2500), |_| None, 1000.0, 28.0, 0.0, 14.0);
         assert_eq!(cold.mounted, (1000.0f32 / 14.0).ceil() as usize);
-        assert_eq!(fit(4, 100.0, 300.0, 0.0).shown, 2, "the chevron's room comes off only on overflow");
-        assert_eq!(fit(3, 100.0, 300.0, 2.0), BarFit { mounted: 3, shown: 2, starts: vec![0.0, 102.0, 204.0] });
-        assert_eq!(fit(2, 190.0, 150.0, 0.0), BarFit { mounted: 1, shown: 0, starts: vec![0.0] });
+        assert_eq!(
+            fit(4, 100.0, 300.0, 0.0).shown,
+            2,
+            "the chevron's room comes off only on overflow"
+        );
+        assert_eq!(
+            fit(3, 100.0, 300.0, 2.0),
+            BarFit {
+                mounted: 3,
+                shown: 2,
+                starts: vec![0.0, 102.0, 204.0]
+            }
+        );
+        assert_eq!(
+            fit(2, 190.0, 150.0, 0.0),
+            BarFit {
+                mounted: 1,
+                shown: 0,
+                starts: vec![0.0]
+            }
+        );
     }
 
     #[test]
     fn a_cold_bar_converges_once_measured() {
         let widths = [("b0", 190.0), ("b1", 40.0), ("b2", 60.0), ("b3", 120.0)];
         let list: Vec<String> = widths.iter().map(|(id, _)| (*id).into()).collect();
-        for room in [120.0, 150.0, 189.0, 190.0, 230.0, 260.0, 290.0, 318.0, 410.0] {
+        for room in [
+            120.0, 150.0, 189.0, 190.0, 230.0, 260.0, 290.0, 318.0, 410.0,
+        ] {
             let mut measured: HashMap<String, f32> = HashMap::new();
-            let run = |m: &HashMap<String, f32>| bar_fit(&list, |id| m.get(id).copied(), room, 28.0, 0.0, 14.0);
+            let run = |m: &HashMap<String, f32>| {
+                bar_fit(&list, |id| m.get(id).copied(), room, 28.0, 0.0, 14.0)
+            };
             let mut last = run(&measured);
             for pass in 0..4 {
                 for (id, w) in widths.iter().take(last.mounted) {
@@ -633,8 +782,18 @@ mod tests {
                 }
                 last = next;
             }
-            let ends: Vec<f32> = widths.iter().scan(0.0, |x, (_, w)| { *x += w; Some(*x) }).collect();
-            let expect = if ends.iter().all(|&e| e <= room) { 4 } else { ends.iter().filter(|&&e| e <= room - 28.0).count() };
+            let ends: Vec<f32> = widths
+                .iter()
+                .scan(0.0, |x, (_, w)| {
+                    *x += w;
+                    Some(*x)
+                })
+                .collect();
+            let expect = if ends.iter().all(|&e| e <= room) {
+                4
+            } else {
+                ends.iter().filter(|&&e| e <= room - 28.0).count()
+            };
             assert_eq!(last.shown, expect, "room {room}");
         }
     }
@@ -642,17 +801,38 @@ mod tests {
     // barDrop.test.mjs
     #[test]
     fn a_folder_takes_its_middle_half_and_the_dragged_chip_leaves_its_room() {
-        let item = |id: &str, start, folder| ZoneItem { id: id.into(), start, size: 100.0, folder };
-        let items = [item("a", 0.0, false), item("f", 100.0, true), item("c", 200.0, false)];
-        let slot = |s| DropSpot::Slot { parent: String::new(), slot: s };
+        let item = |id: &str, start, folder| ZoneItem {
+            id: id.into(),
+            start,
+            size: 100.0,
+            folder,
+        };
+        let items = [
+            item("a", 0.0, false),
+            item("f", 100.0, true),
+            item("c", 200.0, false),
+        ];
+        let slot = |s| DropSpot::Slot {
+            parent: String::new(),
+            slot: s,
+        };
         assert_eq!(zone_hit_at(&items, 40.0, None, 0.0), slot(0));
-        assert_eq!(zone_hit_at(&items, 150.0, None, 0.0), DropSpot::Into("f".into()));
+        assert_eq!(
+            zone_hit_at(&items, 150.0, None, 0.0),
+            DropSpot::Into("f".into())
+        );
         assert_eq!(zone_hit_at(&items, 110.0, None, 0.0), slot(1));
         assert_eq!(zone_hit_at(&items, 400.0, None, 0.0), slot(3));
         // With `a` dragged, `f` starts at 0.
-        assert_eq!(zone_hit_at(&items, 50.0, Some("a"), 0.0), DropSpot::Into("f".into()));
+        assert_eq!(
+            zone_hit_at(&items, 50.0, Some("a"), 0.0),
+            DropSpot::Into("f".into())
+        );
         let list: Vec<String> = ["a", "b", "c"].map(Into::into).to_vec();
-        assert_eq!(room_offsets(&list, Some("a"), Some(2), 50.0), [0.0, -50.0, 0.0]);
+        assert_eq!(
+            room_offsets(&list, Some("a"), Some(2), 50.0),
+            [0.0, -50.0, 0.0]
+        );
         assert_eq!(room_offsets(&list, None, Some(1), 50.0), [0.0, 50.0, 50.0]);
     }
 
@@ -660,8 +840,14 @@ mod tests {
     fn the_drop_line_sits_between_chips_or_after_the_last() {
         let list: Vec<String> = ["a", "b"].map(Into::into).to_vec();
         let frames = [(0.0, 80.0), (80.0, 60.0)];
-        assert_eq!(drop_line_x(&list, &frames, &[0.0, 48.0], None, 1, 48.0), 80.0 + 48.0 - 24.0);
-        assert_eq!(drop_line_x(&list, &frames, &[0.0, 0.0], None, 2, 48.0), 140.0 + 24.0);
+        assert_eq!(
+            drop_line_x(&list, &frames, &[0.0, 48.0], None, 1, 48.0),
+            80.0 + 48.0 - 24.0
+        );
+        assert_eq!(
+            drop_line_x(&list, &frames, &[0.0, 0.0], None, 2, 48.0),
+            140.0 + 24.0
+        );
         assert_eq!(drop_line_x(&[], &[], &[], None, 0, 48.0), 24.0);
     }
 
@@ -669,26 +855,68 @@ mod tests {
     fn a_move_changes_something_or_is_none() {
         let bar = PlaceholderBar::filled();
         let b = &bar.bookmarks;
-        let slot = |s| DropSpot::Slot { parent: BAR_ROOT.into(), slot: s };
+        let slot = |s| DropSpot::Slot {
+            parent: BAR_ROOT.into(),
+            slot: s,
+        };
         assert_eq!(move_target(b, "gh", &slot(0)), None, "same place");
         assert_eq!(move_target(b, "gh", &slot(1)), None, "same place");
         assert_eq!(move_target(b, "gh", &slot(3)), Some((BAR_ROOT.into(), 2)));
-        assert_eq!(move_target(b, "gh", &DropSpot::Into("work".into())), Some(("work".into(), 3)));
-        assert_eq!(move_target(b, "work", &DropSpot::Into("reading".into())), None, "into itself");
-        assert_eq!(insert_target(b, &DropSpot::Into("news".into())), Some(("news".into(), 0)));
+        assert_eq!(
+            move_target(b, "gh", &DropSpot::Into("work".into())),
+            Some(("work".into(), 3))
+        );
+        assert_eq!(
+            move_target(b, "work", &DropSpot::Into("reading".into())),
+            None,
+            "into itself"
+        );
+        assert_eq!(
+            insert_target(b, &DropSpot::Into("news".into())),
+            Some(("news".into(), 0))
+        );
     }
 
     #[test]
     fn modes_titles_and_visibility_follow_ardia() {
-        let m = |cmd, shift, alt| Mods { cmd, shift, alt, ..Mods::default() };
-        assert_eq!(open_mode_for(m(false, false, false), false), OpenMode::Current);
-        assert_eq!(open_mode_for(m(false, false, false), true), OpenMode::Background);
-        assert_eq!(open_mode_for(m(true, true, false), false), OpenMode::Foreground);
+        let m = |cmd, shift, alt| Mods {
+            cmd,
+            shift,
+            alt,
+            ..Mods::default()
+        };
+        assert_eq!(
+            open_mode_for(m(false, false, false), false),
+            OpenMode::Current
+        );
+        assert_eq!(
+            open_mode_for(m(false, false, false), true),
+            OpenMode::Background
+        );
+        assert_eq!(
+            open_mode_for(m(true, true, false), false),
+            OpenMode::Foreground
+        );
         assert_eq!(open_mode_for(m(false, false, true), false), OpenMode::Split);
-        assert_eq!(open_mode_for(m(false, true, false), false), OpenMode::Window);
-        assert_eq!(link_title("https://www.example.com/a", Some(" Example ")), "Example");
+        assert_eq!(
+            open_mode_for(m(false, true, false), false),
+            OpenMode::Window
+        );
+        assert_eq!(
+            link_title("https://www.example.com/a", Some(" Example ")),
+            "Example"
+        );
         assert_eq!(link_title("https://www.example.com/a", None), "example.com");
-        assert_eq!(link_title("https://u@host.io:8080/x", Some("https://u@host.io:8080/x")), "host.io");
+        assert_eq!(
+            link_title("https://u@host.io:8080/x", Some("https://u@host.io:8080/x")),
+            "host.io"
+        );
+        assert_eq!(
+            link_title("https://a@b@host.io/", None),
+            "b@host.io",
+            "the first @ ends the user info"
+        );
+        assert_eq!(link_title("HTTPS://Example.com/", None), "Example.com");
         assert_eq!(link_title("not a url", None), "not a url");
         use SettingsBookmarksBar::*;
         assert!(bookmarks_bar_shown(Always, Some("https://a.com")));
@@ -699,31 +927,62 @@ mod tests {
     }
 
     #[test]
-    fn the_spring_opens_a_folder_once_after_the_delay() {
+    fn the_spring_opens_a_folder_once_for_each_visit() {
         let mut ui = BarUi::default();
-        let t = Instant::now();
-        ui.set_spot(Some(DropSpot::Into("work".into())), t);
-        assert_eq!(ui.spring_due(t + Duration::from_millis(100)), None);
-        ui.set_spot(Some(DropSpot::Into("work".into())), t + Duration::from_millis(200));
-        assert_eq!(ui.spring_due(t + spring_open()), Some("work".into()), "the same folder keeps its timer");
-        assert_eq!(ui.spring_due(t + spring_open() * 2), None);
+        let work = || Some(DropSpot::Into("work".into()));
+        ui.set_spot(work(), 0.0);
+        assert_eq!(ui.spring_due(0.1), None, "the delay is not over");
+        ui.set_spot(work(), 0.2);
+        assert_eq!(
+            ui.spring_due(spring_open()),
+            Some("work".into()),
+            "the same folder keeps its timer"
+        );
+        assert_eq!(ui.spring_due(spring_open() * 2.0), None, "it opens once");
+        ui.set_spot(None, 3.0);
+        ui.set_spot(work(), 3.0);
+        assert_eq!(
+            ui.spring_due(3.0 + spring_open()),
+            Some("work".into()),
+            "a new visit starts the timer again"
+        );
+        ui.end_drag();
+        assert!(
+            ui.spot.is_none() && ui.spring.is_none(),
+            "the end of a drag clears the timer"
+        );
     }
 
     #[test]
     fn drops_and_moves_change_the_fixture_in_memory() {
         let mut bar = PlaceholderBar::filled();
-        bar.act(BookmarkBarAction::Move { id: "gh".into(), parent: "work".into(), index: 0 });
+        bar.act(BookmarkBarAction::Move {
+            id: "gh".into(),
+            parent: "work".into(),
+            index: 0,
+        });
         assert_eq!(children_of(&bar.bookmarks, "work")[0], "gh");
         assert!(!children_of(&bar.bookmarks, BAR_ROOT).contains(&"gh".to_owned()));
         let links = vec![
-            DroppedLink { url: "https://a.com".into(), text: Some("A site".into()) },
-            DroppedLink { url: "https://www.b.com".into(), text: None },
+            DroppedLink {
+                url: "https://a.com".into(),
+                text: Some("A site".into()),
+            },
+            DroppedLink {
+                url: "https://www.b.com".into(),
+                text: None,
+            },
         ];
-        bar.act(BookmarkBarAction::DropLinks { links, spot: DropSpot::Into("news".into()) });
+        bar.act(BookmarkBarAction::DropLinks {
+            links,
+            spot: DropSpot::Into("news".into()),
+        });
         let titles: Vec<String> = children_of(&bar.bookmarks, "news")
             .iter()
             .map(|id| match &bar.bookmarks.nodes[id] {
-                BookmarkNode::Url { title, .. } | BookmarkNode::Folder { title, .. } => title.clone(),
+                BookmarkNode::Url { title, .. } | BookmarkNode::Folder { title, .. } => {
+                    title.clone()
+                }
             })
             .collect();
         assert_eq!(titles, ["A site", "b.com"]);
