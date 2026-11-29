@@ -1,10 +1,9 @@
-// Ported from ardia apps/browser/src/components/sidebar/GroupPanel.tsx and
-// apps/browser/src/state/sidebar/groupPanelRows.ts at 551d3c13c.
+// Ported from ardia apps/browser/src/components/sidebar/GroupPanel.tsx at 551d3c13c.
 // Copyright 2026 Mantra Patel, Apache-2.0.
-// This file is a Rust port of those files, with changes.
+// This file is a Rust port of that file, with changes.
 
-//! The group panel (`GroupPanel.tsx`) and its rows (`groupPanelRows.ts`): a search field over the tabs of a group,
-//! newest use first.
+//! The group panel (`GroupPanel.tsx`) and its rows (`apps/browser/src/state/sidebar/groupPanelRows.ts`): a search
+//! field over the tabs of a group, newest use first.
 //!
 //! Changes from Ardia:
 //! - The query lives in `Ui::hover_card`, because a Rune field binds to the host state. The selection, the scroll

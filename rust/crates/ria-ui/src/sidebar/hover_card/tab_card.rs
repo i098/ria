@@ -1,10 +1,9 @@
-// Ported from ardia apps/browser/src/components/sidebar/HoverCard.tsx at 551d3c13c, with the caption tile of
-// apps/browser/src/components/site/SiteControlsParts.tsx (`ActionTile`, `Tile`).
+// Ported from ardia apps/browser/src/components/sidebar/HoverCard.tsx at 551d3c13c.
 // Copyright 2026 Mantra Patel, Apache-2.0.
 // This file is a Rust port of that file, with changes.
 
 //! The tab card, the folder peek and its rows (`TabCard`, `FolderPeek`, `PeekRow`, `HoverCard.tsx:82-183`), and
-//! the caption action tile (`ActionTile`, `SiteControlsParts.tsx:92-125`).
+//! the caption action tile (`ActionTile`, `Tile`, `apps/browser/src/components/site/SiteControlsParts.tsx:92-125`).
 //!
 //! Changes from Ardia:
 //! - The site surface module is not in Ria yet, so the caption tile is drawn here, with the tile colours of
