@@ -39,6 +39,7 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
         .on_window_focus(|_: &mut S, focused, _| parts::window_focus(focused))
         .child(
             col()
+                .w_full()
                 .gap(space::M)
                 .child(scenes::<S>("Prompts", &Scene::PROMPTS))
                 .child(scenes::<S>("Device chooser", &Scene::DEVICES))
@@ -51,12 +52,17 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
 fn scenes<S: 'static>(label: &str, all: &[Scene]) -> El {
     let theme = use_theme();
     all.iter().fold(
-        row().gap(space::S).flex_wrap().items_center().child(
-            Text::new(label)
-                .size(TypeSize::Small)
-                .tone(|r| r.text_secondary)
-                .build(),
-        ),
+        row()
+            .w_full()
+            .gap(space::S)
+            .flex_wrap()
+            .items_center()
+            .child(
+                Text::new(label)
+                    .size(TypeSize::Small)
+                    .tone(|r| r.text_secondary)
+                    .build(),
+            ),
         |r, &scene| {
             r.child(Pill::chip(scene.title()).build(&theme, move |_: &mut S| {
                 fixture::with(|p| p.raise_next(scene))
