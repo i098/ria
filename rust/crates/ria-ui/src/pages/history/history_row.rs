@@ -126,14 +126,17 @@ pub fn history_row<S: Host>(visit: &Row, cx: &RowContext<S>) -> El {
     let entry = &visit.entry;
     let url = entry.url.clone();
 
-    let check = Checkbox::new(cx.selected)
-        .size(CheckSize::S)
-        .label(if cx.selected { "Deselect" } else { "Select" });
+    let check = Checkbox::new(cx.selected).size(CheckSize::S);
     let toggle_url = url.clone();
-    let check = check.build(
-        theme,
-        Some(move |s: &mut S, _: bool, mods: ClickModifiers| toggle(s, &toggle_url, mods.shift)),
-    );
+    // The name is for assistive technology only: `Checkbox::label` draws visible text over the time.
+    let check = check
+        .build(
+            theme,
+            Some(move |s: &mut S, _: bool, mods: ClickModifiers| {
+                toggle(s, &toggle_url, mods.shift)
+            }),
+        )
+        .label(if cx.selected { "Deselect" } else { "Select" });
     let mut check_slot = el().w(CHECKBOX).items_center().child(check);
     if !cx.selecting {
         check_slot = check_slot.group_opacity(0.0, 1.0);
