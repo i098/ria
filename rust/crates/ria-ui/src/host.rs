@@ -194,6 +194,7 @@ pub struct Ui {
     pub air_traffic: crate::settings::air_traffic::AirTrafficUi, // The link routing rule sheet (issue #269).
     pub surface_kit: crate::plugins::surface_kit::fixture::SurfaceKitUi, // The placeholder plugin surfaces (issue #262).
     pub history: crate::pages::history::HistoryUi, // The query, selection and confirmation of the History page (issue #266).
+    pub bookmarks_page: crate::pages::bookmarks::BookmarksPageUi, // The folder, query, selection, drag and undo of the Bookmarks page (issue #288).
     pub autofill: crate::settings::autofill::AutofillUi, // The Saved addresses and Saved cards pages and sheets (issue #271).
     pub connect_account: crate::settings::connect_account::connect_sheet::ConnectUi, // The Connect Account sheet and its fields (issue #272).
     pub bar: crate::omnibox::bar::omnibox::BarUi, // The command bar and its panel (issue #268).
