@@ -274,7 +274,19 @@ mod tests {
     #[test]
     fn glyphs_round_trip_and_keep_keys_apart() {
         for text in [
-            "⌘T", "⇧⌘T", "⌥⇧⌘C", "⌃⇥", "⌃⇧⇥", "⌥⌘↓", "F12", "F7", "⌘↩", "⇧⌘⌫", "⌃⇧=", "⌘.", "🌐F",
+            "⌘T",
+            "⇧⌘T",
+            "⌥⇧⌘C",
+            "⌃⇥",
+            "⌃⇧⇥",
+            "⌥⌘↓",
+            "F12",
+            "F7",
+            "⌘↩",
+            "⇧⌘⌫",
+            "⌃⇧=",
+            "⌘.",
+            "🌐F",
             "⌃⇧⇟",
         ] {
             assert_eq!(format_keys(&parse_shortcut(text)), text, "{text}");
@@ -286,7 +298,10 @@ mod tests {
         assert_eq!(parse_shortcut("⌘T").key, "t");
         // A lone glyph is a key, not a modifier.
         assert_eq!(parse_shortcut("⌘").key, "⌘");
-        assert_eq!(parse_shortcut("⌃⌘F").modifiers, [Modifier::Control, Modifier::Command]);
+        assert_eq!(
+            parse_shortcut("⌃⌘F").modifiers,
+            [Modifier::Control, Modifier::Command]
+        );
     }
 
     #[test]
@@ -310,7 +325,10 @@ mod tests {
 
     #[test]
     fn mouse_shortcuts_read_as_buttons() {
-        assert_eq!(format_shortcut(&Shortcut::new("mouse:4", [])), "Mouse Button 4");
+        assert_eq!(
+            format_shortcut(&Shortcut::new("mouse:4", [])),
+            "Mouse Button 4"
+        );
         assert_eq!(
             format_shortcut(&Shortcut::new("mouse:middle", [Modifier::Command])),
             "⌘ Middle Click"

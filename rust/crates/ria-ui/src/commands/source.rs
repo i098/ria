@@ -303,8 +303,18 @@ fn focused_window(scope: Scope) -> Option<Window> {
 
 fn fixture(scope: Scope) -> Snapshot {
     let mut windows = vec![
-        window("w-work", "Pull requests", WindowKind::Regular, Some(page_tab())),
-        window("w-news", "Hacker News", WindowKind::Regular, Some(page_tab())),
+        window(
+            "w-work",
+            "Pull requests",
+            WindowKind::Regular,
+            Some(page_tab()),
+        ),
+        window(
+            "w-news",
+            "Hacker News",
+            WindowKind::Regular,
+            Some(page_tab()),
+        ),
     ];
     let focused = focused_window(scope);
     let focused_id = focused.as_ref().map(|w| w.id.clone());
@@ -331,12 +341,18 @@ fn fixture(scope: Scope) -> Snapshot {
             mouse_shortcuts: true,
             little_ardia_shortcut_from_any_app: true,
         },
-        profiles: vec![Entry::new("personal", "Personal"), Entry::new("work", "Work")],
+        profiles: vec![
+            Entry::new("personal", "Personal"),
+            Entry::new("work", "Work"),
+        ],
         windows,
         focused: focused_id,
         responder: Responder::Page,
         flags: flags.into_iter().collect(),
-        choices: choices.into_iter().map(|(k, v)| (k, v.to_owned())).collect(),
+        choices: choices
+            .into_iter()
+            .map(|(k, v)| (k, v.to_owned()))
+            .collect(),
         shortcuts: Overrides::new(),
         mouse_shortcuts: [("back".to_owned(), vec!["mouse:4".to_owned()])].into(),
         bookmark_folders: vec![
@@ -353,7 +369,11 @@ fn fixture(scope: Scope) -> Snapshot {
             Bookmark::folder(
                 "f-read",
                 "Reading",
-                vec![Bookmark::link("b-hn", "Hacker News", "https://news.ycombinator.com")],
+                vec![Bookmark::link(
+                    "b-hn",
+                    "Hacker News",
+                    "https://news.ycombinator.com",
+                )],
             ),
         ],
         other_bookmarks: Vec::new(),

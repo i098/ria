@@ -118,7 +118,11 @@ fn hold(holders: &mut BTreeMap<String, Vec<String>>, combo: String, id: &str) {
 /// An override replaces an item's keys; an empty override clears them. A default key that another item's override
 /// took is dropped, unless the source is fixed. Each item keeps a key once. A mouse override binds when its item can
 /// be rebound and its key is a mouse button.
-pub fn resolve(sources: &[ShortcutSource], overrides: &Overrides, mouse_overrides: &Overrides) -> Resolved {
+pub fn resolve(
+    sources: &[ShortcutSource],
+    overrides: &Overrides,
+    mouse_overrides: &Overrides,
+) -> Resolved {
     let rebindable: BTreeSet<&str> = sources
         .iter()
         .filter(|s| !s.fixed)
@@ -126,14 +130,14 @@ pub fn resolve(sources: &[ShortcutSource], overrides: &Overrides, mouse_override
         .collect();
     let taken: BTreeSet<String> = overrides
         .iter()
-        .filter(|(id, stored)| rebindable.contains(id.as_str()) && stored.first().is_some_and(|k| !k.is_empty()))
+        .filter(|(id, stored)| {
+            rebindable.contains(id.as_str()) && stored.first().is_some_and(|k| !k.is_empty())
+        })
         .map(|(_, stored)| combo_key(&stored_shortcut(stored)))
         .collect();
     let mut resolved = Resolved::default();
     for source in sources {
-        let stored = (!source.fixed)
-            .then(|| overrides.get(&source.id))
-            .flatten();
+        let stored = (!source.fixed).then(|| overrides.get(&source.id)).flatten();
         let candidates: Vec<Shortcut> = match stored {
             Some(stored) => vec![stored_shortcut(stored)],
             None => source
@@ -167,7 +171,10 @@ pub fn resolve(sources: &[ShortcutSource], overrides: &Overrides, mouse_override
         let recorded = stored_shortcut(stored);
         let button = Shortcut::new(
             recorded.key,
-            recorded.modifiers.into_iter().filter(|m| *m != Modifier::Function),
+            recorded
+                .modifiers
+                .into_iter()
+                .filter(|m| *m != Modifier::Function),
         );
         hold(&mut resolved.holders, combo_key(&button), id);
         resolved.mouse.insert(id.clone(), button);
@@ -214,7 +221,11 @@ pub fn resolve_for(snapshot: &Snapshot, bar: Option<&MenuBar>) -> Resolved {
 
 /// `menuBarBindings` (`commandShortcuts.ts:87-100`): the stored keys of each rebindable item, and the Command
 /// alternate of each profile switch row as its new-window row.
-pub fn menu_bar_bindings(resolved: &Resolved, snapshot: &Snapshot, bar: Option<&MenuBar>) -> BTreeMap<String, Vec<Vec<String>>> {
+pub fn menu_bar_bindings(
+    resolved: &Resolved,
+    snapshot: &Snapshot,
+    bar: Option<&MenuBar>,
+) -> BTreeMap<String, Vec<Vec<String>>> {
     let fixed: BTreeSet<&str> = bar
         .map(|b| b.fixed.iter().map(|s| s.id.as_str()).collect())
         .unwrap_or_default();
@@ -226,7 +237,10 @@ pub fn menu_bar_bindings(resolved: &Resolved, snapshot: &Snapshot, bar: Option<&
         .collect();
     for id in snapshot.profile_ids() {
         let alternate = resolved.alternate_of(&format!("switchProfile:{id}"));
-        bindings.insert(format!("newWindow:{id}"), alternate.iter().map(stored).collect());
+        bindings.insert(
+            format!("newWindow:{id}"),
+            alternate.iter().map(stored).collect(),
+        );
     }
     bindings
 }
@@ -308,7 +322,11 @@ mod tests {
         ];
         let resolved = resolve(
             &sources,
-            &overrides(&[("newTab", &["T", "command"]), ("system:Quit", &["x", "command"]), ("print", &[])]),
+            &overrides(&[
+                ("newTab", &["T", "command"]),
+                ("system:Quit", &["x", "command"]),
+                ("print", &[]),
+            ]),
             &Overrides::new(),
         );
         // The override of newTab is ⇧⌘T, so reopenClosedTab loses its default.
@@ -317,30 +335,51 @@ mod tests {
         // A fixed source keeps its key, and an empty override clears the item's keys.
         assert_eq!(resolved.keys_of("system:Quit"), [parse_shortcut("⌘Q")]);
         assert!(resolved.keys_of("print").is_empty());
-        assert_eq!(resolved.defaults_of("reopenClosedTab"), [parse_shortcut("⇧⌘T")]);
+        assert_eq!(
+            resolved.defaults_of("reopenClosedTab"),
+            [parse_shortcut("⇧⌘T")]
+        );
         assert_eq!(resolved.holders_of(&parse_shortcut("⇧⌘T")), ["newTab"]);
     }
 
     #[test]
-    fn conflicts_and_alternates_follow_holders() {
+    fn an_override_takes_a_default_and_a_shared_key_conflicts() {
         let sources = [
             src("a", &["⌘K"], false),
             src("b", &["⌥⌘K"], false),
+            src("system:Quit", &["⌘Q"], true),
             src("switchProfile:p", &["⌃1"], false),
             src("back", &["⌘["], false),
         ];
+        // b takes ⌘K, so a loses its default and the two do not conflict. a takes ⌘Q, which the fixed Quit keeps.
         let resolved = resolve(
             &sources,
-            &overrides(&[("b", &["k", "command"])]),
+            &overrides(&[("b", &["k", "command"]), ("a", &["q", "command"])]),
             &overrides(&[("back", &["mouse:4"]), ("nope", &["mouse:5"])]),
         );
-        assert_eq!(resolved.conflicts_of("a"), ["b"]);
-        assert_eq!(resolved.alternate_of("switchProfile:p"), Some(parse_shortcut("⌃⌘1")));
+        assert_eq!(resolved.keys_of("a"), [parse_shortcut("⌘Q")]);
+        assert!(resolved.conflicts_of("b").is_empty());
+        assert_eq!(resolved.conflicts_of("a"), ["system:Quit"]);
+        assert_eq!(resolved.conflicts_of("system:Quit"), ["a"]);
+        assert_eq!(
+            resolved.alternate_of("switchProfile:p"),
+            Some(parse_shortcut("⌃⌘1"))
+        );
         assert_eq!(resolved.alternate_of("a"), None, "Command is held already");
-        assert_eq!(resolved.alternate_of("none").map(|s| s.key), Some(String::new()));
-        assert_eq!(resolved.mouse.len(), 1, "an unknown item gets no mouse button");
+        assert_eq!(
+            resolved.alternate_of("none").map(|s| s.key),
+            Some(String::new())
+        );
+        assert_eq!(
+            resolved.mouse.len(),
+            1,
+            "an unknown item gets no mouse button"
+        );
         assert_eq!(menu_bar_mouse_bindings(&resolved)["back"], ["mouse:4"]);
-        assert_eq!(with_shortcut("Back", resolved.hint("back").as_deref()), "Back (⌘[)");
+        assert_eq!(
+            with_shortcut("Back", resolved.hint("back").as_deref()),
+            "Back (⌘[)"
+        );
     }
 
     #[test]

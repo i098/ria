@@ -8,13 +8,13 @@
 //!
 //! Changes from Ardia:
 //! - The dispatcher runs nothing. It returns an outcome: a screen of the entry table, a tab action, a setting
-//!   change, a browser command for the host with its resolved window and tab, or an AppKit action.
+//!   change, a page or a native command for the host with its resolved target, or an AppKit action.
 //! - A command that `crate::entry` lists goes through that table, so this module keeps no second route map.
 //! - The Little Ardia and app handlers (`runLittleArdiaCommand`, `APP_COMMAND_HANDLERS`) are the host's; their
 //!   targets are [`Target::Little`] and [`Target::App`].
 
-use super::catalog::{Cmd, SettingChange, is_little_ardia_page_command, setting_change};
-use super::key_notation::{Modifier, Shortcut};
+use super::catalog::{Cmd, Scope, SettingChange, is_little_ardia_page_command, setting_change};
+use super::key_notation::{Modifier, Shortcut, stored_shortcut};
 use super::menu_state::MenuState;
 use super::shortcuts::Resolved;
 use super::source::{Responder, Snapshot, WindowKind};
@@ -52,14 +52,21 @@ pub enum Target {
 }
 
 /// `commandTarget` (`commandTarget.ts:22-39`). `None` is `missingTab`: the targeted tab is gone or in another window.
-pub fn command_target(s: &Snapshot, cmd: Cmd, given: Option<&str>, target_tab: Option<&str>) -> Option<Target> {
+pub fn command_target(
+    s: &Snapshot,
+    cmd: Cmd,
+    given: Option<&str>,
+    target_tab: Option<&str>,
+) -> Option<Target> {
     if cmd.is_app() {
         return Some(Target::App);
     }
     let mut requested = given.and_then(|id| s.window(id));
     if let Some(w) = requested.filter(|w| w.kind == WindowKind::Utility) {
         if matches!(cmd, Cmd::CloseTab | Cmd::FindInPage) {
-            return Some(Target::Utility { window: w.id.clone() });
+            return Some(Target::Utility {
+                window: w.id.clone(),
+            });
         }
         requested = None;
     }
@@ -131,12 +138,32 @@ pub fn interaction(cmd: Cmd) -> Interaction {
     use Cmd::*;
     match cmd {
         CloseTab | Back | CloseTabGroup => Interaction::AsksWhen,
-        Print | HideElement | Cast | MoveTabToProfile | BookmarkPage | AddBookmarkToFolder | OpenBookmark
-        | TogglePageEngine | NewProfile | ClearBrowsingData | ExportBookmarks | BookmarkAllTabs | ChangeTabIcon
-        | TabSwitcher | Share | ReportProblem | ToolTour | ShowOnboarding | OpenExtension | PinExtensions
-        | Autofill | OpenFile | SavePage | PrintWithSystemDialog | CaretBrowsing | OpenProfileMenu => {
-            Interaction::Interactive
-        }
+        Print
+        | HideElement
+        | Cast
+        | MoveTabToProfile
+        | BookmarkPage
+        | AddBookmarkToFolder
+        | OpenBookmark
+        | TogglePageEngine
+        | NewProfile
+        | ClearBrowsingData
+        | ExportBookmarks
+        | BookmarkAllTabs
+        | ChangeTabIcon
+        | TabSwitcher
+        | Share
+        | ReportProblem
+        | ToolTour
+        | ShowOnboarding
+        | OpenExtension
+        | PinExtensions
+        | Autofill
+        | OpenFile
+        | SavePage
+        | PrintWithSystemDialog
+        | CaretBrowsing
+        | OpenProfileMenu => Interaction::Interactive,
         _ => Interaction::Quiet,
     }
 }
@@ -182,7 +209,14 @@ pub enum Outcome {
     },
     /// Store a setting.
     Setting(SettingChange),
-    /// A browser command for the host to run on its target.
+    /// A page command: the host runs it on the page of the target tab (`scope: "page"`: find, zoom, print).
+    Page {
+        cmd: Cmd,
+        arg: Option<String>,
+        target: Target,
+        interaction: Interaction,
+    },
+    /// A native browser command for the host to run on its target: a tab, a window or the app.
     Native {
         cmd: Cmd,
         arg: Option<String>,
@@ -197,7 +231,13 @@ pub enum Outcome {
 }
 
 /// `runBrowserCommand` (`commands.ts:75-373`): the outcome of a command and its argument, from the menu or a key.
-pub fn dispatch(s: &Snapshot, menu: &MenuState, cmd: Cmd, arg: Option<&str>, window: Option<&str>) -> Outcome {
+pub fn dispatch(
+    s: &Snapshot,
+    menu: &MenuState,
+    cmd: Cmd,
+    arg: Option<&str>,
+    window: Option<&str>,
+) -> Outcome {
     if !menu.enabled(cmd, arg) {
         return Outcome::Ignored(Ignored::Disabled);
     }
@@ -211,12 +251,28 @@ pub fn dispatch(s: &Snapshot, menu: &MenuState, cmd: Cmd, arg: Option<&str>, win
     match entry_command(cmd).filter(|_| !little) {
         Some(command) if command.is_tab_action() => Outcome::Tab { command, target },
         Some(command) => Outcome::Route(command, command.route()),
-        None => Outcome::Native {
+        None => Outcome::action(cmd, arg, target),
+    }
+}
+
+impl Outcome {
+    /// A command that is no entry: a page command runs on the page of its target, a native command on its window.
+    fn action(cmd: Cmd, arg: Option<&str>, target: Target) -> Outcome {
+        let (arg, interaction) = (arg.map(str::to_owned), interaction(cmd));
+        if cmd.spec().scope == Some(Scope::Page) {
+            return Outcome::Page {
+                cmd,
+                arg,
+                target,
+                interaction,
+            };
+        }
+        Outcome::Native {
             cmd,
-            arg: arg.map(str::to_owned),
+            arg,
             target,
-            interaction: interaction(cmd),
-        },
+            interaction,
+        }
     }
 }
 
@@ -258,6 +314,22 @@ fn responder_takes(responder: Responder, key: &Shortcut, holder: Option<&str>) -
     }
 }
 
+/// The item that a key runs: its first holder in the shortcut table, else the first bound item whose stored keys
+/// hold it. Only the New Window row of a profile has a key that no item of the catalog holds (`menuBarBindings`):
+/// the menu item of the host runs it, so a key press runs the same command.
+fn holder<'a>(menu: &'a MenuState, resolved: &'a Resolved, key: &Shortcut) -> Option<&'a str> {
+    resolved
+        .holders_of(key)
+        .first()
+        .map(String::as_str)
+        .or_else(|| {
+            menu.shortcuts
+                .iter()
+                .find(|(_, keys)| keys.iter().any(|stored| stored_shortcut(stored) == *key))
+                .map(|(id, _)| id.as_str())
+        })
+}
+
 /// The key path: the host sends every key press with a serial, and the menu runs it once.
 #[derive(Clone, Debug, Default)]
 pub struct Keys {
@@ -279,7 +351,7 @@ impl Keys {
             return Outcome::Ignored(Ignored::Repeat);
         }
         self.last = Some(serial);
-        let holder = resolved.holders_of(key).first().map(String::as_str);
+        let holder = holder(menu, resolved, key);
         if responder_takes(s.responder, key, holder) {
             return Outcome::Responder;
         }
@@ -331,14 +403,43 @@ mod tests {
         );
         assert!(matches!(
             run(Scope::Page, "back"),
-            Outcome::Tab { command: entry::Command::Back, target: Target::Window { tab: Some(_), .. } }
+            Outcome::Tab {
+                command: entry::Command::Back,
+                target: Target::Window { tab: Some(_), .. }
+            }
         ));
-        assert!(matches!(run(Scope::Page, "forward"), Outcome::Ignored(Ignored::Disabled)));
+        assert!(matches!(
+            run(Scope::Page, "forward"),
+            Outcome::Ignored(Ignored::Disabled)
+        ));
+        // A page command runs on the page of its target; a command of a window or a tab stays native.
+        assert!(matches!(
+            run(Scope::Page, "zoomIn"),
+            Outcome::Page {
+                cmd: Cmd::ZoomIn,
+                arg: None,
+                interaction: Interaction::Quiet,
+                ..
+            }
+        ));
+        assert!(matches!(
+            run(Scope::Page, "closeTab"),
+            Outcome::Native {
+                cmd: Cmd::CloseTab,
+                ..
+            }
+        ));
         assert_eq!(
             run(Scope::Page, "setAppearance:dark"),
-            Outcome::Setting(SettingChange::Choose { key: "appearance", to: "dark" })
+            Outcome::Setting(SettingChange::Choose {
+                key: "appearance",
+                to: "dark"
+            })
         );
-        assert_eq!(run(Scope::Page, "std:copy:"), Outcome::Standard("std:copy:"));
+        assert_eq!(
+            run(Scope::Page, "std:copy:"),
+            Outcome::Standard("std:copy:")
+        );
         assert_eq!(run(Scope::Page, "nope"), Outcome::Ignored(Ignored::Unknown));
     }
 
@@ -346,11 +447,18 @@ mod tests {
     fn each_scope_targets_its_window() {
         assert!(matches!(
             run(Scope::App, "reportProblem"),
-            Outcome::Native { target: Target::App, interaction: Interaction::Interactive, .. }
+            Outcome::Native {
+                target: Target::App,
+                interaction: Interaction::Interactive,
+                ..
+            }
         ));
         assert!(matches!(
             run(Scope::Little, "closeTab"),
-            Outcome::Native { target: Target::Little { .. }, .. }
+            Outcome::Native {
+                target: Target::Little { .. },
+                ..
+            }
         ));
         // A Little Ardia window sends a window command to the main window of its profile.
         assert!(matches!(
@@ -359,14 +467,29 @@ mod tests {
         ));
         assert!(matches!(
             run(Scope::Little, "newTab"),
-            Outcome::Tab { target: Target::Window { redirected: true, .. }, .. }
+            Outcome::Tab {
+                target: Target::Window {
+                    redirected: true,
+                    ..
+                },
+                ..
+            }
         ));
         assert!(matches!(
             run(Scope::Utility, "closeTab"),
-            Outcome::Native { target: Target::Utility { .. }, .. }
+            Outcome::Native {
+                target: Target::Utility { .. },
+                ..
+            }
         ));
-        assert!(matches!(run(Scope::Private, "switchProfile:work"), Outcome::Ignored(Ignored::Disabled)));
-        assert!(matches!(run(Scope::Internal, "print"), Outcome::Ignored(Ignored::Disabled)));
+        assert!(matches!(
+            run(Scope::Private, "switchProfile:work"),
+            Outcome::Ignored(Ignored::Disabled)
+        ));
+        assert!(matches!(
+            run(Scope::Internal, "print"),
+            Outcome::Ignored(Ignored::Disabled)
+        ));
         let s = Fixture::default().snapshot();
         assert_eq!(command_target(&s, Cmd::CloseTab, None, Some("gone")), None);
     }
@@ -378,19 +501,38 @@ mod tests {
         let resolved = resolve_for(&s, None);
         let mut keys = Keys::default();
         let new_tab = parse_shortcut("⌘T");
-        assert!(matches!(keys.press(&s, &menu, &resolved, &new_tab, 1), Outcome::Tab { .. }));
-        assert_eq!(keys.press(&s, &menu, &resolved, &new_tab, 1), Outcome::Ignored(Ignored::Repeat));
+        assert!(matches!(
+            keys.press(&s, &menu, &resolved, &new_tab, 1),
+            Outcome::Tab { .. }
+        ));
+        assert_eq!(
+            keys.press(&s, &menu, &resolved, &new_tab, 1),
+            Outcome::Ignored(Ignored::Repeat)
+        );
         s.responder = Responder::EditingText;
-        assert_eq!(keys.press(&s, &menu, &resolved, &parse_shortcut("⌘C"), 2), Outcome::Responder);
-        assert!(matches!(keys.press(&s, &menu, &resolved, &new_tab, 3), Outcome::Tab { .. }));
+        assert_eq!(
+            keys.press(&s, &menu, &resolved, &parse_shortcut("⌘C"), 2),
+            Outcome::Responder
+        );
+        assert!(matches!(
+            keys.press(&s, &menu, &resolved, &new_tab, 3),
+            Outcome::Tab { .. }
+        ));
         s.responder = Responder::Window;
-        assert_eq!(keys.press(&s, &menu, &resolved, &parse_shortcut("⌘C"), 4), Outcome::Standard("std:copy:"));
+        assert_eq!(
+            keys.press(&s, &menu, &resolved, &parse_shortcut("⌘C"), 4),
+            Outcome::Standard("std:copy:")
+        );
         assert_eq!(
             keys.press(&s, &menu, &resolved, &parse_shortcut("⌘2"), 5),
             Outcome::Native {
                 cmd: Cmd::SelectTab,
                 arg: Some("2".into()),
-                target: Target::Window { window: Some("focused".into()), tab: Some("tab-1".into()), redirected: false },
+                target: Target::Window {
+                    window: Some("focused".into()),
+                    tab: Some("tab-1".into()),
+                    redirected: false
+                },
                 interaction: Interaction::Quiet,
             }
         );

@@ -78,10 +78,7 @@ impl MenuState {
     /// Whether an item is enabled: neither its id nor its command is disabled.
     pub fn enabled(&self, cmd: Cmd, arg: Option<&str>) -> bool {
         let id = item_id(cmd, arg);
-        !self
-            .disabled
-            .iter()
-            .any(|d| *d == id || d == cmd.name())
+        !self.disabled.iter().any(|d| *d == id || d == cmd.name())
     }
 
     pub fn is_checked(&self, cmd: Cmd, arg: Option<&str>) -> bool {
@@ -203,7 +200,8 @@ fn regular_windows(s: &Snapshot) -> impl Iterator<Item = &super::source::Window>
 
 /// The commands that need a closed tab, a closed window or a closed group (`menuState.ts:92-93,132`).
 fn closed_disabled(s: &Snapshot, disabled: &mut Vec<String>) {
-    if s.recently_closed.is_empty() && s.closed_windows == 0 && s.recently_closed_groups.is_empty() {
+    if s.recently_closed.is_empty() && s.closed_windows == 0 && s.recently_closed_groups.is_empty()
+    {
         disabled.push(Cmd::ReopenClosedTab.name().into());
     }
     if s.closed_windows == 0 {
@@ -334,7 +332,10 @@ mod tests {
         assert!(!s.enabled(Cmd::MoveTabToProfile, Some("personal")));
         assert!(s.enabled(Cmd::MoveTabToProfile, Some("work")));
         assert_eq!(s.windows.len(), 2, "the two other regular windows");
-        assert!(!s.enabled(Cmd::TogglePageEngine, None), "this build has no WebKit");
+        assert!(
+            !s.enabled(Cmd::TogglePageEngine, None),
+            "this build has no WebKit"
+        );
         assert_eq!(s.profiles.iter().filter(|p| p.current).count(), 1);
     }
 

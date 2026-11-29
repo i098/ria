@@ -23,7 +23,10 @@ use super::source::Bookmark;
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum Kind {
     /// A browser command and its argument (`CommandItem`).
-    Command { cmd: Cmd, arg: Option<String> },
+    Command {
+        cmd: Cmd,
+        arg: Option<String>,
+    },
     /// An AppKit or host action, by its catalog id (`std:quit:`), or `app:about` and `app:checkForUpdates`.
     Standard(&'static str),
     Submenu(Vec<MenuItem>),
@@ -178,16 +181,28 @@ impl Builder<'_> {
         MenuItem::new(Kind::Submenu(items), title)
     }
 
-    /// `folderItem`: a bookmark folder, its "Empty" row, and its group commands when it holds links.
-    fn folder(&self, title: &str, children: &[Bookmark], id: Option<&str>, arc_holder: bool) -> MenuItem {
-        let mut items = self.bookmarks(children, false);
+    /// `folderItem`: a bookmark folder, its "Empty" row, and its group commands when it holds links. Only a menu
+    /// that `holds_arc_holders` makes a folder named `… (Arc)` an Arc holder.
+    fn folder(
+        &self,
+        title: &str,
+        children: &[Bookmark],
+        id: Option<&str>,
+        holds_arc_holders: bool,
+        arc_holder: bool,
+    ) -> MenuItem {
+        let mut items = self.bookmarks(children, holds_arc_holders);
         if children.is_empty() {
             items.push(MenuItem::empty());
         }
         if let Some(id) = id.filter(|_| has_group_links(children)) {
             items.push(MenuItem::separator());
             items.push(self.named("Add to Sidebar as Group", Cmd::AddFolderToSidebar, id));
-            if arc_holder && children.iter().any(|c| c.url.is_none() && has_group_links(&c.children)) {
+            if arc_holder
+                && children
+                    .iter()
+                    .any(|c| c.url.is_none() && has_group_links(&c.children))
+            {
                 items.push(self.named("Restore Arc Folders as Groups", Cmd::RestoreArcFolders, id));
             }
         }
@@ -206,10 +221,15 @@ impl Builder<'_> {
                     &node.title,
                     &node.children,
                     Some(&node.id),
+                    holds_arc_holders,
                     holds_arc_holders && node.title.ends_with(" (Arc)"),
                 ),
                 Some(url) => {
-                    let title = if node.title.is_empty() { url } else { &node.title };
+                    let title = if node.title.is_empty() {
+                        url
+                    } else {
+                        &node.title
+                    };
                     self.named(title, Cmd::OpenBookmark, &node.id)
                 }
             })
@@ -223,7 +243,9 @@ fn has_group_links(nodes: &[Bookmark]) -> bool {
         None => has_group_links(&node.children),
         Some(url) => {
             let url = url.to_ascii_lowercase();
-            ["http:", "https:", "file:"].iter().any(|p| url.starts_with(p))
+            ["http:", "https:", "file:"]
+                .iter()
+                .any(|p| url.starts_with(p))
         }
     })
 }
@@ -333,9 +355,15 @@ pub fn main_menu(state: &MenuState, app_name: &str) -> Vec<Menu> {
                     b.std("Show Spelling and Grammar", "std:showGuessPanel:"),
                     b.std("Check Document Now", "std:checkSpelling:"),
                     MenuItem::separator(),
-                    b.std("Check Spelling While Typing", "std:toggleContinuousSpellChecking:"),
+                    b.std(
+                        "Check Spelling While Typing",
+                        "std:toggleContinuousSpellChecking:",
+                    ),
                     b.std("Check Grammar With Spelling", "std:toggleGrammarChecking:"),
-                    b.std("Correct Spelling Automatically", "std:toggleAutomaticSpellingCorrection:"),
+                    b.std(
+                        "Correct Spelling Automatically",
+                        "std:toggleAutomaticSpellingCorrection:",
+                    ),
                 ],
             ),
             b.sub(
@@ -506,7 +534,8 @@ pub fn main_menu(state: &MenuState, app_name: &str) -> Vec<Menu> {
         b.sub("Move to Window", move_to_window),
         MenuItem::separator().hide(no_bookmarks),
         b.cmd(Cmd::BookmarkPage).hide(no_bookmarks),
-        b.sub("Add Bookmark to Folder", to_folder).hide(no_bookmarks),
+        b.sub("Add Bookmark to Folder", to_folder)
+            .hide(no_bookmarks),
         MenuItem::separator(),
         b.cmd(Cmd::RenameTab),
         b.cmd(Cmd::ChangeTabIcon),
@@ -526,8 +555,14 @@ pub fn main_menu(state: &MenuState, app_name: &str) -> Vec<Menu> {
         bookmarks.extend(b.bookmarks(&state.recent_bookmarks, false));
         bookmarks.push(MenuItem::separator());
     }
-    bookmarks.push(b.folder("Bookmarks Bar", &state.bookmarks_bar, None, false));
-    bookmarks.push(b.folder("Other Bookmarks", &state.other_bookmarks, None, false));
+    bookmarks.push(b.folder("Bookmarks Bar", &state.bookmarks_bar, None, true, false));
+    bookmarks.push(b.folder(
+        "Other Bookmarks",
+        &state.other_bookmarks,
+        None,
+        false,
+        false,
+    ));
     let bookmarks = Menu {
         hidden: no_bookmarks,
         ..top("Bookmarks", bookmarks)
@@ -582,9 +617,14 @@ pub fn main_menu(state: &MenuState, app_name: &str) -> Vec<Menu> {
             checked: p.current,
             ..b.named(&p.title, Cmd::SwitchProfile, &p.id)
         });
-        // `commandAlternate(of:)`: New Window in the profile while Command is added to the switch key.
+        // `commandAlternate(of:)`: New Window in the profile while Command is added to the switch key. The row hides
+        // when that key is taken, because `menuBarBindings` keeps an empty binding for it.
         profiles.push(MenuItem {
             alternate: true,
+            hidden: state
+                .shortcuts
+                .get(&item_id(Cmd::NewWindow, Some(&p.id)))
+                .is_none_or(Vec::is_empty),
             ..b.named(&format!("{} ↗", p.title), Cmd::NewWindow, &p.id)
         });
     }
@@ -660,7 +700,13 @@ pub fn shown<'a>(items: &'a [MenuItem], held: &BTreeSet<Modifier>) -> Vec<&'a Me
 pub fn alternate_modifiers(item: &MenuItem) -> BTreeSet<Modifier> {
     match (&item.key, &item.kind) {
         (Some(key), _) => key.modifiers.iter().copied().collect(),
-        (None, Kind::Command { cmd: Cmd::NewWindow, .. }) => [Modifier::Command].into(),
+        (
+            None,
+            Kind::Command {
+                cmd: Cmd::NewWindow,
+                ..
+            },
+        ) => [Modifier::Command].into(),
         (None, _) => [Modifier::Option].into(),
     }
 }
@@ -687,9 +733,11 @@ pub fn rows(menus: &[Menu]) -> Vec<&MenuItem> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::commands::dispatch::{Keys, click};
     use crate::commands::key_notation::parse_shortcut;
     use crate::commands::menu_state::menu_state;
-    use crate::commands::source::{CommandSource, Fixture};
+    use crate::commands::shortcuts::resolve_for;
+    use crate::commands::source::{Bookmark, CommandSource, Entry, Fixture, Responder};
 
     fn menus() -> Vec<Menu> {
         main_menu(&menu_state(&Fixture::default().snapshot(), None), "Ria")
@@ -705,7 +753,18 @@ mod tests {
         let titles: Vec<&str> = menus.iter().map(|m| m.title.as_str()).collect();
         assert_eq!(
             titles,
-            ["Ria", "File", "Edit", "View", "Tabs", "Bookmarks", "History", "Extensions", "Window", "Help"]
+            [
+                "Ria",
+                "File",
+                "Edit",
+                "View",
+                "Tabs",
+                "Bookmarks",
+                "History",
+                "Extensions",
+                "Window",
+                "Help"
+            ]
         );
         let file = menu(&menus, "File");
         assert_eq!(file.items[0].title, "New Tab");
@@ -728,12 +787,23 @@ mod tests {
         let menus = menus();
         let history = menu(&menus, "History");
         let titles: Vec<&str> = history.items.iter().map(|i| i.title.as_str()).collect();
-        assert_eq!(&titles[..4], ["Show History", "Clear Browsing Data", "", "Recently Closed"]);
+        assert_eq!(
+            &titles[..4],
+            [
+                "Show History…",
+                "Clear Browsing Data…",
+                "",
+                "Recently Closed"
+            ]
+        );
         assert!(titles.contains(&"Recently Closed Groups"));
         assert_eq!(titles.last(), Some(&"Clear Recently Closed"));
         assert!(history.items.iter().any(|i| matches!(
             &i.kind,
-            Kind::Command { cmd: Cmd::RestoreClosed, arg: Some(_) }
+            Kind::Command {
+                cmd: Cmd::RestoreClosed,
+                arg: Some(_)
+            }
         )));
     }
 
@@ -745,10 +815,18 @@ mod tests {
             .iter()
             .map(|i| i.title.as_str())
             .collect();
-        assert!(plain.contains(&"Reload") && !plain.contains(&"Force Reload"));
-        let held = alternate_modifiers(view.items.iter().find(|i| i.title == "Force Reload").unwrap());
-        let swapped: Vec<&str> = shown(&view.items, &held).iter().map(|i| i.title.as_str()).collect();
-        assert!(swapped.contains(&"Force Reload") && !swapped.contains(&"Reload"));
+        assert!(plain.contains(&"Refresh") && !plain.contains(&"Force Refresh the Page"));
+        let held = alternate_modifiers(
+            view.items
+                .iter()
+                .find(|i| i.title == "Force Refresh the Page")
+                .unwrap(),
+        );
+        let swapped: Vec<&str> = shown(&view.items, &held)
+            .iter()
+            .map(|i| i.title.as_str())
+            .collect();
+        assert!(swapped.contains(&"Force Refresh the Page") && !swapped.contains(&"Refresh"));
         // A hidden alias is not shown but keeps its key for the dispatcher.
         let tabs = menu(&menus, "Tabs");
         let alias = tabs
@@ -768,10 +846,143 @@ mod tests {
         let menus = main_menu(&menu_state(&snapshot, None), "Ria");
         assert!(menu(&menus, "Bookmarks").hidden);
         let tabs = menu(&menus, "Tabs");
-        assert!(tabs.items.iter().find(|i| i.title == "Edit Bookmark…" || i.title == "Bookmark This Page…")
-            .is_none_or(|i| i.hidden));
+        assert!(
+            tabs.items
+                .iter()
+                .find(|i| i.title == "Edit Bookmark…" || i.title == "Bookmark This Page…")
+                .is_none_or(|i| i.hidden)
+        );
         let help = menu(&menus, "Help");
-        assert!(help.items.iter().filter(|i| i.title.ends_with("Tour") || i.title == "Release Notes")
-            .all(|i| i.hidden || i.title == "Tool Tour"));
+        assert!(
+            help.items
+                .iter()
+                .filter(|i| i.title.ends_with("Tour") || i.title == "Release Notes")
+                .all(|i| i.hidden || i.title == "Tool Tour")
+        );
+    }
+
+    #[test]
+    fn a_folder_of_the_bookmarks_bar_that_ends_in_arc_offers_restore() {
+        fn titles(items: &[MenuItem]) -> Vec<&str> {
+            items.iter().map(|i| i.title.as_str()).collect()
+        }
+        fn row<'a>(items: &'a [MenuItem], title: &str) -> &'a MenuItem {
+            items.iter().find(|i| i.title == title).unwrap()
+        }
+        let docs = |id: &str| {
+            Bookmark::folder(
+                id,
+                "Docs",
+                vec![Bookmark::link(
+                    id,
+                    "Rust documentation",
+                    "http://example.com/doc",
+                )],
+            )
+        };
+        let mut snapshot = Fixture::default().snapshot();
+        snapshot.bookmarks_bar = vec![Bookmark::folder(
+            "bar",
+            "Work (Arc)",
+            vec![docs("bar-docs")],
+        )];
+        snapshot.other_bookmarks = vec![Bookmark::folder(
+            "other",
+            "Work (Arc)",
+            vec![docs("other-docs")],
+        )];
+        let menus = main_menu(&menu_state(&snapshot, None), "Ria");
+
+        // The Bookmarks Bar passes the Arc holders on, so its folder is an Arc holder.
+        let bar = row(&menu(&menus, "Bookmarks").items, "Bookmarks Bar");
+        let work = row(bar.items(), "Work (Arc)");
+        assert_eq!(
+            titles(work.items()),
+            [
+                "Docs",
+                "",
+                "Add to Sidebar as Group",
+                "Restore Arc Folders as Groups"
+            ]
+        );
+        assert_eq!(
+            titles(row(work.items(), "Docs").items()),
+            ["Rust documentation", "", "Add to Sidebar as Group"]
+        );
+
+        // Other Bookmarks does not pass them on.
+        let other = row(&menu(&menus, "Bookmarks").items, "Other Bookmarks");
+        assert_eq!(
+            titles(row(other.items(), "Work (Arc)").items()),
+            ["Docs", "", "Add to Sidebar as Group"]
+        );
+    }
+
+    #[test]
+    fn a_profile_row_shows_its_new_window_row_with_command_and_hides_it_when_command_is_taken() {
+        fn row<'a>(items: &'a [MenuItem], title: &str) -> &'a MenuItem {
+            items.iter().find(|i| i.title == title).unwrap()
+        }
+        fn titles_with<'a>(items: &'a [MenuItem], held: &BTreeSet<Modifier>) -> Vec<&'a str> {
+            shown(items, held)
+                .iter()
+                .map(|i| i.title.as_str())
+                .collect()
+        }
+        let mut snapshot = Fixture::default().snapshot();
+        // The switch key of "work" holds Command already, so its new-window row has no key and hides.
+        snapshot.shortcuts.insert(
+            "switchProfile:work".into(),
+            vec!["j".into(), "command".into()],
+        );
+        // A profile without a switch key keeps the row, with Command alone as the alternate. Only the tenth
+        // profile has none.
+        for n in snapshot.profiles.len()..10 {
+            snapshot
+                .profiles
+                .push(Entry::new(&format!("p{n}"), &format!("Profile {n}")));
+        }
+        let menus = main_menu(&menu_state(&snapshot, None), "Ria");
+        let profiles = row(&menu(&menus, "Window").items, "Profiles");
+
+        let personal = row(profiles.items(), "Personal ↗");
+        assert_eq!(personal.key, Some(parse_shortcut("⌃⌘1")));
+        assert!(!personal.hidden);
+        let control_command = BTreeSet::from([Modifier::Control, Modifier::Command]);
+        assert!(titles_with(profiles.items(), &control_command).contains(&"Personal ↗"));
+
+        assert!(row(profiles.items(), "Work ↗").hidden);
+
+        let tenth = row(profiles.items(), "Profile 9 ↗");
+        assert_eq!((tenth.key.clone(), tenth.hidden), (None, false));
+        assert_eq!(
+            alternate_modifiers(tenth),
+            BTreeSet::from([Modifier::Command])
+        );
+    }
+
+    #[test]
+    fn every_row_and_its_key_run_the_same_command() {
+        let mut snapshot = Fixture::default().snapshot();
+        // The window has every key: no field or page takes one.
+        snapshot.responder = Responder::Window;
+        let state = menu_state(&snapshot, None);
+        let resolved = resolve_for(&snapshot, None);
+        let menus = main_menu(&state, "Ria");
+        let mut keys = Keys::default();
+        let mut with_key: u64 = 0;
+        // Hidden alias rows included, and the New Window row of a profile, whose key no catalog item holds.
+        for row in rows(&menus) {
+            let (Some(id), Some(key)) = (row.id(), &row.key) else {
+                continue;
+            };
+            assert_eq!(
+                click(&snapshot, &state, &id),
+                keys.press(&snapshot, &state, &resolved, key, with_key),
+                "{id}"
+            );
+            with_key += 1;
+        }
+        assert!(with_key > 0);
     }
 }

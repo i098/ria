@@ -468,7 +468,11 @@ pub fn is_little_ardia_page_command(cmd: Cmd) -> bool {
 pub fn unavailable_commands(features: &Features) -> Vec<Cmd> {
     let mut list = Vec::new();
     if !features.split_view {
-        list.extend([Cmd::OpenSplitPane, Cmd::FocusNextPane, Cmd::FocusPreviousPane]);
+        list.extend([
+            Cmd::OpenSplitPane,
+            Cmd::FocusNextPane,
+            Cmd::FocusPreviousPane,
+        ]);
     }
     if !features.exports_bookmarks_and_passwords {
         list.push(Cmd::ExportBookmarks);
@@ -525,7 +529,10 @@ const OVERRIDABLE_PER_ITEM_COMMANDS: [Cmd; 1] = [Cmd::OpenExtension];
 fn source(id: String, keys: &[&str]) -> ShortcutSource {
     ShortcutSource {
         id,
-        keys: keys.iter().map(|k| parse_shortcut(k)).collect::<Vec<Shortcut>>(),
+        keys: keys
+            .iter()
+            .map(|k| parse_shortcut(k))
+            .collect::<Vec<Shortcut>>(),
         fixed: false,
     }
 }
@@ -575,7 +582,7 @@ mod tests {
 
     #[test]
     fn the_catalog_keeps_ardia_ids_titles_and_variants() {
-        assert_eq!(Cmd::ALL.len(), 120);
+        assert_eq!(Cmd::ALL.len(), 113);
         assert_eq!(Cmd::ALL.len(), SPECS.len());
         for cmd in Cmd::ALL {
             assert_eq!(Cmd::parse(cmd.name()), Some(*cmd));
@@ -585,8 +592,12 @@ mod tests {
         assert_eq!(Cmd::OpenSettings.bar_title(None), "Settings");
         assert_eq!(Cmd::SelectTab.title(Some("3")), Some("Select Tab 3"));
         assert_eq!(Cmd::SetAppearance.symbol(Some("dark")), Some("moon"));
-        // `row` has no title of its own, so the command's title shows.
-        assert_eq!(Cmd::TogglePin.title(Some("row")), Some("Move to Top Apps"));
+        // `row` is an empty variant, as in Ardia: the catalog has no title for it.
+        assert_eq!(Cmd::TogglePin.title(Some("row")), None);
+        assert_eq!(
+            Cmd::TogglePin.title(Some("tile")),
+            Some("Move Pinned Tab to Top Apps")
+        );
         assert_eq!(Cmd::SelectTab.variant_arg(Some("9")), None);
         assert!(Cmd::ReportProblem.is_app() && !Cmd::NewTab.is_app());
         assert!(page_commands().contains(&Cmd::Print));
@@ -598,14 +609,16 @@ mod tests {
     fn shortcut_sources_add_profiles_and_per_item_overrides() {
         let profiles: Vec<String> = (0..10).map(|i| format!("p{i}")).collect();
         let sources = shortcut_sources(&profiles, &["openExtension:abc".into(), "newTab".into()]);
-        let keys_of = |id: &str| {
-            sources
-                .iter()
-                .find(|s| s.id == id)
-                .map(|s| s.keys.clone())
-        };
-        assert_eq!(keys_of("switchProfile:p0"), Some(vec![parse_shortcut("⌃1")]));
-        assert_eq!(keys_of("switchProfile:p9"), Some(vec![]), "the tenth profile has no key");
+        let keys_of = |id: &str| sources.iter().find(|s| s.id == id).map(|s| s.keys.clone());
+        assert_eq!(
+            keys_of("switchProfile:p0"),
+            Some(vec![parse_shortcut("⌃1")])
+        );
+        assert_eq!(
+            keys_of("switchProfile:p9"),
+            Some(vec![]),
+            "the tenth profile has no key"
+        );
         assert_eq!(keys_of("openExtension:abc"), Some(vec![]));
         assert_eq!(keys_of("selectTab:8"), Some(vec![parse_shortcut("⌘8")]));
         assert_eq!(keys_of("std:toggleFullScreen:").map(|k| k.len()), Some(2));

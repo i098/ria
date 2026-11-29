@@ -46,7 +46,12 @@ fn item(item: &MenuItem) -> El {
         _ => {}
     }
     let check = if item.checked {
-        symbol("checkmark", panel::ICON_SIZE, WeightName::Semibold, theme.icon)
+        symbol(
+            "checkmark",
+            panel::ICON_SIZE,
+            WeightName::Semibold,
+            theme.icon,
+        )
     } else {
         el()
     };
@@ -98,11 +103,10 @@ fn bar(menus: &[Menu]) -> El {
             } else {
                 WeightName::Regular
             });
-            el().px(space::S).radius(4.0).child(label.build()).fill(if lit {
-                theme.row_selected
-            } else {
-                theme.card
-            })
+            el().px(space::S)
+                .radius(4.0)
+                .child(label.build())
+                .fill(if lit { theme.row_selected } else { theme.card })
         }))
 }
 
@@ -124,7 +128,8 @@ pub fn view<S: Host>(_state: &S) -> El {
         .child(
             col()
                 .gap(space::S)
-                .px(space::XL).py(space::XL)
+                .px(space::XL)
+                .py(space::XL)
                 .child(bar(&menus))
                 .child(panels),
         )
