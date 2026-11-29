@@ -388,13 +388,21 @@ fn close_button<S: 'static>(theme: &Theme, f: &ChipFacts, ink: &ChipInk) -> El {
 
 /// `ItemRow`: the 32-point row of the chip, with its hover and press fills and its parts.
 fn chip_item<S: 'static>(theme: &Theme, f: &ChipFacts, ink: &ChipInk) -> El {
-    let width = f.width;
-    let compact = !f.active && !f.tuck && width < TITLE_MIN_CHIP;
-    let closing = !compact && f.hovered && (f.active || f.tuck || width >= CLOSE_MIN_CHIP);
+    let compact = !f.active && !f.tuck && f.width < TITLE_MIN_CHIP;
     let audio = f.playing || f.mute.is_some();
+    let item = item_frame(theme, f, compact).child(chip_icon(theme, f, ink, compact && audio));
+    if compact {
+        item
+    } else {
+        item_tail::<S>(item, theme, f, ink, audio)
+    }
+}
+
+/// The frame of the row: its padding (centred on the icon when compact), the hover fill, and the press fill.
+fn item_frame(theme: &Theme, f: &ChipFacts, compact: bool) -> El {
     let r = tab_radius();
-    let inset = compact.then(|| (width - FAVICON) / 2.0);
-    let mut item = row()
+    let inset = compact.then(|| (f.width - FAVICON) / 2.0);
+    let item = row()
         .pin(Some(0.0), Some(ITEM_TOP), Some(0.0), None)
         .h(ITEM_HEIGHT)
         .center_y()
@@ -407,21 +415,27 @@ fn chip_item<S: 'static>(theme: &Theme, f: &ChipFacts, ink: &ChipInk) -> El {
                 .color(theme.tab_hover)
                 .radius(r)
                 .build(),
-        )
-        .child(chip_icon(theme, f, ink, compact && audio));
-    if !f.active {
-        item = item.press(theme.tab_pressed);
+        );
+    if f.active {
+        item
+    } else {
+        item.press(theme.tab_pressed)
     }
-    if compact {
-        return item;
-    }
-    if audio {
-        item = item.child(mute_toggle::<S>(&f.tab.id, f.mute, ink.button));
-    }
+}
+
+/// The parts after the icon of a titled chip: the mute toggle, the title, then the close button or the unread count.
+fn item_tail<S: 'static>(item: El, theme: &Theme, f: &ChipFacts, ink: &ChipInk, audio: bool) -> El {
+    let width = f.width;
+    let closing = f.hovered && (f.active || f.tuck || width >= CLOSE_MIN_CHIP);
     let bare = width - CHIP_PAD_LEFT - FAVICON - CHIP_LABEL_GAP - CHIP_PAD_RIGHT;
     let fade = (bare / 3.0).clamp(TITLE_FADE_MIN, TITLE_FADE_MAX);
     let mute_room = if audio { CHIP_LABEL_GAP + FAVICON } else { 0.0 };
-    item = item.child(title(f, ink.text, fade, (bare - mute_room).max(0.0)));
+    let item = if audio {
+        item.child(mute_toggle::<S>(&f.tab.id, f.mute, ink.button))
+    } else {
+        item
+    };
+    let item = item.child(title(f, ink.text, fade, (bare - mute_room).max(0.0)));
     if closing {
         item.child(close_button::<S>(theme, f, ink))
     } else {
