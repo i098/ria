@@ -617,47 +617,51 @@ fn habit<S: Host>(
     card.build(move |_: &mut S, _: &mut Tx| change(|s| flip(s, !on)))
 }
 
+/// The "Where do new tabs go?" page of `TabsStep` (LayoutSteps.tsx:182-199).
+fn new_tab_position_page<S: Host>(values: &Settings) -> Page {
+    let id = QuestionId::NewTabPosition;
+    let top = values.tab_layout == SettingsTabLayout::Top;
+    let value = match values.new_tab_position {
+        SettingsNewTabPosition::Bottom => 0,
+        SettingsNewTabPosition::Top => 1,
+        SettingsNewTabPosition::NextToCurrent => 2,
+    };
+    Page {
+        id,
+        title: "Where do new tabs go?".into(),
+        subtitle: "Where a tab lands when you open it.",
+        tag: None,
+        picked: Vec::new(),
+        body: choice_list::<S>(
+            "onboarding-newtabpos",
+            &new_tab_position_options(top),
+            Some(value),
+            |_, i| {
+                change(move |s| {
+                    (s.new_tab_position, s.new_tab_button_position) = match i {
+                        0 => (
+                            SettingsNewTabPosition::Bottom,
+                            SettingsNewTabButtonPosition::Bottom,
+                        ),
+                        1 => (
+                            SettingsNewTabPosition::Top,
+                            SettingsNewTabButtonPosition::Top,
+                        ),
+                        _ => (
+                            SettingsNewTabPosition::NextToCurrent,
+                            SettingsNewTabButtonPosition::Bottom,
+                        ),
+                    }
+                })
+            },
+        ),
+    }
+}
+
 /// `TabsStep` (LayoutSteps.tsx:175-294).
 fn tabs_page<S: Host>(id: QuestionId, values: &Settings) -> Page {
     match id {
-        QuestionId::NewTabPosition => {
-            let top = values.tab_layout == SettingsTabLayout::Top;
-            let value = match values.new_tab_position {
-                SettingsNewTabPosition::Bottom => 0,
-                SettingsNewTabPosition::Top => 1,
-                SettingsNewTabPosition::NextToCurrent => 2,
-            };
-            Page {
-                id,
-                title: "Where do new tabs go?".into(),
-                subtitle: "Where a tab lands when you open it.",
-                tag: None,
-                picked: Vec::new(),
-                body: choice_list::<S>(
-                    "onboarding-newtabpos",
-                    &new_tab_position_options(top),
-                    Some(value),
-                    |_, i| {
-                        change(move |s| {
-                            (s.new_tab_position, s.new_tab_button_position) = match i {
-                                0 => (
-                                    SettingsNewTabPosition::Bottom,
-                                    SettingsNewTabButtonPosition::Bottom,
-                                ),
-                                1 => (
-                                    SettingsNewTabPosition::Top,
-                                    SettingsNewTabButtonPosition::Top,
-                                ),
-                                _ => (
-                                    SettingsNewTabPosition::NextToCurrent,
-                                    SettingsNewTabButtonPosition::Bottom,
-                                ),
-                            }
-                        })
-                    },
-                ),
-            }
-        }
+        QuestionId::NewTabPosition => new_tab_position_page::<S>(values),
         QuestionId::Tidy => {
             tidy_page::<S>(values.clean_up_inactive_tabs_after_minutes.map(|n| n.0))
         }
