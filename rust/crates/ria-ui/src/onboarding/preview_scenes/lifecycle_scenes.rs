@@ -15,7 +15,7 @@ use rune::{El, el};
 
 use super::scene_parts::{
     MINI_SIDE, Mini, Std, chrome, desktop, highlight_at, key_press, layer, list_top, mini_ardia,
-    std_window, tracker,
+    mini_card, std_window, tracker,
 };
 use crate::onboarding::preview_kit::content::{BLANK, NOTES, TRIP, Tab, tab};
 use crate::onboarding::preview_kit::floating::{cursor, pill};
@@ -211,6 +211,8 @@ fn windows(sp: &SceneProps, shared: bool) -> El {
     };
     let from = (a.x + w * 0.62, a.y + h * 0.78);
     let to = (a.x + 70.0, a.y + row_y(2, row_m::TOP) + 14.0);
+    // Ardia's `Page` fills the card, so the column is sized by the card, not the window.
+    let card_w = mini_card(a).w;
     let first = mini_ardia(
         g,
         look,
@@ -224,9 +226,9 @@ fn windows(sp: &SceneProps, shared: bool) -> El {
                     .offset(0.0, t.v(&[(520.0, 0.0), (820.0, 2.0 * row_m::PITCH * g.s)])),
             ],
             card_content: Some(vec![
-                layer(vec![page(g, look, &NOTES, TOOLBAR_H, w, Vec::new())])
+                layer(vec![page(g, look, &NOTES, TOOLBAR_H, card_w, Vec::new())])
                     .opacity(t.fade_out(560.0, 200.0)),
-                layer(vec![page(g, look, &TRIP, TOOLBAR_H, w, Vec::new())])
+                layer(vec![page(g, look, &TRIP, TOOLBAR_H, card_w, Vec::new())])
                     .opacity(t.fade_in(600.0, 260.0)),
             ]),
         },

@@ -13,10 +13,10 @@ use rune::El;
 
 use super::scene_parts::{
     PANEL_H, SUGGESTION_H, Std, centred_frame, current, divider, drop, fresh, grow, hero_panel,
-    key_press, layer, list_top, selected_url, std_window, suggestion_list, tracker,
+    key_press, layer, list_top, selected_url, stack_panel, std_window, suggestion_list, tracker,
 };
 use crate::onboarding::preview_kit::content::BLANK;
-use crate::onboarding::preview_kit::floating::{input_row, panel};
+use crate::onboarding::preview_kit::floating::input_row;
 use crate::onboarding::preview_kit::geometry::{
     CRUMB_X, FIELD, Rect, row as row_m, row_y, side_card,
 };
@@ -59,7 +59,7 @@ pub fn cmdl_field(sp: &SceneProps) -> El {
     let (frame, opacity) = grow(&t, from, to, 240.0, 260.0);
     let mut out = std_window(g, look, &sp.opts, Std::default());
     out.push(
-        panel(
+        stack_panel(
             g,
             look,
             frame,

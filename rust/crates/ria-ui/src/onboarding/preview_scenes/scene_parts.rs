@@ -329,9 +329,21 @@ pub fn drop(t: &Sampler, g: Geo, ms: f32, e: El) -> El {
         .scale(t.v(&[(ms, 0.97), (ms + 300.0, 1.0)]))
 }
 
-/// A floating panel at `rect` with Ardia's default hero radius.
+/// `Panel` (Floating.tsx:14-21) with its children stacked top to bottom, as in an RN `View`. The kit's
+/// [`panel`] holds them in a Rune `el()`, which is a row.
+pub fn stack_panel(g: Geo, look: &Look, rect: Rect, radius_: f32, children: Vec<El>) -> El {
+    panel(
+        g,
+        look,
+        rect,
+        radius_,
+        vec![col().w_full().children(children)],
+    )
+}
+
+/// A floating [`stack_panel`] at `rect` with Ardia's default hero radius.
 pub fn hero_panel(g: Geo, look: &Look, rect: Rect, children: Vec<El>) -> El {
-    panel(g, look, rect, radius(RadiusName::Hero), children)
+    stack_panel(g, look, rect, radius(RadiusName::Hero), children)
 }
 
 /// `SwapCrumb` (SceneParts.tsx:128-138): the breadcrumb of `a` leaves and the one of `b` arrives at `ms`, at
@@ -393,14 +405,19 @@ pub struct Mini<'a> {
     pub card_content: Option<Vec<El>>,
 }
 
-/// `MiniArdia` (SceneParts.tsx:155-171): a small Ardia window with a 150-point sidebar of `tabs`.
-pub fn mini_ardia(g: Geo, look: &Look, m: Mini) -> El {
-    let card = Rect {
+/// The card of a [`mini_ardia`] window at `rect`, in window points (SceneParts.tsx:156).
+pub fn mini_card(rect: Rect) -> Rect {
+    Rect {
         x: MINI_SIDE + CARD - row_m::X,
         y: CARD,
-        w: m.rect.w - MINI_SIDE - 2.0 * CARD + row_m::X,
-        h: m.rect.h - 2.0 * CARD,
-    };
+        w: rect.w - MINI_SIDE - 2.0 * CARD + row_m::X,
+        h: rect.h - 2.0 * CARD,
+    }
+}
+
+/// `MiniArdia` (SceneParts.tsx:155-171): a small Ardia window with a 150-point sidebar of `tabs`.
+pub fn mini_ardia(g: Geo, look: &Look, m: Mini) -> El {
+    let card = mini_card(m.rect);
     let mut children = vec![backdrop(look), lights_default(g)];
     children.extend(m.extra);
     children.extend(m.tabs.iter().enumerate().map(|(i, tb)| {
