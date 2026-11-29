@@ -83,7 +83,11 @@ pub fn nav_buttons_fitting(
 ) -> (Vec<HeaderButton>, f32) {
     let span = width - EDGE - button / 2.0 - if toggle { toggle_x } else { toggle_x - PITCH };
     let count = (span / button).floor().clamp(0.0, 3.0) as usize;
-    let all = [HeaderButton::Back, HeaderButton::Forward, HeaderButton::Reload];
+    let all = [
+        HeaderButton::Back,
+        HeaderButton::Forward,
+        HeaderButton::Reload,
+    ];
     let step = if count > 0 {
         PITCH.min(span / count as f32)
     } else {
@@ -162,17 +166,25 @@ fn placed<S: 'static>(
     plate: f32,
     on_press: impl Fn(&mut S) + 'static,
 ) -> El {
-    let mut button = button.toolbar().palette(icon_palette(theme)).hit(ButtonHit {
-        width: plate,
-        height: plate,
-        plate_x: 0.0,
-        plate_y: 0.0,
-        box_: Some(plate),
-        radius: Some(radius(RadiusName::Toolbar)),
-    });
+    let mut button = button
+        .toolbar()
+        .palette(icon_palette(theme))
+        .hit(ButtonHit {
+            width: plate,
+            height: plate,
+            plate_x: 0.0,
+            plate_y: 0.0,
+            box_: Some(plate),
+            radius: Some(radius(RadiusName::Toolbar)),
+        });
     button.glyph = Some(GLYPH);
     button
-        .build(theme, &Lit::new(false), move |s: &mut S, _| on_press(s), None)
+        .build(
+            theme,
+            &Lit::new(false),
+            move |s: &mut S, _| on_press(s),
+            None,
+        )
         .label(name)
         .absolute(center - plate / 2.0, ARC_LIGHTS_CENTER[1] - plate / 2.0)
 }
@@ -181,7 +193,11 @@ fn placed<S: 'static>(
 /// (AddressBar.tsx:73-82). `shown` is false for the Show Tabs button that stands in for the toolbar's while the
 /// sidebar is hidden (`Toolbar.tsx:149`).
 pub fn toggle_button<S: 'static>(theme: &Rc<Theme>, right: bool, shown: bool, x: f32) -> El {
-    let icon = if right { "sidebar.right" } else { "sidebar.left" };
+    let icon = if right {
+        "sidebar.right"
+    } else {
+        "sidebar.left"
+    };
     let title = if shown { "Hide Tabs" } else { "Show Tabs" };
     // commandCatalog.ts:63: `toggleSidebar` is ⌘S.
     let button = IconButton::new(icon).tooltip(with_shortcut(title, "⌘S"));
@@ -325,6 +341,10 @@ mod tests {
         // Too narrow for any.
         assert!(nav_buttons_fitting(120.0, 30.0, true, 97.75).0.is_empty());
         // A tab-less sidebar shows only the toggle.
-        assert!(header_places(280.0, 0.0, true, false, 97.75).buttons.is_empty());
+        assert!(
+            header_places(280.0, 0.0, true, false, 97.75)
+                .buttons
+                .is_empty()
+        );
     }
 }

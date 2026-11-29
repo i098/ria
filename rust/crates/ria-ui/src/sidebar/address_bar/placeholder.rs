@@ -121,6 +121,8 @@ pub struct PlaceholderField {
     /// The width of the sidebar and the height of the field.
     pub width: f32,
     pub height: f32,
+    /// The pointer is over the field (`useHover` of `EmptyField`, SidebarField.tsx:31).
+    pub hovered: bool,
 }
 
 impl Default for PlaceholderField {
@@ -168,6 +170,7 @@ pub fn placeholder_sidebar_field_state() -> PlaceholderField {
         plugin_toolbar: true,
         width: 280.0,
         height: 36.0,
+        hovered: false,
     }
 }
 
@@ -190,10 +193,10 @@ pub fn placeholder_extensions() -> FieldExtensions {
     };
     FieldExtensions {
         extensions: vec![
-            item("ublock", "uBlock Origin", "shield.lefthalf.filled"),
+            item("ublock", "uBlock Origin", "hand.raised"),
             item("1password", "1Password", "key.fill"),
         ],
-        plugin_items: vec![item("notes", "Quick Notes", "note.text")],
+        plugin_items: vec![item("notes", "Quick Notes", "pencil")],
     }
 }
 

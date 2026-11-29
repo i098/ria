@@ -74,7 +74,12 @@ pub fn field_site_button<S: 'static>(
         .look(IconLook::Field)
         .active(active)
         .tooltip(tooltip)
-        .build(theme, &Lit::new(true), move |s: &mut S, _| on_press(s), None);
+        .build(
+            theme,
+            &Lit::new(true),
+            move |s: &mut S, _| on_press(s),
+            None,
+        );
     el().ml(field_button_inset())
         .size(FIELD_BUTTON_BOX, FIELD_BUTTON_BOX)
         .radius(field_button_radius())
@@ -102,3 +107,6 @@ pub fn load_fill(theme: &Theme, progress: f32) -> El {
                 .w_frac(progress.clamp(0.0, 1.0))
                 .fill(theme.accent.alpha(0.18)),
         )
+        .key("sidebar-field-load")
+        .transition(load_show())
+}
