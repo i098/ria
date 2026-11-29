@@ -12,5 +12,5 @@ pub mod placeholder;
 pub mod preview;
 pub mod scroll;
 
-pub use overlay::view;
+pub use overlay::{view, window_focus};
 pub use placeholder::{SwitcherSource, set_switcher_source, switcher_step};

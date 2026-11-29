@@ -10,6 +10,8 @@
 //! - The keys come to the overlay, which takes focus: Right and Left (and Ctrl+Tab, Ctrl+Shift+Tab) step,
 //!   Escape cancels, Ctrl+W or ⌘W closes the pointed tab, and the release of Control commits. The release reaches
 //!   Rune only where the host turns on `App::modifier_keys`.
+//! - A window that resigns active commits (`effects.ts:41`) through [`window_focus`]. The root of the app calls it
+//!   from `El::on_window_focus`: Rune gives that handler to the root of the view only.
 //! - A press outside the cards cancels, in place of the native `switcherMouseUp` of the switcher capture.
 //! - The row places its first offset and follows a resize in `on_layout_tx` (`onContentSizeChange`).
 //! - Rune draws its own overlay scroll bar, by the setting of the system; it has no switch per viewport.
@@ -126,6 +128,14 @@ fn on_key<S: Host>(state: &mut S, ev: &KeyEvent, tx: &mut Tx) -> bool {
     true
 }
 
+/// The `resignActive` effect (`effects.ts:41`): a window that resigns active commits the switcher. The root of
+/// the app calls it from `El::on_window_focus`, which Rune gives to the root of the view only.
+pub fn window_focus<S: Host>(state: &mut S, focused: bool, tx: &mut Tx) {
+    if !focused {
+        placeholder::commit(state, None, tx);
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -185,11 +195,13 @@ mod headless {
         fn tab(&mut self, _: TabAction) {}
     }
 
-    // As the shell: the overlay draws only while its route is on the overlay layer.
+    // As the shell: the overlay draws only while its route is on the overlay layer, and the root takes the
+    // window focus for the switcher.
     fn root(state: &State, cx: &mut Cx<State>) -> El {
         let shown = state.ui.overlays.contains(&Route::TabSwitcher);
         el().w_full()
             .h_full()
+            .on_window_focus(window_focus::<State>)
             .child(if shown { view(state, cx) } else { el() })
     }
 
@@ -198,6 +210,14 @@ mod headless {
             key,
             mods: Default::default(),
         });
+        for _ in 0..10 {
+            rt.frame(1.0 / 60.0);
+        }
+    }
+
+    /// The window becomes active, or resigns active.
+    fn focus_change(rt: &mut Runtime<State>, focused: bool) {
+        rt.window_focus(focused);
         for _ in 0..10 {
             rt.frame(1.0 / 60.0);
         }
@@ -278,6 +298,17 @@ mod headless {
         assert_eq!(selected(), None);
         assert!(rt.state.ui.overlays.is_empty());
         assert_eq!(active().as_deref(), Some("t3"));
+    }
+
+    #[test]
+    fn a_window_that_resigns_active_commits_the_selected_tab() {
+        let mut rt = open((1100.0, 480.0));
+        focus_change(&mut rt, true);
+        assert_eq!(selected().as_deref(), Some("t2"));
+        focus_change(&mut rt, false);
+        assert_eq!(selected(), None);
+        assert!(rt.state.ui.overlays.is_empty());
+        assert_eq!(active().as_deref(), Some("t2"));
     }
 
     #[test]
