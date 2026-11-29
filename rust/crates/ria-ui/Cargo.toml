@@ -12,6 +12,8 @@ rune = { git = "https://github.com/anomalyco/rune", rev = "5b27303b0f5e7e100747d
 ria-core = { path = "../ria-core" }
 # Unused until the first screen reads the store.
 ria-state = { path = "../ria-state" }
+# NFKD folding of the Settings search (searchMatch.ts); ria-core already locks it.
+unicode-normalization = "0.1"
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }
