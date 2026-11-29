@@ -191,6 +191,7 @@ pub struct Ui {
     pub icon_picker: crate::icon_picker::panel::PickerUi, // The field, tab and grid state of the icon picker (issue #231).
     pub bookmark_dialogs: crate::bookmarks::dialogs::source::DialogUi, // The bookmark dialogs and their fields (issue #263).
     pub settings: crate::settings::window::SettingsUi, // Nav, search, sheet and effects of the Settings window (issue #257).
+    pub air_traffic: crate::settings::air_traffic::AirTrafficUi, // The link routing rule sheet (issue #269).
 }
 
 impl Ui {
