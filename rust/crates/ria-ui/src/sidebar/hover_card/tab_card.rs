@@ -14,12 +14,12 @@
 use ria_state::browser::plural;
 use rune::{Color, El, Tx, el, row};
 
-use super::card::{Favicons, act, card};
+use super::card::{Favicons, WIDTH, act, card};
 use super::placeholder::{CardActions, CardFacts, CardFixture, FolderPeek, WINDOW};
 use super::summary::{away_from_pin, summary, title_of};
 use crate::host::Host;
 use crate::sidebar::hover_card::address::shown_url;
-use crate::sidebar::kit::hover::HoverCardBox;
+use crate::sidebar::kit::hover::{HOVER_CARD_PAD, HoverCardBox};
 use crate::sidebar::kit::icons::{TabIcon, tab_icon};
 use crate::sidebar::kit::labels::section_label;
 use crate::sidebar::kit::row::{sidebar_list_row, sidebar_row_label};
@@ -36,6 +36,9 @@ pub const CAPTION_HEIGHT: f32 = 44.0;
 pub const PEEK_ROWS: usize = 8;
 /// The height of a peek row (`HoverCard.tsx:176`).
 pub const PEEK_ROW: f32 = 28.0;
+/// The width of the card's content: the card less its padding. A row is content wide unless it says so.
+/// Rune stretches an element across a column only vertically, so every row here states this width.
+const CONTENT_WIDTH: f32 = WIDTH - HOVER_CARD_PAD * 2.0;
 
 /// The colours of a tile (`site/tokens.ts:5-8`, `:17-20`).
 fn tile_colors(dark: bool) -> [Color; 3] {
@@ -126,7 +129,7 @@ pub fn tab_card<S: Host>(f: &CardFixture, id: &str, at: HoverCardBox) -> Option<
                 .mt(space::XXS),
         );
     }
-    let mut actions = row().gap(space::XS).mt(space::M);
+    let mut actions = row().gap(space::XS).mt(space::M).w(CONTENT_WIDTH);
     let tab_id = tab.id.clone();
     let on = move |run: fn(&mut CardFixture, &str), reset: Option<bool>| {
         let tab_id = tab_id.clone();
@@ -261,6 +264,7 @@ fn peek_row<S: Host>(f: &CardFixture, theme: &Theme, id: &str) -> Option<El> {
     let tab_id = tab.id.clone();
     Some(
         sidebar_list_row(PEEK_ROW, None, space::XS, [icon, label])
+            .w(CONTENT_WIDTH)
             .hover(theme.row_hover)
             .on_press_tx(move |s: &mut S, tx: &mut Tx| {
                 act(s, tx, |st| {

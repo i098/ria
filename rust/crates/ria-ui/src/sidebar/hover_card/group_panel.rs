@@ -398,6 +398,7 @@ pub fn group_panel<S: Host>(
     let images = Favicons::themed(theme.dark);
     let mut list = col()
         .key(list_key(group, &query))
+        .w(WIDTH)
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
@@ -413,6 +414,7 @@ pub fn group_panel<S: Host>(
         list = list.child(
             row()
                 .h(ROW)
+                .w(WIDTH)
                 .px(panel::INSET)
                 .items_center()
                 .child(Text::new(line).tone(|r| r.text_tertiary).lines(1).build()),
@@ -438,14 +440,16 @@ pub fn group_panel<S: Host>(
             .min_height(ROW)
             .selected(i == selected)
             .on_press(move |s: &mut S| choose(s, &g, i))
-            .build();
+            .build()
+            .grow(1.0);
         list = list.child(
-            el().on_hover_change(move |s: &mut S, inside, _tx: &mut Tx| {
-                if inside {
-                    select(s, i)
-                }
-            })
-            .child(menu_row),
+            el().w(WIDTH)
+                .on_hover_change(move |s: &mut S, inside, _tx: &mut Tx| {
+                    if inside {
+                        select(s, i)
+                    }
+                })
+                .child(menu_row),
         );
     }
 
@@ -456,6 +460,7 @@ pub fn group_panel<S: Host>(
             .child(
                 row()
                     .h(SEARCH_ROW)
+                    .w(WIDTH)
                     .items_center()
                     .px(panel::INSET)
                     .child(field.grow(1.0)),
