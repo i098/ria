@@ -439,7 +439,8 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
         .child(caption(status))
         .child(
             row()
-                .gap(16.0)
+                // Far apart, so the tooltip of a hovered mark in one footer does not cover the other's.
+                .gap(220.0)
                 .child(sample(
                     "Sidebar footer, 190 pt",
                     dots::profile_dots::<S>(Window::Main, 190.0, true),
