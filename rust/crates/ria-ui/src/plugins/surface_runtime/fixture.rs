@@ -108,20 +108,38 @@ pub fn surface_actions_fixture() -> SurfaceActionsFixture {
                 "ActionPanelSection",
                 vec![("title", s("Share"))],
                 vec![
-                    action("Copy Link", "link", "cmd+shift+c", vec![("copy", s(ARTICLE))]),
+                    action(
+                        "Copy Link",
+                        "link",
+                        "cmd+shift+c",
+                        vec![("copy", s(ARTICLE))],
+                    ),
                     node(
                         "Fragment",
                         Vec::new(),
-                        vec![action("Archive", "archivebox", "cmd+e", vec![("onAction", handler("h-archive"))])],
+                        vec![action(
+                            "Archive",
+                            "archivebox",
+                            "cmd+e",
+                            vec![("onAction", handler("h-archive"))],
+                        )],
                     ),
                 ],
             ),
-            action("Bookmark", "bookmark", "cmd+d", vec![("onAction", handler("h-bookmark"))]),
+            action(
+                "Bookmark",
+                "bookmark",
+                "cmd+d",
+                vec![("onAction", handler("h-bookmark"))],
+            ),
             action(
                 "Delete",
                 "trash",
                 "cmd+shift+x",
-                vec![("destructive", Json::Bool(true)), ("onAction", handler("h-delete"))],
+                vec![
+                    ("destructive", Json::Bool(true)),
+                    ("onAction", handler("h-delete")),
+                ],
             ),
         ],
     );
@@ -135,12 +153,41 @@ pub fn surface_actions_fixture() -> SurfaceActionsFixture {
         "Form",
         Vec::new(),
         vec![
-            node("TextField", vec![("id", s("note")), ("title", s("Note")), ("defaultValue", s("Read later"))], Vec::new()),
-            node("Toggle", vec![("id", s("notify")), ("title", s("Notify me")), ("defaultValue", Json::Bool(true))], Vec::new()),
-            node("Toggle", vec![("id", s("pinned")), ("title", s("Pinned (set by the plugin)")), ("value", Json::Bool(false))], Vec::new()),
+            node(
+                "TextField",
+                vec![
+                    ("id", s("note")),
+                    ("title", s("Note")),
+                    ("defaultValue", s("Read later")),
+                ],
+                Vec::new(),
+            ),
+            node(
+                "Toggle",
+                vec![
+                    ("id", s("notify")),
+                    ("title", s("Notify me")),
+                    ("defaultValue", Json::Bool(true)),
+                ],
+                Vec::new(),
+            ),
+            node(
+                "Toggle",
+                vec![
+                    ("id", s("pinned")),
+                    ("title", s("Pinned (set by the plugin)")),
+                    ("value", Json::Bool(false)),
+                ],
+                Vec::new(),
+            ),
             node(
                 "Select",
-                vec![("id", s("folder")), ("title", s("Folder")), ("value", s("archive-2019")), ("options", options)],
+                vec![
+                    ("id", s("folder")),
+                    ("title", s("Folder")),
+                    ("value", s("archive-2019")),
+                    ("options", options),
+                ],
                 Vec::new(),
             ),
         ],
@@ -149,17 +196,42 @@ pub fn surface_actions_fixture() -> SurfaceActionsFixture {
         "ActionPanel",
         Vec::new(),
         vec![
-            action("Save", "checkmark", "cmd+s", vec![("onAction", handler("h-save"))]),
-            action("Open Folder", "folder", "cmd+o", vec![("url", s("https://example.com/folders/later"))]),
+            action(
+                "Save",
+                "checkmark",
+                "cmd+s",
+                vec![("onAction", handler("h-save"))],
+            ),
+            action(
+                "Open Folder",
+                "folder",
+                "cmd+o",
+                vec![("url", s("https://example.com/folders/later"))],
+            ),
         ],
     );
     let detail = node(
         "ActionPanel",
         Vec::new(),
         vec![
-            action("Copy Title", "doc.on.doc", "cmd+shift+c", vec![("copy", s("Native UI in Rust"))]),
-            action("Mark as Read", "checkmark.circle", "cmd+r", vec![("onAction", handler("h-read"))]),
-            action("Share", "square.and.arrow.up", "cmd+shift+s", vec![("onAction", handler("h-share"))]),
+            action(
+                "Copy Title",
+                "doc.on.doc",
+                "cmd+shift+c",
+                vec![("copy", s("Native UI in Rust"))],
+            ),
+            action(
+                "Mark as Read",
+                "checkmark.circle",
+                "cmd+r",
+                vec![("onAction", handler("h-read"))],
+            ),
+            action(
+                "Share",
+                "square.and.arrow.up",
+                "cmd+shift+s",
+                vec![("onAction", handler("h-share"))],
+            ),
         ],
     );
     SurfaceActionsFixture {
@@ -170,16 +242,66 @@ pub fn surface_actions_fixture() -> SurfaceActionsFixture {
         form_actions,
         detail,
         items: vec![
-            item("a1", "Native UI in Rust", "example.com · 12 min", &["rune", "gpu"]),
-            item("a2", "Keyboard shortcuts that do not fight the browser", "example.com · 6 min", &["keys"]),
-            item("a3", "Fuzzy search, ranked", "example.org · 9 min", &["search", "score"]),
-            item("a4", "Scroll only as far as you must", "example.org · 4 min", &["reveal", "list"]),
-            item("a5", "Forms with controlled values", "example.net · 7 min", &["toggle", "select"]),
-            item("a6", "Action panels and sections", "example.net · 5 min", &["menu"]),
-            item("a7", "Depth and order in shortcut scopes", "example.com · 8 min", &["conflict"]),
-            item("a8", "Copy, open, run: three kinds of action", "example.com · 3 min", &["url", "copy"]),
-            item("a9", "Destructive buttons in plugin UI", "example.org · 2 min", &["delete"]),
-            item("a10", "Icons for every action", "example.org · 5 min", &["symbol"]),
+            item(
+                "a1",
+                "Native UI in Rust",
+                "example.com · 12 min",
+                &["rune", "gpu"],
+            ),
+            item(
+                "a2",
+                "Keyboard shortcuts that do not fight the browser",
+                "example.com · 6 min",
+                &["keys"],
+            ),
+            item(
+                "a3",
+                "Fuzzy search, ranked",
+                "example.org · 9 min",
+                &["search", "score"],
+            ),
+            item(
+                "a4",
+                "Scroll only as far as you must",
+                "example.org · 4 min",
+                &["reveal", "list"],
+            ),
+            item(
+                "a5",
+                "Forms with controlled values",
+                "example.net · 7 min",
+                &["toggle", "select"],
+            ),
+            item(
+                "a6",
+                "Action panels and sections",
+                "example.net · 5 min",
+                &["menu"],
+            ),
+            item(
+                "a7",
+                "Depth and order in shortcut scopes",
+                "example.com · 8 min",
+                &["conflict"],
+            ),
+            item(
+                "a8",
+                "Copy, open, run: three kinds of action",
+                "example.com · 3 min",
+                &["url", "copy"],
+            ),
+            item(
+                "a9",
+                "Destructive buttons in plugin UI",
+                "example.org · 2 min",
+                &["delete"],
+            ),
+            item(
+                "a10",
+                "Icons for every action",
+                "example.org · 5 min",
+                &["symbol"],
+            ),
         ],
         handlers: vec![
             ("h-archive".into(), "Archived the article".into()),
@@ -252,7 +374,10 @@ impl SurfaceActionsState {
             query: String::new(),
             active: 0,
             frames: RowFrames {
-                viewport: RowFrame { y: 0.0, height: LIST_HEIGHT },
+                viewport: RowFrame {
+                    y: 0.0,
+                    height: LIST_HEIGHT,
+                },
                 rows: Default::default(),
             },
             detail_open: false,
@@ -296,7 +421,13 @@ impl SurfaceActionsState {
             .iter()
             .enumerate()
             .map(|(index, item)| {
-                (item.id.clone(), RowFrame { y: index as f32 * ROW_HEIGHT, height: ROW_HEIGHT })
+                (
+                    item.id.clone(),
+                    RowFrame {
+                        y: index as f32 * ROW_HEIGHT,
+                        height: ROW_HEIGHT,
+                    },
+                )
             })
             .collect();
         self.frames.rows = rows;
@@ -305,7 +436,11 @@ impl SurfaceActionsState {
     /// Run `action` and keep its results; a handler runs when the plugin registered it.
     pub fn run(&mut self, action: &PluginNode) -> bool {
         let handlers = &self.fixture.handlers;
-        run_action(Some(action), |id| handlers.iter().any(|(h, _)| h == id), &mut self.results)
+        run_action(
+            Some(action),
+            |id| handlers.iter().any(|(h, _)| h == id),
+            &mut self.results,
+        )
     }
 
     /// Give the extra shortcut to the browser, or take it back; the bindings follow.
@@ -331,7 +466,10 @@ impl SurfaceActionsState {
                 .iter()
                 .find(|(h, _)| h == handler)
                 .map_or_else(|| handler.clone(), |(_, what)| what.clone()),
-            ActionResult::Fire { handler, ran: false } => format!("The plugin has no handler {handler}"),
+            ActionResult::Fire {
+                handler,
+                ran: false,
+            } => format!("The plugin has no handler {handler}"),
         }
     }
 }
@@ -353,11 +491,19 @@ mod tests {
     use ria_state::shared::plugin_shortcuts::{ShortcutKeyEvent, plugin_shortcut_of};
 
     fn cmd(key: &str, shift: bool) -> ShortcutKeyEvent {
-        ShortcutKeyEvent { key: Some(key.into()), meta_key: true, shift_key: shift, ..Default::default() }
+        ShortcutKeyEvent {
+            key: Some(key.into()),
+            meta_key: true,
+            shift_key: shift,
+            ..Default::default()
+        }
     }
 
     fn pressed(state: &SurfaceActionsState, key: &str, shift: bool) -> Option<String> {
-        str_(prop(state.scope.press(&cmd(key, shift), &state.host)?, "title"))
+        str_(prop(
+            state.scope.press(&cmd(key, shift), &state.host)?,
+            "title",
+        ))
     }
 
     #[test]
@@ -404,7 +550,10 @@ mod tests {
         assert_eq!(state.frames.rows["a2"].y, ROW_HEIGHT);
         assert_eq!(state.frames.rows["a1"].y, 0.0);
         // Row 6 (y 264) is below the 176-point viewport: scroll so its bottom meets the viewport's.
-        assert_eq!(state.frames.reveal("a7"), Some(7.0 * ROW_HEIGHT - LIST_HEIGHT));
+        assert_eq!(
+            state.frames.reveal("a7"),
+            Some(7.0 * ROW_HEIGHT - LIST_HEIGHT)
+        );
         assert_eq!(state.frames.reveal("a6"), None);
         assert_eq!(state.frames.reveal("a1"), Some(0.0));
     }

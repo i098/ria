@@ -44,7 +44,12 @@ fn combo(key: &str, modifiers: &[PluginShortcutModifier]) -> (String, [bool; 4])
     use PluginShortcutModifier as M;
     (
         key.to_lowercase(),
-        [has(M::Control), has(M::Option), has(M::Shift) || shifted, has(M::Command)],
+        [
+            has(M::Control),
+            has(M::Option),
+            has(M::Shift) || shifted,
+            has(M::Command),
+        ],
     )
 }
 
@@ -94,13 +99,23 @@ impl ShortcutScope {
             (Some(list), None) if list.is_empty() => return,
             (Some(bindings), Some(at)) => {
                 let seq = self.registrations[at].1.seq;
-                self.registrations[at].1 = ShortcutRegistration { depth, seq, bindings };
+                self.registrations[at].1 = ShortcutRegistration {
+                    depth,
+                    seq,
+                    bindings,
+                };
             }
             (Some(bindings), None) => {
                 let seq = self.next_seq;
                 self.next_seq += 1;
-                self.registrations
-                    .push((id.to_owned(), ShortcutRegistration { depth, seq, bindings }));
+                self.registrations.push((
+                    id.to_owned(),
+                    ShortcutRegistration {
+                        depth,
+                        seq,
+                        bindings,
+                    },
+                ));
             }
         }
         self.merge(host);
@@ -138,17 +153,26 @@ impl ShortcutScope {
 }
 
 /// `panelShortcuts` (surfaceShortcuts.ts:47-50): the shortcut that each action of one panel wins, by index.
-pub fn panel_shortcuts(actions: &[&PluginNode], host: &[HostShortcut]) -> Vec<Option<PluginShortcut>> {
+pub fn panel_shortcuts(
+    actions: &[&PluginNode],
+    host: &[HostShortcut],
+) -> Vec<Option<PluginShortcut>> {
     let bindings: Vec<ShortcutBinding<usize>> = actions
         .iter()
         .enumerate()
         .filter_map(|(index, a)| {
-            plugin_shortcut_of(prop(a, "shortcut"))
-                .map(|shortcut| ShortcutBinding { shortcut, action: index })
+            plugin_shortcut_of(prop(a, "shortcut")).map(|shortcut| ShortcutBinding {
+                shortcut,
+                action: index,
+            })
         })
         .collect();
     let merged = merge_shortcut_bindings(
-        [ShortcutRegistration { depth: 0, seq: 0, bindings }],
+        [ShortcutRegistration {
+            depth: 0,
+            seq: 0,
+            bindings,
+        }],
         |s| held_by_ardia(s, host),
     );
     let mut out = vec![None; actions.len()];
@@ -238,24 +262,43 @@ mod tests {
         }];
         let root = [action("Open", "cmd+o"), action("Bookmark", "cmd+d")];
         let form = [action("Open Folder", "cmd+o"), action("Save", "cmd+s")];
-        let detail = [action("Copy Title", "cmd+o"), action("Share", "cmd+shift+s")];
+        let detail = [
+            action("Copy Title", "cmd+o"),
+            action("Share", "cmd+shift+s"),
+        ];
         let refs = |a: &[PluginNode]| bindings_of(&a.iter().collect::<Vec<_>>());
         let mut scope = ShortcutScope::default();
         scope.register("detail", 1, Some(refs(&detail)), &host);
         scope.register("root", 0, Some(refs(&root)), &host);
         scope.register("form", 0, Some(refs(&form)), &host);
-        let titles: Vec<String> = scope.bindings().iter().map(|b| title(Some(&b.action)).unwrap()).collect();
+        let titles: Vec<String> = scope
+            .bindings()
+            .iter()
+            .map(|b| title(Some(&b.action)).unwrap())
+            .collect();
         // Depth 0 first; at depth 0 the root registered before the form; the host holds ⌘D.
         assert_eq!(titles, ["Open", "Save", "Share"]);
-        assert_eq!(title(scope.press(&cmd("O", false), &host)).as_deref(), Some("Open"));
-        assert_eq!(title(scope.press(&cmd("s", true), &host)).as_deref(), Some("Share"));
+        assert_eq!(
+            title(scope.press(&cmd("O", false), &host)).as_deref(),
+            Some("Open")
+        );
+        assert_eq!(
+            title(scope.press(&cmd("s", true), &host)).as_deref(),
+            Some("Share")
+        );
         assert_eq!(scope.press(&cmd("d", false), &host), None);
         // A re-register keeps the first sequence number: the root still wins ⌘O over the form.
         scope.register("root", 0, Some(refs(&root)), &host);
-        assert_eq!(title(scope.press(&cmd("o", false), &host)).as_deref(), Some("Open"));
+        assert_eq!(
+            title(scope.press(&cmd("o", false), &host)).as_deref(),
+            Some("Open")
+        );
         // The root closes: the form wins ⌘O now.
         scope.register("root", 0, None, &host);
-        assert_eq!(title(scope.press(&cmd("o", false), &host)).as_deref(), Some("Open Folder"));
+        assert_eq!(
+            title(scope.press(&cmd("o", false), &host)).as_deref(),
+            Some("Open Folder")
+        );
         // The host takes ⌘S: the binding goes after the reassignment.
         let mut host = host;
         host.push(HostShortcut {
@@ -290,7 +333,14 @@ mod tests {
             .collect();
         assert_eq!(
             hints,
-            [Some("⇧⌘C".to_owned()), None, None, None, Some("⌃⌥⌘F5".to_owned()), None]
+            [
+                Some("⇧⌘C".to_owned()),
+                None,
+                None,
+                None,
+                Some("⌃⌥⌘F5".to_owned()),
+                None
+            ]
         );
     }
 }

@@ -75,8 +75,19 @@ pub fn title_of(action: &PluginNode) -> String {
 // shortcut: a plugin icon outside this list draws no glyph on a button (the menu row draws any name);
 // drop the list when `Push::icon` takes an owned name.
 const BUTTON_ICONS: &[&str] = &[
-    "archivebox", "bookmark", "checkmark", "checkmark.circle", "doc.on.doc", "folder", "globe", "link",
-    "pencil", "plus", "square.and.arrow.up", "star", "trash",
+    "archivebox",
+    "bookmark",
+    "checkmark",
+    "checkmark.circle",
+    "doc.on.doc",
+    "folder",
+    "globe",
+    "link",
+    "pencil",
+    "plus",
+    "square.and.arrow.up",
+    "star",
+    "trash",
 ];
 
 /// The icon of an action as a push button draws it.
@@ -230,13 +241,20 @@ mod tests {
     fn url_beats_copy_and_handlers_fire_after() {
         let known = |id: &str| id == "h-ok";
         let mut out = Vec::new();
-        let both = action(vec![("url", s("https://example.com")), ("copy", s("x")), ("onAction", handler("h-gone"))]);
+        let both = action(vec![
+            ("url", s("https://example.com")),
+            ("copy", s("x")),
+            ("onAction", handler("h-gone")),
+        ]);
         assert!(run_action(Some(&both), known, &mut out));
         assert_eq!(
             out,
             [
                 ActionResult::OpenTab("https://example.com".into()),
-                ActionResult::Fire { handler: "h-gone".into(), ran: false },
+                ActionResult::Fire {
+                    handler: "h-gone".into(),
+                    ran: false
+                },
             ]
         );
         out.clear();
@@ -244,15 +262,30 @@ mod tests {
         assert!(run_action(Some(&bad_url), known, &mut out));
         assert_eq!(out, [ActionResult::Copy(String::new())]);
         out.clear();
-        assert!(!run_action(Some(&action(vec![("onAction", handler("h-gone"))])), known, &mut out));
-        assert!(run_action(Some(&action(vec![("onAction", handler("h-ok"))])), known, &mut out));
-        assert!(!run_action(Some(&action(vec![("copy", Json::Number(3.0))])), known, &mut out));
+        assert!(!run_action(
+            Some(&action(vec![("onAction", handler("h-gone"))])),
+            known,
+            &mut out
+        ));
+        assert!(run_action(
+            Some(&action(vec![("onAction", handler("h-ok"))])),
+            known,
+            &mut out
+        ));
+        assert!(!run_action(
+            Some(&action(vec![("copy", Json::Number(3.0))])),
+            known,
+            &mut out
+        ));
         assert!(!run_action(None, known, &mut out));
     }
 
     #[test]
     fn destructive_by_flag_or_tone() {
-        assert!(is_destructive(&action(vec![("destructive", Json::Bool(true))])));
+        assert!(is_destructive(&action(vec![(
+            "destructive",
+            Json::Bool(true)
+        )])));
         assert!(is_destructive(&action(vec![("tone", s("destructive"))])));
         assert!(!is_destructive(&action(vec![("destructive", s("true"))])));
         assert_eq!(title_of(&action(vec![("title", s(""))])), "Action");

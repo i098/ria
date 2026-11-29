@@ -93,9 +93,10 @@ pub fn initial_of(field_node: &PluginNode) -> FormValue {
     FormValue::Text(match (value, default) {
         (Some(Json::String(v)), _) => v.clone(),
         (_, Some(Json::String(d))) => d.clone(),
-        _ if field_node.r#type == "Select" => {
-            select_values(field_node).into_iter().next().unwrap_or_default()
-        }
+        _ if field_node.r#type == "Select" => select_values(field_node)
+            .into_iter()
+            .next()
+            .unwrap_or_default(),
         _ => String::new(),
     })
 }
@@ -162,10 +163,26 @@ mod tests {
             Json::Null,
         ]);
         let fields = [
-            field_node("TextField", vec![("id", s("note")), ("defaultValue", s("Read later"))]),
-            field_node("Toggle", vec![("id", s("pinned")), ("value", Json::Bool(false))]),
-            field_node("Toggle", vec![("id", s("notify")), ("defaultValue", Json::Bool(true))]),
-            field_node("Select", vec![("id", s("folder")), ("value", s("gone")), ("options", options.clone())]),
+            field_node(
+                "TextField",
+                vec![("id", s("note")), ("defaultValue", s("Read later"))],
+            ),
+            field_node(
+                "Toggle",
+                vec![("id", s("pinned")), ("value", Json::Bool(false))],
+            ),
+            field_node(
+                "Toggle",
+                vec![("id", s("notify")), ("defaultValue", Json::Bool(true))],
+            ),
+            field_node(
+                "Select",
+                vec![
+                    ("id", s("folder")),
+                    ("value", s("gone")),
+                    ("options", options.clone()),
+                ],
+            ),
             field_node("Select", vec![("id", s("lane")), ("options", options)]),
             field_node("TextField", vec![("defaultValue", s("no id"))]),
         ];
@@ -198,7 +215,10 @@ mod tests {
             PluginChild::Node(field_node("TextField", vec![])),
             PluginChild::Node(section),
         ];
-        let kinds: Vec<&str> = field_nodes(&form).iter().map(|n| n.r#type.as_str()).collect();
+        let kinds: Vec<&str> = field_nodes(&form)
+            .iter()
+            .map(|n| n.r#type.as_str())
+            .collect();
         assert_eq!(kinds, ["TextField", "Toggle"]);
     }
 }

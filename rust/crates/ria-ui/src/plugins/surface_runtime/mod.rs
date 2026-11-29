@@ -66,7 +66,12 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
     }
     body = body
         .child(form::<S>(&theme, &st))
-        .child(panel_row::<S>(&theme, &st, PanelId::Root, "Surface actions"))
+        .child(panel_row::<S>(
+            &theme,
+            &st,
+            PanelId::Root,
+            "Surface actions",
+        ))
         .child(host_row::<S>(&theme, &st))
         .child(results(&st));
     let mut screen = el().w_full().h_full().child(body);
@@ -113,7 +118,11 @@ fn header<S: Host>(theme: &Theme, st: &SurfaceActionsState) -> El {
                     .weight(WeightName::Semibold)
                     .build(),
             )
-            .child(label(format!("Plugin “{}”", st.fixture.plugin), TypeSize::Small, tertiary)),
+            .child(label(
+                format!("Plugin “{}”", st.fixture.plugin),
+                TypeSize::Small,
+                tertiary,
+            )),
     );
     let lit = MENU_LIT.with(Lit::clone);
     if let Some(button) = action_menu_button::<S>(theme, &lit, &actions, "Actions", |_| {
@@ -165,7 +174,9 @@ fn list<S: Host>(theme: &Theme, st: &SurfaceActionsState) -> El {
         .key(LIST)
         .w_full()
         .h(LIST_HEIGHT)
-        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
         .on_scroll_offset(|pos: ScrollPos| with(|st| st.frames.viewport.y = pos.offset[1]))
         .children(rows)
 }
@@ -247,7 +258,9 @@ fn panel_row<S: Host>(theme: &Theme, st: &SurfaceActionsState, panel: PanelId, n
         .collect();
     let mut panel_col = col().w_full().gap(space::XS);
     if let Some(buttons) =
-        action_buttons::<S>(theme, &actions, &hints, true, move |_: &mut S, index| run_panel(panel, index))
+        action_buttons::<S>(theme, &actions, &hints, true, move |_: &mut S, index| {
+            run_panel(panel, index)
+        })
     {
         panel_col = panel_col.child(buttons);
     }
@@ -276,16 +289,35 @@ fn host_row<S: Host>(theme: &Theme, st: &SurfaceActionsState) -> El {
         .w_full()
         .center_y()
         .gap(space::S)
-        .child(label(format!("Browser holds: {}", names.join(" · ")), TypeSize::Small, secondary).grow(1.0))
+        .child(
+            label(
+                format!("Browser holds: {}", names.join(" · ")),
+                TypeSize::Small,
+                secondary,
+            )
+            .grow(1.0),
+        )
         .child(Pill::prompt(title).build(theme, |_: &mut S| with(|st| st.toggle_host_extra())))
 }
 
 fn host_hint(h: &shortcuts::HostShortcut) -> String {
     let order = [
-        (ria_state::shared::plugin_shortcuts::PluginShortcutModifier::Control, '⌃'),
-        (ria_state::shared::plugin_shortcuts::PluginShortcutModifier::Option, '⌥'),
-        (ria_state::shared::plugin_shortcuts::PluginShortcutModifier::Shift, '⇧'),
-        (ria_state::shared::plugin_shortcuts::PluginShortcutModifier::Command, '⌘'),
+        (
+            ria_state::shared::plugin_shortcuts::PluginShortcutModifier::Control,
+            '⌃',
+        ),
+        (
+            ria_state::shared::plugin_shortcuts::PluginShortcutModifier::Option,
+            '⌥',
+        ),
+        (
+            ria_state::shared::plugin_shortcuts::PluginShortcutModifier::Shift,
+            '⇧',
+        ),
+        (
+            ria_state::shared::plugin_shortcuts::PluginShortcutModifier::Command,
+            '⌘',
+        ),
     ];
     let glyphs: String = order
         .iter()
@@ -297,16 +329,23 @@ fn host_hint(h: &shortcuts::HostShortcut) -> String {
 
 /// The results of the actions, newest first.
 fn results(st: &SurfaceActionsState) -> El {
-    let lines = st.results.iter().rev().take(RESULTS_SHOWN).map(|r| {
-        label(st.describe(r), TypeSize::Small, result_tone(r))
-    });
+    let lines = st
+        .results
+        .iter()
+        .rev()
+        .take(RESULTS_SHOWN)
+        .map(|r| label(st.describe(r), TypeSize::Small, result_tone(r)));
     let empty = st.results.is_empty();
     col()
         .key("results")
         .w_full()
         .gap(space::XXS)
         .child(label(
-            if empty { "Press an action or its shortcut" } else { "Results" },
+            if empty {
+                "Press an action or its shortcut"
+            } else {
+                "Results"
+            },
             TypeSize::Small,
             tertiary,
         ))
@@ -315,7 +354,9 @@ fn results(st: &SurfaceActionsState) -> El {
 
 fn run_panel(panel: PanelId, index: usize) {
     with(|st| {
-        let action = actions_in(Some(st.panel(panel))).get(index).map(|a| (*a).clone());
+        let action = actions_in(Some(st.panel(panel)))
+            .get(index)
+            .map(|a| (*a).clone());
         if let Some(action) = action {
             st.run(&action);
         }

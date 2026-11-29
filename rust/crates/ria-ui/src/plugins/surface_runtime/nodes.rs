@@ -322,10 +322,17 @@ mod tests {
         assert!(!bool_(Some(&Json::String("true".into()))));
         assert_eq!(space_of(Some(&Json::String("m".into()))), Some(space::M));
         assert_eq!(space_of(Some(&Json::String("huge".into()))), None);
-        assert_eq!(size_of(Some(&Json::String("title".into()))), TypeSize::Large);
+        assert_eq!(
+            size_of(Some(&Json::String("title".into()))),
+            TypeSize::Large
+        );
         assert_eq!(size_of(None), TypeSize::Body);
         assert!(fill_tone_of(Some(&Json::String("secondary".into()))).is_none());
-        let list = Json::Array(vec![Json::Number(1.5), Json::Null, Json::String("a".into())]);
+        let list = Json::Array(vec![
+            Json::Number(1.5),
+            Json::Null,
+            Json::String("a".into()),
+        ]);
         assert_eq!(strings(Some(&list)), ["1.5", "a"]);
     }
 
@@ -340,7 +347,10 @@ mod tests {
                 PluginChild::Text("x".into()),
                 node(
                     "ActionPanelSection",
-                    vec![node("Fragment", vec![node("Action", vec![])]), node("Text", vec![])],
+                    vec![
+                        node("Fragment", vec![node("Action", vec![])]),
+                        node("Text", vec![]),
+                    ],
                 ),
             ],
         };
@@ -368,16 +378,26 @@ mod tests {
 
     #[test]
     fn reveal_scrolls_only_as_far_as_the_row_needs() {
-        let view = RowFrame { y: 100.0, height: 200.0 };
+        let view = RowFrame {
+            y: 100.0,
+            height: 200.0,
+        };
         let row = |y| RowFrame { y, height: 40.0 };
         assert_eq!(reveal_target(row(150.0), view), None);
         assert_eq!(reveal_target(row(60.0), view), Some(60.0));
         assert_eq!(reveal_target(row(280.0), view), Some(120.0));
         assert_eq!(reveal_target(row(0.0), RowFrame::default()), None);
-        let mut frames = RowFrames { viewport: view, ..RowFrames::default() };
+        let mut frames = RowFrames {
+            viewport: view,
+            ..RowFrames::default()
+        };
         frames.rows.insert("a".into(), row(400.0));
         assert_eq!(frames.reveal("a"), Some(240.0));
-        assert_eq!(frames.reveal("a"), None, "the row shows after the first reveal");
+        assert_eq!(
+            frames.reveal("a"),
+            None,
+            "the row shows after the first reveal"
+        );
     }
 
     #[test]
