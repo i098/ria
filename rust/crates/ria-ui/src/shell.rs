@@ -276,7 +276,7 @@ fn screen_plugins<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) 
 fn screen_pages<S: Host>(state: &S, route: Route, dark: bool, cx: &mut Cx<S>) -> El {
     match route {
         Route::CreateProfile => crate::profiles::create::view(state, cx),
-        Route::ProfileIconPicker => crate::profiles::switcher::view(state, cx),
+        Route::ProfileIconPicker => crate::profiles::create::profile_icon_picker::view(state, cx),
         Route::ReportSheet => crate::report::view(state, cx),
         Route::BookmarksPage => crate::pages::bookmarks::view(state, cx),
         Route::ClearDataDialog => crate::pages::clear_data::view(state, cx),
