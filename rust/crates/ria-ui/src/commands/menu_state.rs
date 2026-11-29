@@ -201,22 +201,23 @@ fn regular_windows(s: &Snapshot) -> impl Iterator<Item = &super::source::Window>
     s.windows.iter().filter(|w| w.kind == WindowKind::Regular)
 }
 
-/// `menuState` (`menuState.ts:64-170`).
-pub fn menu_state(s: &Snapshot, bar: Option<&MenuBar>) -> MenuState {
-    let w = s.focused_window();
-    let mut disabled = Vec::new();
-    window_disabled(s, &mut disabled);
-    let shown = s.flag("showBookmarks");
-    if !shown {
-        disabled.extend(names(BOOKMARK_COMMANDS));
-    }
+/// The commands that need a closed tab, a closed window or a closed group (`menuState.ts:92-93,132`).
+fn closed_disabled(s: &Snapshot, disabled: &mut Vec<String>) {
     if s.recently_closed.is_empty() && s.closed_windows == 0 && s.recently_closed_groups.is_empty() {
         disabled.push(Cmd::ReopenClosedTab.name().into());
     }
     if s.closed_windows == 0 {
         disabled.push(Cmd::ReopenClosedWindow.name().into());
     }
+    if s.recently_closed.is_empty() && s.recently_closed_groups.is_empty() {
+        disabled.push(Cmd::ClearRecentlyClosed.name().into());
+    }
+}
 
+/// The items that show a check: the settings the catalog tracks, then the layout of the focused window
+/// (`menuState.ts:95-99`).
+fn checks(s: &Snapshot) -> Vec<String> {
+    let w = s.focused_window();
     let mut checked = setting_checks(s);
     if s.choice("addressBar") == "sidebar" {
         checked.push(Cmd::ToggleAddressBar.name().into());
@@ -230,6 +231,20 @@ pub fn menu_state(s: &Snapshot, bar: Option<&MenuBar>) -> MenuState {
     if w.is_some_and(|w| !w.tabs_shown) {
         checked.push(Cmd::ToggleSidebar.name().into());
     }
+    checked
+}
+
+/// `menuState` (`menuState.ts:64-170`).
+pub fn menu_state(s: &Snapshot, bar: Option<&MenuBar>) -> MenuState {
+    let w = s.focused_window();
+    let mut disabled = Vec::new();
+    window_disabled(s, &mut disabled);
+    let shown = s.flag("showBookmarks");
+    if !shown {
+        disabled.extend(names(BOOKMARK_COMMANDS));
+    }
+    closed_disabled(s, &mut disabled);
+    let checked = checks(s);
 
     let mut titles = BTreeMap::new();
     tab_titles(s, &mut titles, &mut disabled);
@@ -250,9 +265,6 @@ pub fn menu_state(s: &Snapshot, bar: Option<&MenuBar>) -> MenuState {
     if w.is_some_and(|w| w.kind == WindowKind::Small) {
         disabled.extend(names(little_ardia_disabled_commands()));
         titles.insert("openFile".into(), "Open in Ardia".into());
-    }
-    if s.recently_closed.is_empty() && s.recently_closed_groups.is_empty() {
-        disabled.push(Cmd::ClearRecentlyClosed.name().into());
     }
 
     let resolved = resolve_for(s, bar);
