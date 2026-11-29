@@ -123,7 +123,7 @@ impl MenuRow {
         self
     }
 
-    pub fn build(self) -> El {
+    pub fn build(mut self) -> El {
         let theme = use_theme();
         let tint = if self.destructive {
             theme.destructive
@@ -149,31 +149,10 @@ impl MenuRow {
         if self.ring {
             body = body.border(RING_WIDTH, theme.accent);
         }
-        let slot = el().size(panel::ICON_SLOT, panel::ICON_SLOT).center();
-        if let Some(leading) = self.leading {
-            body = body.child(slot.child(leading));
-        } else if let Some(icon) = &self.icon {
-            let color = self
-                .icon_color
-                .unwrap_or(if self.destructive { tint } else { theme.icon });
-            body =
-                body.child(slot.child(symbol(icon, panel::ICON_SIZE, WeightName::Regular, color)));
+        if let Some(slot) = self.leading_slot(&theme, tint) {
+            body = body.child(slot);
         }
-        let mut text = col()
-            .grow(1.0)
-            .min_w(0.0)
-            .py(space::S)
-            .child(Text::new(self.title).color(tint).lines(1).build());
-        if let Some(detail) = self.detail {
-            text = text.child(
-                Text::new(detail)
-                    .size(TypeSize::Caption)
-                    .tone(|r| r.text_secondary)
-                    .lines(2)
-                    .build(),
-            );
-        }
-        body = body.child(text);
+        body = body.child(text_column(self.title, self.detail, tint));
         if let Some(accessory) = self.accessory {
             body = body.child(accessory);
         }
@@ -187,6 +166,38 @@ impl MenuRow {
             ),
             _ => body,
         }
+    }
+
+    /// The icon slot: the `leading` element, else the symbol `icon`, else nothing.
+    fn leading_slot(&mut self, theme: &Theme, tint: Color) -> Option<El> {
+        let slot = el().size(panel::ICON_SLOT, panel::ICON_SLOT).center();
+        if let Some(leading) = self.leading.take() {
+            return Some(slot.child(leading));
+        }
+        let icon = self.icon.as_ref()?;
+        let color = self
+            .icon_color
+            .unwrap_or(if self.destructive { tint } else { theme.icon });
+        Some(slot.child(symbol(icon, panel::ICON_SIZE, WeightName::Regular, color)))
+    }
+}
+
+/// The title of a row and its optional two-line detail.
+fn text_column(title: String, detail: Option<String>, tint: Color) -> El {
+    let text = col()
+        .grow(1.0)
+        .min_w(0.0)
+        .py(space::S)
+        .child(Text::new(title).color(tint).lines(1).build());
+    match detail {
+        Some(detail) => text.child(
+            Text::new(detail)
+                .size(TypeSize::Caption)
+                .tone(|r| r.text_secondary)
+                .lines(2)
+                .build(),
+        ),
+        None => text,
     }
 }
 
