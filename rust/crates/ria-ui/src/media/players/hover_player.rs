@@ -42,7 +42,10 @@ pub fn hover_player<S: Host>(
         fixture::write(|p| p.back_to_tab(&id));
         on_back(s);
     })?;
-    let card = el().size(MINI_PLAYER_WIDTH, MINI_PLAYER_HEIGHT).radius(radius(RadiusName::Panel)).fill(media_tokens().background);
+    let card = el()
+        .size(MINI_PLAYER_WIDTH, MINI_PLAYER_HEIGHT)
+        .radius(radius(RadiusName::Panel))
+        .fill(media_tokens().background);
     let card = match hover_card_origin(anchor, frame) {
         HoverCardBox::Left { left, top } => card.pin(Some(left), Some(top), None, None),
         HoverCardBox::Right { right, top } => card.pin(None, Some(top), Some(right), None),

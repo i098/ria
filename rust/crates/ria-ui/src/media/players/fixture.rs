@@ -48,7 +48,8 @@ impl Clock {
     /// `positionOf` (`media.ts:106-111`).
     pub fn position_at(&self, now: Instant) -> f64 {
         let elapsed = if self.state == PlaybackState::Playing {
-            now.saturating_duration_since(self.at).as_secs_f64() * if self.rate == 0.0 { 1.0 } else { self.rate }
+            now.saturating_duration_since(self.at).as_secs_f64()
+                * if self.rate == 0.0 { 1.0 } else { self.rate }
         } else {
             0.0
         };
@@ -78,12 +79,19 @@ impl Clock {
 pub fn format_time(seconds: f64) -> String {
     let s = seconds.max(0.0).floor() as u64;
     let (h, m, ss) = (s / 3600, (s % 3600) / 60, s % 60);
-    if h > 0 { format!("{h}:{m:02}:{ss:02}") } else { format!("{m}:{ss:02}") }
+    if h > 0 {
+        format!("{h}:{m:02}:{ss:02}")
+    } else {
+        format!("{m}:{ss:02}")
+    }
 }
 
 /// The widest label `format_time` writes up to `seconds`: each digit is a `0`, for the room of a tabular label.
 pub fn time_room(seconds: f64) -> String {
-    format_time(seconds).chars().map(|c| if c.is_ascii_digit() { '0' } else { c }).collect()
+    format_time(seconds)
+        .chars()
+        .map(|c| if c.is_ascii_digit() { '0' } else { c })
+        .collect()
 }
 
 /// What the ticker writes for one session: the time labels and the seek fills.
@@ -297,7 +305,14 @@ fn session(
     has_video: bool,
     played_at: u64,
 ) -> Session {
-    let live = SessionLive::new(Clock { state, position, at: Instant::now(), rate: 1.0, duration, looping: false });
+    let live = SessionLive::new(Clock {
+        state,
+        position,
+        at: Instant::now(),
+        rate: 1.0,
+        duration,
+        looping: false,
+    });
     SESSIONS.lock().unwrap().push(Arc::downgrade(&live));
     Session {
         title: title.into(),
@@ -338,7 +353,10 @@ pub fn media_players_fixture() -> Players {
             session: Some(session(
                 "Midnight Drive Through the Neon City (Extended Late Night Mix)",
                 "The Long Distance Radio Orchestra and Friends",
-                Some(Artwork::Image(demo_art([0xE0, 0x5A, 0x8C], [0x3A, 0x2C, 0x9E]))),
+                Some(Artwork::Image(demo_art(
+                    [0xE0, 0x5A, 0x8C],
+                    [0x3A, 0x2C, 0x9E],
+                ))),
                 Playing,
                 47.0,
                 Some(222.0),
@@ -363,22 +381,60 @@ pub fn media_players_fixture() -> Players {
                 true,
                 2,
             )),
-            ..tab("video", "Building a Browser in Rust - Talks", "https://video.example.org/watch?v=ria")
+            ..tab(
+                "video",
+                "Building a Browser in Rust - Talks",
+                "https://video.example.org/watch?v=ria",
+            )
         },
         MediaTab {
-            access: Some(MediaAccess { screen: true, ..Default::default() }),
-            session: Some(session("Launch Stream", "", None, Playing, 0.0, None, false, true, 1)),
-            ..tab("live", "Launch Stream (LIVE)", "https://live.example.net/launch")
+            access: Some(MediaAccess {
+                screen: true,
+                ..Default::default()
+            }),
+            session: Some(session(
+                "Launch Stream",
+                "",
+                None,
+                Playing,
+                0.0,
+                None,
+                false,
+                true,
+                1,
+            )),
+            ..tab(
+                "live",
+                "Launch Stream (LIVE)",
+                "https://live.example.net/launch",
+            )
         },
         MediaTab {
-            access: Some(MediaAccess { camera: true, microphone: true, screen: false }),
+            access: Some(MediaAccess {
+                camera: true,
+                microphone: true,
+                screen: false,
+            }),
             peek: true,
             ..tab("call", "Team Call", "https://meet.example.com/standup")
         },
-        MediaTab { shared: true, ..tab("doc", "Design Notes", "https://docs.example.com/notes") },
+        MediaTab {
+            shared: true,
+            ..tab("doc", "Design Notes", "https://docs.example.com/notes")
+        },
         MediaTab {
             profile_id: "work".into(),
-            session: Some(session("Focus Beats", "Work Radio", None, Playing, 12.0, Some(1800.0), true, false, 4)),
+            session: Some(session(
+                "Focus Beats",
+                "Work Radio",
+                None,
+                Playing,
+                12.0,
+                Some(1800.0),
+                true,
+                false,
+                4,
+            )),
             ..tab("work", "Work Radio", "https://radio.example.com/focus")
         },
     ];
@@ -471,7 +527,10 @@ impl Players {
     /// `hasPlayer` (`media.ts:220-223`).
     fn has_player(&self, t: &MediaTab) -> bool {
         t.session.as_ref().is_some_and(|s| {
-            s.controllable && !self.dismissed.contains(&t.id) && s.played_at > 0 && s.clock().state != PlaybackState::None
+            s.controllable
+                && !self.dismissed.contains(&t.id)
+                && s.played_at > 0
+                && s.clock().state != PlaybackState::None
         })
     }
 
@@ -507,10 +566,16 @@ impl Players {
     /// `mediaCommand(tabId, "toggle")`.
     pub fn toggle(&mut self, id: &str) {
         let order = self.next_played;
-        let Some(s) = self.tab_mut(id).and_then(|t| t.session.as_mut()) else { return };
+        let Some(s) = self.tab_mut(id).and_then(|t| t.session.as_mut()) else {
+            return;
+        };
         let mut clock = s.live.clock.lock().unwrap();
         let position = clock.position();
-        clock.state = if clock.state == PlaybackState::Playing { PlaybackState::Paused } else { PlaybackState::Playing };
+        clock.state = if clock.state == PlaybackState::Playing {
+            PlaybackState::Paused
+        } else {
+            PlaybackState::Playing
+        };
         clock.set(position);
         if clock.state == PlaybackState::Playing {
             s.played_at = order;
@@ -522,10 +587,18 @@ impl Players {
 
     /// `skipOrTrack` (`media.ts:202-205`): a track change starts the track again; a skip moves 15 seconds.
     pub fn skip_or_track(&mut self, id: &str, ahead: bool) {
-        let Some(s) = self.tab(id).and_then(|t| t.session.as_ref()) else { return };
+        let Some(s) = self.tab(id).and_then(|t| t.session.as_ref()) else {
+            return;
+        };
         let mut clock = s.live.clock.lock().unwrap();
         let position = clock.position();
-        let to = if s.tracks { 0.0 } else if ahead { position + SKIP_SECONDS } else { position - SKIP_SECONDS };
+        let to = if s.tracks {
+            0.0
+        } else if ahead {
+            position + SKIP_SECONDS
+        } else {
+            position - SKIP_SECONDS
+        };
         clock.set(to);
         drop(clock);
         s.live.publish();
@@ -533,7 +606,9 @@ impl Players {
 
     /// `seekTo` (`media.ts:197-200`).
     pub fn seek_to(&mut self, id: &str, seconds: f64) {
-        let Some(s) = self.tab(id).and_then(|t| t.session.as_ref()) else { return };
+        let Some(s) = self.tab(id).and_then(|t| t.session.as_ref()) else {
+            return;
+        };
         s.live.clock.lock().unwrap().set(seconds);
         s.live.publish();
     }
@@ -577,11 +652,32 @@ mod tests {
         assert_eq!(format_time(3730.0), "1:02:10");
         assert_eq!(time_room(3730.0), "0:00:00");
         let at = Instant::now();
-        let clock = Clock { state: PlaybackState::Playing, position: 200.0, at, rate: 1.0, duration: Some(210.0), looping: false };
-        assert_eq!(clock.position_at(at + Duration::from_secs(30)), 210.0, "a position stops at the duration");
-        let looping = Clock { looping: true, ..clock };
-        assert_eq!(looping.position_at(at + Duration::from_secs(30)), 20.0, "a loop wraps");
-        let paused = Clock { state: PlaybackState::Paused, ..clock };
+        let clock = Clock {
+            state: PlaybackState::Playing,
+            position: 200.0,
+            at,
+            rate: 1.0,
+            duration: Some(210.0),
+            looping: false,
+        };
+        assert_eq!(
+            clock.position_at(at + Duration::from_secs(30)),
+            210.0,
+            "a position stops at the duration"
+        );
+        let looping = Clock {
+            looping: true,
+            ..clock
+        };
+        assert_eq!(
+            looping.position_at(at + Duration::from_secs(30)),
+            20.0,
+            "a loop wraps"
+        );
+        let paused = Clock {
+            state: PlaybackState::Paused,
+            ..clock
+        };
         assert_eq!(paused.position_at(at + Duration::from_secs(30)), 200.0);
         assert_eq!(host_of("https://www.example.com/a?b"), "example.com");
     }
@@ -590,29 +686,78 @@ mod tests {
     fn mini_player_and_sidebar_player_pick_eligible_tabs() {
         let mut p = media_players_fixture();
         assert!(p.shows_mini_player("music"));
-        assert!(!p.shows_mini_player("live"), "an unpinned tab has no mini player");
-        assert!(!p.shows_mini_player("call"), "a tab without a session has no mini player");
-        assert_eq!(p.sidebar_player_tab().as_deref(), Some("music"), "the playing tab that played last wins");
+        assert!(
+            !p.shows_mini_player("live"),
+            "an unpinned tab has no mini player"
+        );
+        assert!(
+            !p.shows_mini_player("call"),
+            "a tab without a session has no mini player"
+        );
+        assert_eq!(
+            p.sidebar_player_tab().as_deref(),
+            Some("music"),
+            "the playing tab that played last wins"
+        );
         p.across_profiles = true;
-        assert_eq!(p.sidebar_player_tab().as_deref(), Some("music"), "the shown player stays while eligible");
+        assert_eq!(
+            p.sidebar_player_tab().as_deref(),
+            Some("music"),
+            "the shown player stays while eligible"
+        );
         p.back_to_tab("music");
-        assert_eq!(p.sidebar_player_tab().as_deref(), Some("work"), "a shown tab leaves the player");
+        assert_eq!(
+            p.sidebar_player_tab().as_deref(),
+            Some("work"),
+            "a shown tab leaves the player"
+        );
         p.across_profiles = false;
         p.dismiss("live");
-        assert_eq!(p.sidebar_player_tab().as_deref(), Some("video"), "no dismissed or other-profile tab");
+        assert_eq!(
+            p.sidebar_player_tab().as_deref(),
+            Some("video"),
+            "no dismissed or other-profile tab"
+        );
     }
 
     #[test]
     fn actions_change_the_clock() {
         let mut p = media_players_fixture();
         p.skip_or_track("video", true);
-        let at = p.tab("video").unwrap().session.as_ref().unwrap().clock().position;
+        let at = p
+            .tab("video")
+            .unwrap()
+            .session
+            .as_ref()
+            .unwrap()
+            .clock()
+            .position;
         assert_eq!(at, 1265.0);
         p.seek_to("video", 99_999.0);
-        assert_eq!(p.tab("video").unwrap().session.as_ref().unwrap().clock().position, 3730.0, "a seek clamps to the track");
+        assert_eq!(
+            p.tab("video")
+                .unwrap()
+                .session
+                .as_ref()
+                .unwrap()
+                .clock()
+                .position,
+            3730.0,
+            "a seek clamps to the track"
+        );
         p.toggle("video");
         assert!(p.tab("video").unwrap().session.as_ref().unwrap().playing());
         p.skip_or_track("music", false);
-        assert_eq!(p.tab("music").unwrap().session.as_ref().unwrap().clock().position, 0.0, "a track change restarts");
+        assert_eq!(
+            p.tab("music")
+                .unwrap()
+                .session
+                .as_ref()
+                .unwrap()
+                .clock()
+                .position,
+            0.0,
+            "a track change restarts"
+        );
     }
 }

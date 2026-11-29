@@ -22,7 +22,10 @@ use rune::{Anim, AnimExt, El, el, row, text};
 
 use super::fixture::{self, MediaTab, Session, format_time, mute_title, transport_icons};
 use super::marquee::{Line, Passes, marquee_group};
-use super::mini_player::{Trailing, artwork, hover_tracked, hovered, press, tab_favicon, text_width, time_bar, time_style, title_and_artist};
+use super::mini_player::{
+    Trailing, artwork, hover_tracked, hovered, press, tab_favicon, text_width, time_bar,
+    time_style, title_and_artist,
+};
 use super::tokens::media_tokens;
 use crate::host::Host;
 use crate::sidebar::kit::tokens::sidebar_tokens;
@@ -84,13 +87,15 @@ fn stage(expanded: bool, lo: f32, hi: f32) -> Anim {
     if expanded {
         Anim::from(curve::FADE.tween(span * EXPAND_MS)).delay(lo * EXPAND_MS / 1000.0)
     } else {
-        Anim::from(curve::FADE.tween(span * COLLAPSE_MS)).delay((COLLAPSE_DELAY_MS + (1.0 - hi) * COLLAPSE_MS) / 1000.0)
+        Anim::from(curve::FADE.tween(span * COLLAPSE_MS))
+            .delay((COLLAPSE_DELAY_MS + (1.0 - hi) * COLLAPSE_MS) / 1000.0)
     }
 }
 
 /// `opacity` reached by the reveal `lo..hi`.
 fn reveal(e: El, expanded: bool, lo: f32, hi: f32) -> El {
-    e.opacity(if expanded { 1.0 } else { 0.0 }).opacity_motion(stage(expanded, lo, hi))
+    e.opacity(if expanded { 1.0 } else { 0.0 })
+        .opacity_motion(stage(expanded, lo, hi))
 }
 
 fn lit(key: &str) -> Lit {
@@ -98,7 +103,13 @@ fn lit(key: &str) -> Lit {
 }
 
 /// `Button variant="icon"` of the player.
-fn icon_button<S: Host>(key: &str, icon: &'static str, size: IconSize, tip: &str, on_press: impl Fn() + 'static) -> El {
+fn icon_button<S: Host>(
+    key: &str,
+    icon: &'static str,
+    size: IconSize,
+    tip: &str,
+    on_press: impl Fn() + 'static,
+) -> El {
     IconButton::new(icon).size(size).tooltip(tip).build(
         &use_theme(),
         &lit(key),
@@ -115,7 +126,13 @@ pub fn sidebar_player_tab() -> Option<MediaTab> {
 /// `SidebarPlayer` (`SidebarPlayer.tsx:291-356`): the player of `tab` in a sidebar `width` points wide. `key` names
 /// the instance's hover state; `docked` drops the hover slop below a player at the bottom edge; `expanded` holds the
 /// player open (the screen's picture of the expanded state).
-pub fn sidebar_player<S: Host>(key: &str, tab: &MediaTab, width: f32, docked: bool, expanded: bool) -> Option<El> {
+pub fn sidebar_player<S: Host>(
+    key: &str,
+    tab: &MediaTab,
+    width: f32,
+    docked: bool,
+    expanded: bool,
+) -> Option<El> {
     let session = tab.session.as_ref()?;
     let theme = use_theme();
     let tokens = sidebar_tokens(theme.dark, theme.high_contrast_text);
@@ -144,7 +161,11 @@ pub fn sidebar_player<S: Host>(key: &str, tab: &MediaTab, width: f32, docked: bo
         .size(width, EXPANDED_HEIGHT)
         .offset(0.0, if want { 0.0 } else { -GROWTH })
         .offset_motion(motion)
-        .fill(if want { tokens.group_fill_emphasized } else { tokens.group_fill })
+        .fill(if want {
+            tokens.group_fill_emphasized
+        } else {
+            tokens.group_fill
+        })
         .radius(r)
         .border(hairline::PANEL, tokens.group_stroke)
         .inert();
@@ -157,13 +178,14 @@ pub fn sidebar_player<S: Host>(key: &str, tab: &MediaTab, width: f32, docked: bo
         controls = controls.inert();
     }
     let close_id = tab.id.clone();
-    let mut close = reveal(el().pin(None, Some(0.0), Some(0.0), None), want, 0.5, 1.0).child(icon_button::<S>(
-        &format!("{key}:close"),
-        "xmark",
-        IconSize::M,
-        "Close Player",
-        move || fixture::write(|p| p.dismiss(&close_id)),
-    ));
+    let mut close =
+        reveal(el().pin(None, Some(0.0), Some(0.0), None), want, 0.5, 1.0).child(icon_button::<S>(
+            &format!("{key}:close"),
+            "xmark",
+            IconSize::M,
+            "Close Player",
+            move || fixture::write(|p| p.dismiss(&close_id)),
+        ));
     if !want {
         close = close.inert();
     }
@@ -174,7 +196,13 @@ pub fn sidebar_player<S: Host>(key: &str, tab: &MediaTab, width: f32, docked: bo
         .items_center()
         .pl(ROW_INSET)
         .pr(TRAILING_INSET)
-        .child(player_row::<S>(key, tab, session, want, width - ROW_INSET - 2.0 * TRAILING_INSET - room))
+        .child(player_row::<S>(
+            key,
+            tab,
+            session,
+            want,
+            width - ROW_INSET - 2.0 * TRAILING_INSET - room,
+        ))
         .child(el().w(room).h(BUTTON).child(close));
     let clip = el()
         .pin(Some(0.0), Some(0.0), None, None)
@@ -186,7 +214,11 @@ pub fn sidebar_player<S: Host>(key: &str, tab: &MediaTab, width: f32, docked: bo
         .child(controls)
         .child(player_row);
     let trailing_anim = if fading {
-        if reduce_motion() != Some(false) { Anim::INSTANT } else { curve::FADE.tween(UNPIN_MS).into() }
+        if reduce_motion() != Some(false) {
+            Anim::INSTANT
+        } else {
+            curve::FADE.tween(UNPIN_MS).into()
+        }
     } else {
         stage(want, 0.0, 0.5)
     };
@@ -198,7 +230,11 @@ pub fn sidebar_player<S: Host>(key: &str, tab: &MediaTab, width: f32, docked: bo
         trailing_control = trailing_control.inert();
     }
     let trailing = hover_tracked::<S>(
-        el().pin(None, None, Some(0.0), Some(0.0)).h(ROW_HEIGHT).pr(TRAILING_INSET).center().child(trailing_control),
+        el().pin(None, None, Some(0.0), Some(0.0))
+            .h(ROW_HEIGHT)
+            .pr(TRAILING_INSET)
+            .center()
+            .child(trailing_control),
         &trailing_key,
     );
     let body = el()
@@ -218,9 +254,11 @@ pub fn sidebar_player<S: Host>(key: &str, tab: &MediaTab, width: f32, docked: bo
 /// The width the trailing control takes in the row (`TimeLeftRoom`).
 fn trailing_room(session: &Session) -> f32 {
     match session.duration() {
-        Some(d) if session.playing() => {
-            (text_width(&format!("-{}", format_time(d)), time_style(TypeSize::Caption)) + 2.0 * space::XS).max(BUTTON)
-        }
+        Some(d) if session.playing() => (text_width(
+            &format!("-{}", format_time(d)),
+            time_style(TypeSize::Caption),
+        ) + 2.0 * space::XS)
+            .max(BUTTON),
         _ => BUTTON,
     }
 }
@@ -254,8 +292,17 @@ fn trailing<S: Host>(key: &str, tab: &MediaTab, session: &Session) -> El {
     }
 }
 
-fn play_button<S: Host>(key: &str, playing: bool, size: IconSize, toggle: impl Fn() + 'static) -> El {
-    let (icon, tip) = if playing { ("pause.fill", "Pause") } else { ("play.fill", "Play") };
+fn play_button<S: Host>(
+    key: &str,
+    playing: bool,
+    size: IconSize,
+    toggle: impl Fn() + 'static,
+) -> El {
+    let (icon, tip) = if playing {
+        ("pause.fill", "Pause")
+    } else {
+        ("play.fill", "Play")
+    };
     icon_button::<S>(key, icon, size, tip, toggle)
 }
 
@@ -264,7 +311,11 @@ fn play_button<S: Host>(key: &str, playing: bool, size: IconSize, toggle: impl F
 fn player_row<S: Host>(key: &str, tab: &MediaTab, session: &Session, want: bool, width: f32) -> El {
     let theme = use_theme();
     let media = media_tokens();
-    let art_press = press(&format!("{key}:art"), true, button_motion::CONTROL_PRESS_SCALE);
+    let art_press = press(
+        &format!("{key}:art"),
+        true,
+        button_motion::CONTROL_PRESS_SCALE,
+    );
     let r = radius(RadiusName::Control);
     let art = press_scale(
         el().size(ART, ART)
@@ -280,17 +331,36 @@ fn player_row<S: Host>(key: &str, tab: &MediaTab, session: &Session, want: bool,
     let mut text_w = width - ART - space::S;
     let mut e = row().h(ROW_HEIGHT).w(width).items_center().child(art);
     if live {
-        e = e.child(el().ml(space::M).label("Live").child(dot(LIVE_DOT, theme.destructive, None, None)));
+        e = e.child(el().ml(space::M).label("Live").child(dot(
+            LIVE_DOT,
+            theme.destructive,
+            None,
+            None,
+        )));
         text_w -= space::M + LIVE_DOT;
     }
     if tab.muted {
-        e = e.child(el().ml(space::S).size(13.0, 12.0).center().child(symbol("speaker.slash.fill", 9.0, WeightName::Regular, theme.text_secondary)));
+        e = e.child(el().ml(space::S).size(13.0, 12.0).center().child(symbol(
+            "speaker.slash.fill",
+            9.0,
+            WeightName::Regular,
+            theme.text_secondary,
+        )));
         text_w -= space::S + 13.0;
     }
     let (title, artist) = title_and_artist(tab, session);
-    let title_style = rune::tok::TextStyle { weight: weight(WeightName::Semibold), ..text_style(TypeSize::Small) };
-    let mut line_specs =
-        vec![Line { id: "title", text: &title, style: title_style, color: theme.text_primary, width: text_w, height: TITLE_HEIGHT }];
+    let title_style = rune::tok::TextStyle {
+        weight: weight(WeightName::Semibold),
+        ..text_style(TypeSize::Small)
+    };
+    let mut line_specs = vec![Line {
+        id: "title",
+        text: &title,
+        style: title_style,
+        color: theme.text_primary,
+        width: text_w,
+        height: TITLE_HEIGHT,
+    }];
     if !artist.is_empty() {
         line_specs.push(Line {
             id: "artist",
@@ -302,8 +372,13 @@ fn player_row<S: Host>(key: &str, tab: &MediaTab, session: &Session, want: bool,
         });
     }
     let reset = format!("{title}|{artist}");
-    let mut lines = marquee_group(&format!("sidebar:{key}"), &reset, &line_specs, if want { Passes::Repeat } else { Passes::Once })
-        .into_iter();
+    let mut lines = marquee_group(
+        &format!("sidebar:{key}"),
+        &reset,
+        &line_specs,
+        if want { Passes::Repeat } else { Passes::Once },
+    )
+    .into_iter();
     let mut texts = el().ml(space::S).w(text_w).h(TITLE_HEIGHT + ARTIST_HEIGHT);
     if let Some(t) = lines.next() {
         texts = texts.child(el().h(TITLE_HEIGHT).child(t));
@@ -324,7 +399,13 @@ fn player_row<S: Host>(key: &str, tab: &MediaTab, session: &Session, want: bool,
 
 /// `PlayerControls` (`SidebarPlayer.tsx:194-226`): the time bar, and mute, back, play or pause, ahead and Picture in
 /// Picture, with the room of Picture in Picture kept when the media has no video.
-fn player_controls<S: Host>(tab: &MediaTab, session: &Session, want: bool, pinned: bool, width: f32) -> El {
+fn player_controls<S: Host>(
+    tab: &MediaTab,
+    session: &Session,
+    want: bool,
+    pinned: bool,
+    width: f32,
+) -> El {
     let inset = ROW_INSET + 2.0;
     let inner = width - 2.0 * inset;
     let icons = transport_icons(session.tracks);
@@ -334,10 +415,26 @@ fn player_controls<S: Host>(tab: &MediaTab, session: &Session, want: bool, pinne
         let id = id.clone();
         move || fixture::write(|p| f(p, &id))
     };
-    let mute_icon = if tab.muted { "speaker.slash.fill" } else { "speaker.wave.2.fill" };
+    let mute_icon = if tab.muted {
+        "speaker.slash.fill"
+    } else {
+        "speaker.wave.2.fill"
+    };
     let pip = if session.has_video || tab.pip {
-        let (icon, tip) = if tab.pip { ("pip.exit", "Exit Picture in Picture") } else { ("pip.enter", "Picture in Picture") };
-        let mut b = el().opacity(if pinned { 0.0 } else { 1.0 }).child(icon_button::<S>(&key("pip"), icon, IconSize::M, tip, act(|p, id| p.toggle_pip(id))));
+        let (icon, tip) = if tab.pip {
+            ("pip.exit", "Exit Picture in Picture")
+        } else {
+            ("pip.enter", "Picture in Picture")
+        };
+        let mut b = el()
+            .opacity(if pinned { 0.0 } else { 1.0 })
+            .child(icon_button::<S>(
+                &key("pip"),
+                icon,
+                IconSize::M,
+                tip,
+                act(|p, id| p.toggle_pip(id)),
+            ));
         if pinned {
             b = b.inert();
         }
@@ -346,19 +443,59 @@ fn player_controls<S: Host>(tab: &MediaTab, session: &Session, want: bool, pinne
         el().w(BUTTON)
     };
     el().px(inset)
-        .child(reveal(el().h(SEEK_ROW), want, 0.7, 1.0).child(time_bar::<S>(tab, session, &media_tokens(), Trailing::Total, inner)))
         .child(
-            reveal(row().w(inner).h(CONTROLS_ROW).items_center().justify_between(), want, 0.45, 1.0)
-                .child(icon_button::<S>(&key("mute"), mute_icon, IconSize::M, mute_title(tab.muted), act(|p, id| p.toggle_mute(id))))
-                .child(
-                    row()
-                        .items_center()
-                        .gap(CONTROLS_GAP)
-                        .child(icon_button::<S>(&key("back"), icons.back, IconSize::M, icons.back_tip, act(|p, id| p.skip_or_track(id, false))))
-                        .child(play_button::<S>(&key("toggle"), session.playing(), IconSize::L, act(|p, id| p.toggle(id))))
-                        .child(icon_button::<S>(&key("ahead"), icons.ahead, IconSize::M, icons.ahead_tip, act(|p, id| p.skip_or_track(id, true)))),
-                )
-                .child(pip),
+            reveal(el().h(SEEK_ROW), want, 0.7, 1.0).child(time_bar::<S>(
+                tab,
+                session,
+                &media_tokens(),
+                Trailing::Total,
+                inner,
+            )),
+        )
+        .child(
+            reveal(
+                row()
+                    .w(inner)
+                    .h(CONTROLS_ROW)
+                    .items_center()
+                    .justify_between(),
+                want,
+                0.45,
+                1.0,
+            )
+            .child(icon_button::<S>(
+                &key("mute"),
+                mute_icon,
+                IconSize::M,
+                mute_title(tab.muted),
+                act(|p, id| p.toggle_mute(id)),
+            ))
+            .child(
+                row()
+                    .items_center()
+                    .gap(CONTROLS_GAP)
+                    .child(icon_button::<S>(
+                        &key("back"),
+                        icons.back,
+                        IconSize::M,
+                        icons.back_tip,
+                        act(|p, id| p.skip_or_track(id, false)),
+                    ))
+                    .child(play_button::<S>(
+                        &key("toggle"),
+                        session.playing(),
+                        IconSize::L,
+                        act(|p, id| p.toggle(id)),
+                    ))
+                    .child(icon_button::<S>(
+                        &key("ahead"),
+                        icons.ahead,
+                        IconSize::M,
+                        icons.ahead_tip,
+                        act(|p, id| p.skip_or_track(id, true)),
+                    )),
+            )
+            .child(pip),
         )
 }
 
@@ -370,10 +507,21 @@ mod tests {
     fn reveals_run_in_their_slice_of_the_motion() {
         crate::ui::motion::set_reduce_motion(Some(false));
         let open = stage(true, 0.3, 1.0);
-        assert_eq!(open, Anim::from(curve::FADE.tween(0.7 * EXPAND_MS)).delay(0.3 * EXPAND_MS / 1000.0));
+        assert_eq!(
+            open,
+            Anim::from(curve::FADE.tween(0.7 * EXPAND_MS)).delay(0.3 * EXPAND_MS / 1000.0)
+        );
         let close = stage(false, 0.5, 1.0);
-        assert_eq!(close, Anim::from(curve::FADE.tween(0.5 * COLLAPSE_MS)).delay(COLLAPSE_DELAY_MS / 1000.0), "a collapse waits");
+        assert_eq!(
+            close,
+            Anim::from(curve::FADE.tween(0.5 * COLLAPSE_MS)).delay(COLLAPSE_DELAY_MS / 1000.0),
+            "a collapse waits"
+        );
         crate::ui::motion::set_reduce_motion(None);
-        assert_eq!(stage(true, 0.0, 1.0), Anim::INSTANT, "unknown or reduced motion is instant");
+        assert_eq!(
+            stage(true, 0.0, 1.0),
+            Anim::INSTANT,
+            "unknown or reduced motion is instant"
+        );
     }
 }

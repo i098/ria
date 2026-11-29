@@ -33,7 +33,9 @@ pub fn capture_of(tab: &MediaTab) -> Option<Capture> {
     if tab.shared || tab.access.is_some_and(|a| a.screen) {
         return Some(Capture::Screen);
     }
-    tab.access.filter(|a| a.camera || a.microphone).map(|_| Capture::Media)
+    tab.access
+        .filter(|a| a.camera || a.microphone)
+        .map(|_| Capture::Media)
 }
 
 /// The size of the large mark and of the small dot on an icon `size` points wide.
@@ -51,18 +53,40 @@ pub fn capture_badge(tab: &MediaTab, size: f32) -> Option<El> {
     let d = badge_size(capture, size);
     let (mark, out, label) = match capture {
         Capture::Screen => (
-            dot(d, theme.destructive, None, Some(symbol("rectangle.inset.filled", d * 0.5, WeightName::Bold, ink::WHITE))),
+            dot(
+                d,
+                theme.destructive,
+                None,
+                Some(symbol(
+                    "rectangle.inset.filled",
+                    d * 0.5,
+                    WeightName::Bold,
+                    ink::WHITE,
+                )),
+            ),
             d / 3.0,
             "Sharing screen",
         ),
-        Capture::Media => (dot(d, theme.destructive, Some((capture_dot_rim(), 1.0)), None), d / 4.0, "Using camera or microphone"),
+        Capture::Media => (
+            dot(d, theme.destructive, Some((capture_dot_rim(), 1.0)), None),
+            d / 4.0,
+            "Using camera or microphone",
+        ),
     };
-    Some(el().pin(None, None, Some(-out), Some(-out)).inert().label(label).child(mark))
+    Some(
+        el().pin(None, None, Some(-out), Some(-out))
+            .inert()
+            .label(label)
+            .child(mark),
+    )
 }
 
 /// `TabBadges` (`TabBadges.tsx:11-18`): the capture mark, then the Peek mark slot.
 pub fn tab_badges(tab: &MediaTab, size: f32, peek_mark: Option<El>) -> Vec<El> {
-    capture_badge(tab, size).into_iter().chain(peek_mark).collect()
+    capture_badge(tab, size)
+        .into_iter()
+        .chain(peek_mark)
+        .collect()
 }
 
 #[cfg(test)]
@@ -75,15 +99,30 @@ mod tests {
         let p = media_players_fixture();
         let mut tab = p.tab("music").unwrap().clone();
         assert_eq!(capture_of(&tab), None);
-        tab.access = Some(MediaAccess { microphone: true, ..Default::default() });
+        tab.access = Some(MediaAccess {
+            microphone: true,
+            ..Default::default()
+        });
         assert_eq!(capture_of(&tab), Some(Capture::Media));
-        tab.access = Some(MediaAccess { microphone: true, screen: true, ..Default::default() });
+        tab.access = Some(MediaAccess {
+            microphone: true,
+            screen: true,
+            ..Default::default()
+        });
         assert_eq!(capture_of(&tab), Some(Capture::Screen));
         tab.access = None;
         tab.shared = true;
-        assert_eq!(capture_of(&tab), Some(Capture::Screen), "a shared tab shows the screen mark");
+        assert_eq!(
+            capture_of(&tab),
+            Some(Capture::Screen),
+            "a shared tab shows the screen mark"
+        );
         assert_eq!(badge_size(Capture::Screen, 16.0), 12.0);
         assert_eq!(badge_size(Capture::Media, 16.0), 7.0);
-        assert_eq!(badge_size(Capture::Media, 8.0), 6.0, "the dot is at least 6 points");
+        assert_eq!(
+            badge_size(Capture::Media, 8.0),
+            6.0,
+            "the dot is at least 6 points"
+        );
     }
 }

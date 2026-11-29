@@ -27,16 +27,39 @@ const SIDEBAR_WIDTH: f32 = 260.0;
 const ROW: f32 = 40.0;
 
 fn section(title: &str, body: El) -> El {
-    col().gap(space::M).child(text(title.to_owned()).font(text_style(TypeSize::Caption)).color(use_theme().text_secondary)).child(body)
+    col()
+        .gap(space::M)
+        .child(
+            text(title.to_owned())
+                .font(text_style(TypeSize::Caption))
+                .color(use_theme().text_secondary),
+        )
+        .child(body)
 }
 
 /// A pinned tab icon and its hover player, as the sidebar shows them.
 fn hover_demo<S: Host>(tab: &fixture::MediaTab) -> Option<El> {
-    let anchor = Anchor { x: Number(0.0), y: Number(0.0), width: Number(f64::from(ROW)), height: Number(f64::from(ROW)) };
-    let frame = HoverCardFrame { side: SidebarSide::Left, window_width: 1200.0, sidebar_edge: ROW };
+    let anchor = Anchor {
+        x: Number(0.0),
+        y: Number(0.0),
+        width: Number(f64::from(ROW)),
+        height: Number(f64::from(ROW)),
+    };
+    let frame = HoverCardFrame {
+        side: SidebarSide::Left,
+        window_width: 1200.0,
+        sidebar_edge: ROW,
+    };
     let card = hover_player::hover_player::<S>(tab, &anchor, frame, |_| {})?;
-    let icon = el().size(ROW, ROW).center().child(mini_player::tab_favicon(tab, 16.0));
-    Some(el().size(ROW + 8.0 + mini_player::MINI_PLAYER_WIDTH, 96.0).child(icon).child(card))
+    let icon = el()
+        .size(ROW, ROW)
+        .center()
+        .child(mini_player::tab_favicon(tab, 16.0));
+    Some(
+        el().size(ROW + 8.0 + mini_player::MINI_PLAYER_WIDTH, 96.0)
+            .child(icon)
+            .child(card),
+    )
 }
 
 /// The screen of the media players: each player and badge state of the fixture.
@@ -49,22 +72,48 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
             ["collapsed", "expanded"]
                 .into_iter()
                 .filter_map(|state| {
-                    let player = sidebar_player::sidebar_player::<S>(state, &tab, SIDEBAR_WIDTH, true, state == "expanded")?;
-                    Some(col().gap(space::XS).child(text(state.to_owned()).font(text_style(TypeSize::Tiny))).child(player))
+                    let player = sidebar_player::sidebar_player::<S>(
+                        state,
+                        &tab,
+                        SIDEBAR_WIDTH,
+                        true,
+                        state == "expanded",
+                    )?;
+                    Some(
+                        col()
+                            .gap(space::XS)
+                            .child(text(state.to_owned()).font(text_style(TypeSize::Tiny)))
+                            .child(player),
+                    )
                 })
                 .collect()
         },
     );
     let badges = tabs.iter().map(|t| {
-        let icon = el().size(16.0, 16.0).child(mini_player::tab_favicon(t, 16.0));
-        row().gap(space::S).items_center().child(icon).children(tab_badges::tab_badges(t, 16.0, None)).child(
-            text(t.title.clone()).font(text_style(TypeSize::Small)).color(use_theme().text_primary),
-        )
+        let icon = el()
+            .size(16.0, 16.0)
+            .child(mini_player::tab_favicon(t, 16.0));
+        row()
+            .gap(space::S)
+            .items_center()
+            .child(icon)
+            .children(tab_badges::tab_badges(t, 16.0, None))
+            .child(
+                text(t.title.clone())
+                    .font(text_style(TypeSize::Small))
+                    .color(use_theme().text_primary),
+            )
     });
     col()
         .padding(space::XXL)
         .gap(space::XXL)
         .child(section("Mini player", col().gap(space::L).children(cards)))
-        .child(section("Sidebar player", row().gap(space::XXL).items_end().children(sidebar)))
-        .child(section("Tab capture badges", col().gap(space::S).children(badges)))
+        .child(section(
+            "Sidebar player",
+            row().gap(space::XXL).items_end().children(sidebar),
+        ))
+        .child(section(
+            "Tab capture badges",
+            col().gap(space::S).children(badges),
+        ))
 }

@@ -22,7 +22,9 @@ use std::sync::Arc;
 use rune::tok::TextStyle;
 use rune::{Color, El, Phase, SurfaceFit, Transition, el, row, text};
 
-use super::fixture::{self, Artwork, MediaTab, Session, SessionLive, format_time, host_of, time_room, transport_icons};
+use super::fixture::{
+    self, Artwork, MediaTab, Session, SessionLive, format_time, host_of, time_room, transport_icons,
+};
 use super::marquee::{Line, Passes, marquee_group};
 use super::tokens::{MediaTokens, art_hover_scrim, media_tokens};
 use crate::favicon::favicon::{FaviconProps, favicon};
@@ -67,7 +69,11 @@ pub(super) fn set_hovered(key: &str, on: bool) {
 /// The press state of `key`, made once with `enabled` and `pressed_scale` and configured on each build.
 pub(super) fn press(key: &str, enabled: bool, pressed_scale: f32) -> Press {
     VIEW.with_borrow_mut(|v| {
-        let p = v.presses.entry(key.to_owned()).or_insert_with(|| PressScale::new(enabled, pressed_scale)).clone();
+        let p = v
+            .presses
+            .entry(key.to_owned())
+            .or_insert_with(|| PressScale::new(enabled, pressed_scale))
+            .clone();
         p.borrow_mut().configure(enabled, pressed_scale);
         p
     })
@@ -82,7 +88,11 @@ pub(super) fn hover_tracked<S: Host>(e: El, key: &str) -> El {
 /// `<Favicon>` from the placeholder favicons of the theme.
 pub(super) fn tab_favicon(tab: &MediaTab, size: f32) -> El {
     let dark = use_theme().dark;
-    let src = FAVICONS.with_borrow_mut(|f| f.entry(dark).or_insert_with(|| PlaceholderFavicons::themed(dark)).clone());
+    let src = FAVICONS.with_borrow_mut(|f| {
+        f.entry(dark)
+            .or_insert_with(|| PlaceholderFavicons::themed(dark))
+            .clone()
+    });
     let mut props = FaviconProps::new(tab.url.clone());
     props.size = size;
     props.profile_id = Some(tab.profile_id.clone());
@@ -115,13 +125,24 @@ pub(super) fn text_width(room: &str, style: TextStyle) -> f32 {
 
 /// The title and the artist of a session with Ardia's fallbacks: the tab's title and host.
 pub(super) fn title_and_artist(tab: &MediaTab, session: &Session) -> (String, String) {
-    let title = if session.title.is_empty() { tab.title.clone() } else { session.title.clone() };
-    let artist = if session.artist.is_empty() { host_of(&tab.url) } else { session.artist.clone() };
+    let title = if session.title.is_empty() {
+        tab.title.clone()
+    } else {
+        session.title.clone()
+    };
+    let artist = if session.artist.is_empty() {
+        host_of(&tab.url)
+    } else {
+        session.artist.clone()
+    };
     (title, artist)
 }
 
 /// `MiniPlayer` (`MiniPlayer.tsx:24-84`): the 320 by 76 player of a pinned tab, or nothing without a session.
-pub fn mini_player<S: Host>(tab: &MediaTab, on_back_to_tab: impl Fn(&mut S) + Clone + 'static) -> Option<El> {
+pub fn mini_player<S: Host>(
+    tab: &MediaTab,
+    on_back_to_tab: impl Fn(&mut S) + Clone + 'static,
+) -> Option<El> {
     let session = tab.session.as_ref()?;
     let tokens = media_tokens();
     let text_width = MINI_PLAYER_WIDTH - TEXT_X - CONTROLS_WIDTH - 8.0 - INSET;
@@ -130,12 +151,22 @@ pub fn mini_player<S: Host>(tab: &MediaTab, on_back_to_tab: impl Fn(&mut S) + Cl
     let playing = session.playing();
     let (title, artist) = title_and_artist(tab, session);
     let reset = format!("{}|{}", session.title, session.artist);
-    let title_style = TextStyle { weight: weight(WeightName::Semibold), ..text_style(TypeSize::Body) };
+    let title_style = TextStyle {
+        weight: weight(WeightName::Semibold),
+        ..text_style(TypeSize::Body)
+    };
     let mut lines = marquee_group(
         &format!("mini:{}", tab.id),
         &reset,
         &[
-            Line { id: "title", text: &title, style: title_style, color: tokens.label, width: text_width, height: 18.0 },
+            Line {
+                id: "title",
+                text: &title,
+                style: title_style,
+                color: tokens.label,
+                width: text_width,
+                height: 18.0,
+            },
             Line {
                 id: "artist",
                 text: &artist,
@@ -150,21 +181,50 @@ pub fn mini_player<S: Host>(tab: &MediaTab, on_back_to_tab: impl Fn(&mut S) + Cl
     .into_iter();
     let skip = if session.tracks { 14.0 } else { 15.0 };
     let id = tab.id.clone();
-    let transport = |key: &str, left: f32, width: f32, icon: &str, size: f32, tip: &str, ahead: Option<bool>| {
+    let transport = |key: &str,
+                     left: f32,
+                     width: f32,
+                     icon: &str,
+                     size: f32,
+                     tip: &str,
+                     ahead: Option<bool>| {
         let id = id.clone();
-        transport_button::<S>(&format!("{}:{key}", tab.id), left, width, icon, size, tip, &tokens, move || {
-            fixture::write(|p| match ahead {
-                Some(ahead) => p.skip_or_track(&id, ahead),
-                None => p.toggle(&id),
-            })
-        })
+        transport_button::<S>(
+            &format!("{}:{key}", tab.id),
+            left,
+            width,
+            icon,
+            size,
+            tip,
+            &tokens,
+            move || {
+                fixture::write(|p| match ahead {
+                    Some(ahead) => p.skip_or_track(&id, ahead),
+                    None => p.toggle(&id),
+                })
+            },
+        )
     };
     Some(
         el().size(MINI_PLAYER_WIDTH, MINI_PLAYER_HEIGHT)
             .child(album_art::<S>(tab, session, &tokens, on_back_to_tab))
-            .child(el().pin(Some(TEXT_X), Some(10.0), None, None).child(lines.next()?))
-            .child(el().pin(Some(TEXT_X), Some(30.0), None, None).child(lines.next()?))
-            .child(transport("back", controls_x, 16.0, icons.back, skip, icons.back_tip, Some(false)))
+            .child(
+                el().pin(Some(TEXT_X), Some(10.0), None, None)
+                    .child(lines.next()?),
+            )
+            .child(
+                el().pin(Some(TEXT_X), Some(30.0), None, None)
+                    .child(lines.next()?),
+            )
+            .child(transport(
+                "back",
+                controls_x,
+                16.0,
+                icons.back,
+                skip,
+                icons.back_tip,
+                Some(false),
+            ))
             .child(transport(
                 "toggle",
                 controls_x + 32.0,
@@ -174,11 +234,25 @@ pub fn mini_player<S: Host>(tab: &MediaTab, on_back_to_tab: impl Fn(&mut S) + Cl
                 if playing { "Pause" } else { "Play" },
                 None,
             ))
-            .child(transport("ahead", controls_x + 72.0, 16.0, icons.ahead, skip, icons.ahead_tip, Some(true)))
+            .child(transport(
+                "ahead",
+                controls_x + 72.0,
+                16.0,
+                icons.ahead,
+                skip,
+                icons.ahead_tip,
+                Some(true),
+            ))
             .child(
                 el().pin(Some(TEXT_X), Some(50.0), None, None)
                     .size(MINI_PLAYER_WIDTH - TEXT_X - INSET, 18.0)
-                    .child(time_bar::<S>(tab, session, &tokens, Trailing::Remaining, MINI_PLAYER_WIDTH - TEXT_X - INSET)),
+                    .child(time_bar::<S>(
+                        tab,
+                        session,
+                        &tokens,
+                        Trailing::Remaining,
+                        MINI_PLAYER_WIDTH - TEXT_X - INSET,
+                    )),
             ),
     )
 }
@@ -204,7 +278,10 @@ fn transport_button<S: Host>(
         (true, false) => 1.0,
         (false, _) => 0.6,
     };
-    let glyph = press_scale(el().child(symbol(icon, size, WeightName::Regular, tokens.label)), &p);
+    let glyph = press_scale(
+        el().child(symbol(icon, size, WeightName::Regular, tokens.label)),
+        &p,
+    );
     hover_tracked::<S>(
         el().pin(Some(left - (boxed - width) / 2.0), Some(9.0), None, None)
             .size(boxed, 38.0)
@@ -222,10 +299,19 @@ fn transport_button<S: Host>(
 
 /// `AlbumArt` (`MiniPlayer.tsx:121-190`): the artwork or the favicon, a scrim with the return arrow on hover, and the
 /// unmute dot while the tab is muted.
-fn album_art<S: Host>(tab: &MediaTab, session: &Session, tokens: &MediaTokens, on_back: impl Fn(&mut S) + 'static) -> El {
+fn album_art<S: Host>(
+    tab: &MediaTab,
+    session: &Session,
+    tokens: &MediaTokens,
+    on_back: impl Fn(&mut S) + 'static,
+) -> El {
     let key = format!("{}:art", tab.id);
     let art_press = press(&key, true, button_motion::CONTROL_PRESS_SCALE);
-    let unmute_press = press(&format!("{}:unmute", tab.id), tab.muted, button_motion::ICON_PRESS_SCALE);
+    let unmute_press = press(
+        &format!("{}:unmute", tab.id),
+        tab.muted,
+        button_motion::ICON_PRESS_SCALE,
+    );
     let r = radius(RadiusName::Tile);
     let mut tile = el()
         .size(ART, ART)
@@ -233,7 +319,10 @@ fn album_art<S: Host>(tab: &MediaTab, session: &Session, tokens: &MediaTokens, o
         .clip_rounded(r)
         .fill(tokens.art_placeholder)
         .center()
-        .child(artwork(session, ART).unwrap_or_else(|| el().opacity(0.5).child(tab_favicon(tab, 24.0))));
+        .child(
+            artwork(session, ART)
+                .unwrap_or_else(|| el().opacity(0.5).child(tab_favicon(tab, 24.0))),
+        );
     if hovered(&key) {
         tile = tile.child(
             el().pin(Some(0.0), Some(0.0), None, None)
@@ -241,7 +330,12 @@ fn album_art<S: Host>(tab: &MediaTab, session: &Session, tokens: &MediaTokens, o
                 .fill(art_hover_scrim())
                 .center()
                 .inert()
-                .child(symbol("arrow.up.left", 16.0, WeightName::Semibold, ink::WHITE)),
+                .child(symbol(
+                    "arrow.up.left",
+                    16.0,
+                    WeightName::Semibold,
+                    ink::WHITE,
+                )),
         );
     }
     let art = hover_tracked::<S>(
@@ -253,13 +347,25 @@ fn album_art<S: Host>(tab: &MediaTab, session: &Session, tokens: &MediaTokens, o
             .on_press(on_back),
         &key,
     );
-    let mut e = el().pin(Some(INSET), Some(INSET), None, None).size(ART, ART).child(art);
+    let mut e = el()
+        .pin(Some(INSET), Some(INSET), None, None)
+        .size(ART, ART)
+        .child(art);
     if tab.muted {
         let id = tab.id.clone();
         e = e.child(
             press_scale(
-                el().pin(None, None, Some(-5.0), Some(-5.0))
-                    .child(dot(20.0, tokens.background, None, Some(symbol("speaker.slash.fill", 10.0, WeightName::Regular, tokens.label)))),
+                el().pin(None, None, Some(-5.0), Some(-5.0)).child(dot(
+                    20.0,
+                    tokens.background,
+                    None,
+                    Some(symbol(
+                        "speaker.slash.fill",
+                        10.0,
+                        WeightName::Regular,
+                        tokens.label,
+                    )),
+                )),
                 &unmute_press,
             )
             .role("button")
@@ -283,7 +389,13 @@ pub enum Trailing {
 
 /// `TimeBar` (`MiniPlayer.tsx:192-239`): the elapsed time, and the seek bar and the trailing time for a known duration,
 /// in a row `width` points wide.
-pub fn time_bar<S: Host>(tab: &MediaTab, session: &Session, tokens: &MediaTokens, trailing: Trailing, width: f32) -> El {
+pub fn time_bar<S: Host>(
+    tab: &MediaTab,
+    session: &Session,
+    tokens: &MediaTokens,
+    trailing: Trailing,
+    width: f32,
+) -> El {
     let style = time_style(TypeSize::Tiny);
     let live = &session.live;
     let label = |room: String, color: Color| text(room).font(style).color(color).single_line();
@@ -296,21 +408,32 @@ pub fn time_bar<S: Host>(tab: &MediaTab, session: &Session, tokens: &MediaTokens
     };
     let lead_room = time_room(duration);
     let trail = match trailing {
-        Trailing::Remaining => label(format!("-{lead_room}"), tokens.secondary).live_text(&live.left),
+        Trailing::Remaining => {
+            label(format!("-{lead_room}"), tokens.secondary).live_text(&live.left)
+        }
         Trailing::Total => label(format_time(duration), tokens.secondary),
     };
     let trail_room = match trailing {
         Trailing::Remaining => format!("-{lead_room}"),
         Trailing::Total => format_time(duration),
     };
-    let bar = width - text_width(&lead_room, style) - text_width(&trail_room, style) - 2.0 * space::S;
+    let bar =
+        width - text_width(&lead_room, style) - text_width(&trail_room, style) - 2.0 * space::S;
     row()
         .w(width)
         .h(18.0)
         .items_center()
         .gap(space::S)
         .child(label(lead_room, tokens.secondary).live_text(&live.elapsed))
-        .child(seek_bar::<S>(&tab.id, live, duration, tokens, bar.max(1.0), 18.0, 6.0))
+        .child(seek_bar::<S>(
+            &tab.id,
+            live,
+            duration,
+            tokens,
+            bar.max(1.0),
+            18.0,
+            6.0,
+        ))
         .child(trail)
 }
 
@@ -344,7 +467,12 @@ fn seek_bar<S: Host>(
                 .live_offset(&live.fill(width)),
         );
     if let (Some(h), false) = (hover, dragging) {
-        track = track.child(el().pin(Some(0.0), Some(0.0), None, None).size(h * width, bar_height).radius(r).fill(tokens.hover_fill));
+        track = track.child(
+            el().pin(Some(0.0), Some(0.0), None, None)
+                .size(h * width, bar_height)
+                .radius(r)
+                .fill(tokens.hover_fill),
+        );
     }
     let (drag_live, drag_id) = (Arc::clone(live), tab_id.to_owned());
     let (move_key, leave_key) = (key.clone(), key);
@@ -353,7 +481,11 @@ fn seek_bar<S: Host>(
         .label("Seek")
         .child(track)
         .on_pointer_move_local(move |_: &mut S, e, _| {
-            let at = ((e.x / width * HOVER_SEGMENTS).floor().clamp(0.0, HOVER_SEGMENTS - 1.0) + 0.5) / HOVER_SEGMENTS;
+            let at = ((e.x / width * HOVER_SEGMENTS)
+                .floor()
+                .clamp(0.0, HOVER_SEGMENTS - 1.0)
+                + 0.5)
+                / HOVER_SEGMENTS;
             VIEW.with_borrow_mut(|v| v.seek_hover.insert(move_key.clone(), at));
         })
         .on_hover_change(move |_: &mut S, on, _| {

@@ -60,7 +60,10 @@ pub struct Timing {
 impl Timing {
     /// `useMarqueeGroup` (`Marquee.tsx:18-35`): the widest overflow sets the scroll time.
     pub fn of(max_overflow: f32) -> Timing {
-        Timing { pause: MARQUEE_PAUSE / 1000.0, scroll: max_overflow / MARQUEE_SPEED }
+        Timing {
+            pause: MARQUEE_PAUSE / 1000.0,
+            scroll: max_overflow / MARQUEE_SPEED,
+        }
     }
 
     /// One pass: pause, scroll, pause, scroll back.
@@ -80,7 +83,11 @@ impl Timing {
 
 /// The overflow of `text` in a box `width` points wide; `0` when it fits (`Marquee.tsx:60`).
 pub fn overflow(natural: f32, width: f32) -> f32 {
-    if width > 0.0 && natural > width + 0.5 { natural - width } else { 0.0 }
+    if width > 0.0 && natural > width + 0.5 {
+        natural - width
+    } else {
+        0.0
+    }
 }
 
 fn natural_width(line: &Line) -> f32 {
@@ -98,7 +105,9 @@ fn path(timing: Timing) -> Easing {
     }
     let key = (timing.pause.to_bits(), timing.scroll.to_bits());
     let stops = PATHS.with_borrow_mut(|paths| {
-        *paths.entry(key).or_insert_with(|| Box::leak(Box::new(timing.stops())))
+        *paths
+            .entry(key)
+            .or_insert_with(|| Box::leak(Box::new(timing.stops())))
     });
     Easing::Piecewise(stops)
 }
@@ -115,9 +124,17 @@ thread_local! {
 
 /// The offsets of a run-once group `group`, pulsed once each time the group starts with a new `reset` key or comes
 /// back from repeating.
-fn once_offsets(group: &str, reset: &str, overflows: &[f32], timing: Timing) -> Vec<Live<[f32; 2]>> {
+fn once_offsets(
+    group: &str,
+    reset: &str,
+    overflows: &[f32],
+    timing: Timing,
+) -> Vec<Live<[f32; 2]>> {
     ONCE.with_borrow_mut(|all| {
-        let once = all.entry(group.to_owned()).or_insert_with(|| Once { started: None, offsets: Vec::new() });
+        let once = all.entry(group.to_owned()).or_insert_with(|| Once {
+            started: None,
+            offsets: Vec::new(),
+        });
         if once.offsets.len() != overflows.len() {
             once.offsets = overflows.iter().map(|_| Live::new([0.0, 0.0])).collect();
             once.started = None;
@@ -149,7 +166,11 @@ fn rearm(group: &str) {
 /// `reset` changes.
 pub fn marquee_group(group: &str, reset: &str, lines: &[Line], passes: Passes) -> Vec<El> {
     let naturals: Vec<f32> = lines.iter().map(natural_width).collect();
-    let overflows: Vec<f32> = lines.iter().zip(&naturals).map(|(l, &n)| overflow(n, l.width)).collect();
+    let overflows: Vec<f32> = lines
+        .iter()
+        .zip(&naturals)
+        .map(|(l, &n)| overflow(n, l.width))
+        .collect();
     let max = overflows.iter().copied().fold(0.0, f32::max);
     let still = max < 1.0 || reduce_motion() == Some(true);
     let timing = Timing::of(max);
@@ -166,7 +187,10 @@ pub fn marquee_group(group: &str, reset: &str, lines: &[Line], passes: Passes) -
         .enumerate()
         .map(|(i, line)| {
             let (natural, overflow) = (naturals[i], overflows[i]);
-            let mut t = text(line.text.to_owned()).font(line.style).color(line.color).single_line();
+            let mut t = text(line.text.to_owned())
+                .font(line.style)
+                .color(line.color)
+                .single_line();
             if overflow > 0.0 && !still {
                 t = t.w(natural);
                 t = match &offsets {
@@ -176,8 +200,12 @@ pub fn marquee_group(group: &str, reset: &str, lines: &[Line], passes: Passes) -
                             .rest_with(scroll),
                     ),
                     None => t.key(format!("{group}:{reset}:{}", line.id)).looping(
-                        LoopSpec::slide(f64::from(timing.period()), [0.0, 0.0], [-overflow / natural, 0.0])
-                            .easing(path(timing)),
+                        LoopSpec::slide(
+                            f64::from(timing.period()),
+                            [0.0, 0.0],
+                            [-overflow / natural, 0.0],
+                        )
+                        .easing(path(timing)),
                     ),
                 };
             }
