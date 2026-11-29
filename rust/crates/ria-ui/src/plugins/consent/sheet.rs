@@ -82,18 +82,16 @@ fn space_press(
 
 /// Tab and Shift+Tab (consentKeys.ts:22-27): the next or the previous action, without a disabled confirmation.
 fn tab(state: ConsentKeyState, back: bool, can_install: bool) -> ConsentKeyState {
-    let mut order = [ConsentButton::Cancel, ConsentButton::Install];
-    if !can_install {
-        order.truncate(1);
-    }
+    let order = [ConsentButton::Cancel, ConsentButton::Install];
+    let len = 1 + usize::from(can_install);
     let at = state
         .selected
-        .and_then(|s| order.iter().position(|b| *b == s));
+        .and_then(|s| order[..len].iter().position(|b| *b == s));
     let next = match (at, back) {
-        (None, true) => order.len() - 1,
+        (None, true) => len - 1,
         (None, false) => 0,
-        (Some(at), true) => (at + order.len() - 1) % order.len(),
-        (Some(at), false) => (at + 1) % order.len(),
+        (Some(at), true) => (at + len - 1) % len,
+        (Some(at), false) => (at + 1) % len,
     };
     ConsentKeyState {
         selected: Some(order[next]),
