@@ -240,7 +240,10 @@ pub const HOVER_CARD_FADE_MS: f32 = sidebar_motion::HOVER_CARD_FADE;
 
 /// The fade of a hover card and of a hover surface (`hoverMotion.ts:57`, `:84`): 100 ms on `curve.fade`.
 pub fn hover_card_fade() -> Anim {
-    Anim::from(Curve::tween(HOVER_CARD_FADE_MS / 1000.0, curve::FADE.easing()))
+    Anim::from(Curve::tween(
+        HOVER_CARD_FADE_MS / 1000.0,
+        curve::FADE.easing(),
+    ))
 }
 
 /// The fade of a hover card (`useHoverCardMotion`, `hoverMotion.ts:28-79`). The view draws the card while
