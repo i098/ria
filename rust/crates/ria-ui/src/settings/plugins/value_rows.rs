@@ -77,78 +77,90 @@ pub fn value_row<S: Host>(
     row: &RowSpec,
     values: &HashMap<String, RowValue>,
 ) -> Option<El> {
-    let theme = use_theme();
+    let value = values.get(row_key(row));
     match row {
-        RowSpec::Toggle {
-            key,
-            title,
-            description,
-            default,
-        } => {
-            let on = match values.get(key) {
-                Some(RowValue::Bool(v)) => *v,
-                Some(_) => false,
-                None => *default,
-            };
-            let (plugin, k) = (name.to_owned(), key.clone());
-            let toggle = Switch::new(on).label(title.clone()).build(
-                &theme,
-                &knob(&format!("value:{name}:{key}")),
-                move |_: &mut S, on| {
-                    placeholder_plugins().set_value(&plugin, &k, RowValue::Bool(on))
-                },
-            );
-            described::<S>(title, description.as_deref())
-                .child(toggle)
-                .build()
-        }
-        RowSpec::Choice {
-            key,
-            title,
-            description,
-            default,
-            choices,
-        } => {
-            let value = match values.get(key) {
-                Some(RowValue::Text(v)) => v.clone(),
-                Some(RowValue::Bool(v)) => v.to_string(),
-                Some(RowValue::Number(v)) => v.to_string(),
-                None => default.clone(),
-            };
-            let options = choices
-                .iter()
-                .map(|c| PickOption::new(intern(&c.value), intern(&c.title)))
-                .collect();
-            let (plugin, k) = (name.to_owned(), key.clone());
-            let pop_up = PopUp::new(
-                intern(&format!("plugin-{name}-{key}")),
-                intern(&value),
-                options,
-            )
-            .accessibility_label(title.clone())
-            .build(&theme, move |_: &mut S, picked| {
-                placeholder_plugins().set_value(&plugin, &k, RowValue::Text(picked.to_owned()))
-            });
-            described::<S>(title, description.as_deref())
-                .child(pop_up)
-                .build()
-        }
+        RowSpec::Toggle { .. } => toggle_row::<S>(name, row, value),
+        RowSpec::Choice { .. } => choice_row::<S>(name, row, value),
         RowSpec::Number { default, .. } => {
-            let value = match values.get(row_key(row)) {
+            let number = match value {
                 Some(RowValue::Number(v)) => *v,
                 _ => default.0,
             };
-            number_row::<S>(ui, name, row, value)
+            number_row::<S>(ui, name, row, number)
         }
         RowSpec::Secret { .. } => secret_row::<S>(ui, name, row),
-        RowSpec::Text { key, .. } => {
-            let value = match values.get(key) {
+        RowSpec::Text { .. } => {
+            let text = match value {
                 Some(RowValue::Text(v)) => v.clone(),
                 _ => String::new(),
             };
-            text_row::<S>(ui, name, row, value)
+            text_row::<S>(ui, name, row, text)
         }
     }
+}
+
+/// A `toggle` row: a switch that saves at once.
+fn toggle_row<S: Host>(name: &str, row: &RowSpec, value: Option<&RowValue>) -> Option<El> {
+    let RowSpec::Toggle {
+        key,
+        title,
+        description,
+        default,
+    } = row
+    else {
+        return None;
+    };
+    let on = match value {
+        Some(RowValue::Bool(v)) => *v,
+        Some(_) => false,
+        None => *default,
+    };
+    let (plugin, k) = (name.to_owned(), key.clone());
+    let toggle = Switch::new(on).label(title.clone()).build(
+        &use_theme(),
+        &knob(&format!("value:{name}:{key}")),
+        move |_: &mut S, on| placeholder_plugins().set_value(&plugin, &k, RowValue::Bool(on)),
+    );
+    described::<S>(title, description.as_deref())
+        .child(toggle)
+        .build()
+}
+
+/// A `choice` row: a pop-up that saves the picked value.
+fn choice_row<S: Host>(name: &str, row: &RowSpec, value: Option<&RowValue>) -> Option<El> {
+    let RowSpec::Choice {
+        key,
+        title,
+        description,
+        default,
+        choices,
+    } = row
+    else {
+        return None;
+    };
+    let value = match value {
+        Some(RowValue::Text(v)) => v.clone(),
+        Some(RowValue::Bool(v)) => v.to_string(),
+        Some(RowValue::Number(v)) => v.to_string(),
+        None => default.clone(),
+    };
+    let options = choices
+        .iter()
+        .map(|c| PickOption::new(intern(&c.value), intern(&c.title)))
+        .collect();
+    let (plugin, k) = (name.to_owned(), key.clone());
+    let pop_up = PopUp::new(
+        intern(&format!("plugin-{name}-{key}")),
+        intern(&value),
+        options,
+    )
+    .accessibility_label(title.clone())
+    .build(&use_theme(), move |_: &mut S, picked| {
+        placeholder_plugins().set_value(&plugin, &k, RowValue::Text(picked.to_owned()))
+    });
+    described::<S>(title, description.as_deref())
+        .child(pop_up)
+        .build()
 }
 
 fn row_key(row: &RowSpec) -> &str {
@@ -172,15 +184,16 @@ fn described<S: Host>(title: &str, description: Option<&str>) -> Row<S> {
 /// The keys of a field: Enter runs `submit`, Escape runs `escape` when there is one.
 fn field_keys<S: Host>(
     submit: impl Fn(&mut S) + 'static,
-    escape: Option<Box<dyn Fn(&mut S)>>,
+    escape: Option<impl Fn(&mut S) + 'static>,
 ) -> FieldKeys<S> {
     FieldKeys {
         submit: Some(Box::new(move |s: &mut S, _shift: bool, _: &mut Tx| {
             submit(s)
         })),
-        escape: escape.map(|f| -> Box<dyn Fn(&mut S, &mut Tx)> {
-            Box::new(move |s: &mut S, _: &mut Tx| f(s))
-        }),
+        escape: match escape {
+            Some(f) => Some(Box::new(move |s: &mut S, _: &mut Tx| f(s))),
+            None => None,
+        },
         ..FieldKeys::default()
     }
 }
@@ -211,7 +224,7 @@ fn text_row<S: Host>(ui: &PluginsUi, name: &str, row: &RowSpec, value: String) -
     let initial = edit.text.clone();
     let field = TextField::new(&edit, move |s: &mut S| draft_mut(s, &id, &initial), "")
         .width(200.0)
-        .keys(field_keys(save, None))
+        .keys(field_keys(save, None::<fn(&mut S)>))
         .build(&use_theme());
     described::<S>(title, description.as_deref())
         .child(field)
@@ -350,23 +363,10 @@ fn secret_row<S: Host>(ui: &PluginsUi, name: &str, row: &RowSpec) -> Option<El> 
         .flatten()
         .collect::<Vec<_>>()
         .join(" · ");
-    let write = {
+    let write = std::rc::Rc::new({
         let (plugin, k, id) = (name.to_owned(), key.clone(), id.clone());
-        move |s: &mut S, value: Option<String>| match placeholder_plugins().set_secret(
-            &plugin,
-            &k,
-            value.as_deref(),
-        ) {
-            Err(problem) => {
-                ui_mut(s).secret_problems.insert(id.clone(), problem);
-            }
-            Ok(()) => {
-                ui_mut(s).secret_problems.remove(&id);
-                ui_mut(s).drafts.remove(&id);
-            }
-        }
-    };
-    let write = std::rc::Rc::new(write);
+        move |s: &mut S, value: Option<String>| write_secret(s, &plugin, &k, &id, value.as_deref())
+    });
     let on_submit = {
         let (write, id) = (write.clone(), id.clone());
         move |s: &mut S| {
@@ -384,7 +384,7 @@ fn secret_row<S: Host>(ui: &PluginsUi, name: &str, row: &RowSpec) -> Option<El> 
     let field = TextField::new(&edit, move |s: &mut S| draft_mut(s, &field_id, ""), hint)
         .width(180.0)
         .secure()
-        .keys(field_keys(on_submit.clone(), None))
+        .keys(field_keys(on_submit.clone(), None::<fn(&mut S)>))
         .build(&theme);
     let mut row = Row::<S>::new()
         .title(title.clone())
@@ -399,6 +399,20 @@ fn secret_row<S: Host>(ui: &PluginsUi, name: &str, row: &RowSpec) -> Option<El> 
         row = row.child(Push::new("Clear").build(&theme, move |s: &mut S| write(s, None)));
     }
     row.build()
+}
+
+/// Saves or clears a secret, and keeps the problem when the store refuses it.
+fn write_secret<S: Host>(s: &mut S, plugin: &str, key: &str, id: &str, value: Option<&str>) {
+    let ui = ui_mut(s);
+    match placeholder_plugins().set_secret(plugin, key, value) {
+        Err(problem) => {
+            ui.secret_problems.insert(id.to_owned(), problem);
+        }
+        Ok(()) => {
+            ui.secret_problems.remove(id);
+            ui.drafts.remove(id);
+        }
+    }
 }
 
 #[cfg(test)]

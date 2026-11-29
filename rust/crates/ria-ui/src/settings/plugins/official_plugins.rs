@@ -258,30 +258,55 @@ fn install<S: Host>(s: &mut S, name: &str) {
     ask(s, ConsentOwner::Settings);
 }
 
+/// The title of an official row, with the "installed" label once installed.
+fn official_title_node(plugin: &OfficialPlugin, view: &OfficialView) -> El {
+    let title = row()
+        .gap(space::S)
+        .items_center()
+        .child(Text::new(official_title(plugin)).build());
+    if view.note != Some(OfficialNote::Installed) {
+        return title;
+    }
+    title.child(
+        Text::new(installed_label(plugin))
+            .size(TypeSize::Caption)
+            .tone(|r| r.text_secondary)
+            .build(),
+    )
+}
+
+/// The status or blurb under an official row's title: red and selectable when it failed.
+fn official_description(plugin: &OfficialPlugin, view: &OfficialView) -> El {
+    let line = view.status.clone().unwrap_or_else(|| plugin.blurb.clone());
+    if view.failed {
+        Text::new(line)
+            .size(TypeSize::Caption)
+            .tone(|r| r.destructive)
+            .lines(4)
+            .build()
+            .selectable(true)
+    } else {
+        Text::new(line)
+            .size(TypeSize::Caption)
+            .tone(|r| r.text_secondary)
+            .lines(2)
+            .build()
+    }
+}
+
 /// `OfficialPluginRow` (OfficialPlugins.tsx:69-117).
 fn official_row<S: Host>(ui: &PluginsUi, plugin: &OfficialPlugin) -> Option<El> {
-    let theme = use_theme();
     let plugins = placeholder_plugins();
     let programs = plugins.programs(&plugin.name);
     let attempt = plugins.attempt(&plugin.name);
     let view = official_view(plugin, programs.as_ref(), attempt.as_ref());
-    let mut title = row()
-        .gap(space::S)
-        .items_center()
-        .child(Text::new(official_title(plugin)).build());
-    if view.note == Some(OfficialNote::Installed) {
-        title = title.child(
-            Text::new(installed_label(plugin))
-                .size(TypeSize::Caption)
-                .tone(|r| r.text_secondary)
+    let mut row_ = Row::<S>::new()
+        .title(Content::Node(official_title_node(plugin, &view)))
+        .icon(
+            IconTile::new(TileSize::L)
+                .symbol(plugin.icon.clone())
                 .build(),
         );
-    }
-    let mut row_ = Row::<S>::new().title(Content::Node(title)).icon(
-        IconTile::new(TileSize::L)
-            .symbol(plugin.icon.clone())
-            .build(),
-    );
     // `officialPluginAnchor` (pluginRows.ts:5).
     if let Some(entry) = find_setting(&format!("plugins.{}", plugin.name)) {
         row_ = row_.anchor(entry.id);
@@ -291,28 +316,30 @@ fn official_row<S: Host>(ui: &PluginsUi, plugin: &OfficialPlugin) -> Option<El> 
         row_ = row_.on_press(move |s: &mut S| go_to_plugins(s, Some(&name)));
     }
     if view.note != Some(OfficialNote::ComingSoon) {
-        let line = view.status.clone().unwrap_or_else(|| plugin.blurb.clone());
-        let description = if view.failed {
-            Text::new(line)
-                .size(TypeSize::Caption)
-                .tone(|r| r.destructive)
-                .lines(4)
-                .build()
-                .selectable(true)
-        } else {
-            Text::new(line)
-                .size(TypeSize::Caption)
-                .tone(|r| r.text_secondary)
-                .lines(2)
-                .build()
-        };
-        row_ = row_.description(Content::Node(col().mt(space::XXS).child(description)));
+        row_ = row_.description(Content::Node(
+            col()
+                .mt(space::XXS)
+                .child(official_description(plugin, &view)),
+        ));
     }
+    for part in official_trailing::<S>(ui, plugin, &view) {
+        row_ = row_.child(part);
+    }
+    row_.build()
+}
+
+/// The parts at the end of an official row: spinner, "Coming soon", first command and the install button.
+fn official_trailing<S: Host>(
+    ui: &PluginsUi,
+    plugin: &OfficialPlugin,
+    view: &OfficialView,
+) -> Vec<El> {
+    let mut parts = Vec::new();
     if view.busy && view.status.is_some() {
-        row_ = row_.child(el().size(14.0, 14.0).center().child(spinner(14.0)));
+        parts.push(el().size(14.0, 14.0).center().child(spinner(14.0)));
     }
     if view.note == Some(OfficialNote::ComingSoon) {
-        row_ = row_.child(
+        parts.push(
             Text::new("Coming soon")
                 .size(TypeSize::Small)
                 .tone(|r| r.text_tertiary)
@@ -320,9 +347,8 @@ fn official_row<S: Host>(ui: &PluginsUi, plugin: &OfficialPlugin) -> Option<El> 
         );
     }
     if let Some(command) = &view.first_command {
-        row_ = row_.child(first_command::<S>(ui, command));
+        parts.push(first_command::<S>(ui, command));
     }
-    let name = plugin.name.clone();
     let button = match view.action {
         Some(OfficialAction::Install) => Some(("Install…", false)),
         _ if view.busy && view.status.is_none() => Some(("Install…", true)),
@@ -331,13 +357,14 @@ fn official_row<S: Host>(ui: &PluginsUi, plugin: &OfficialPlugin) -> Option<El> 
         None => None,
     };
     if let Some((title, disabled)) = button {
-        row_ = row_.child(
+        let name = plugin.name.clone();
+        parts.push(
             Push::new(title)
                 .disabled(disabled || view.busy)
-                .build(&theme, move |s: &mut S| install(s, &name)),
+                .build(&use_theme(), move |s: &mut S| install(s, &name)),
         );
     }
-    row_.build()
+    parts
 }
 
 /// `FirstCommand` (OfficialPlugins.tsx:120-141): the command in mono and a Copy button that says "Copied" for 2 s.

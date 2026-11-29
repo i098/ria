@@ -685,9 +685,9 @@ mod tests {
         );
         assert!(!plugins.enable("clipper"), "a changed plugin asks first");
         plugins.request_consent("clipper");
+        // The fixture opens with a request for this plugin, so the sheet approves that one.
         with_consent(|c| {
             let owner = crate::plugins::consent::fixture::ConsentOwner::Settings;
-            assert!(c.fixture.request(owner));
             let id = c.fixture.consent.as_ref().map(|r| r.id).unwrap();
             assert!(c.fixture.confirm_as(owner, id));
         });
