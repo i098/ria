@@ -67,6 +67,7 @@ fn header<S: 'static>(clearable: bool) -> El {
         .font(style)
         .color(theme.roles.text_secondary);
     let mut header = row()
+        .w_full()
         .h(list::HEADER_HEIGHT)
         .pl(INSET)
         .pr(INSET - list::TEXT_BUTTON_PAD)
@@ -97,6 +98,7 @@ fn rows<S: 'static>(downloads: &[Download], hovered: Option<&str>, max: f32) -> 
         );
     }
     col()
+        .w_full()
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
@@ -119,6 +121,7 @@ pub fn downloads_panel<S: Host>(
     let max = list_max(Some(p));
     let body = popover_surface(use_glass(GlassSurface::Panes), || {
         col()
+            .w_full()
             .pt(list::PAD_TOP)
             .pb(list::PAD_BOTTOM)
             .child(header::<S>(clearable))
@@ -130,7 +133,8 @@ pub fn downloads_panel<S: Host>(
                 ui.dismiss();
                 ui.open(Route::DownloadsPage);
             }))
-    });
+    })
+    .w(p.width);
     let mut bubble = col().w(p.width);
     if p.arrow == Arrow::Top {
         bubble = bubble.child(arrow(p.width, p.arrow_x, Arrow::Top));

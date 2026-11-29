@@ -128,6 +128,7 @@ fn demo_bar<S: 'static>(theme: &Theme, f: &Fixture) -> El {
     };
     el().pin(Some(0.0), None, Some(0.0), Some(space::XL)).child(
         rune::col()
+            .w_full()
             .items_center()
             .gap(space::XS)
             .child(choices)

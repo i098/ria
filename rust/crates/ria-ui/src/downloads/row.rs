@@ -11,6 +11,8 @@
 //! - The row's context menu is Rune's popup menu with the items of the shared download menu
 //!   ([`crate::menus::downloads::download_menu_items`]).
 //! - The row plate is the menu-row fill in both looks, where Ardia swaps in a glass fill under glass.
+//! - Pause, Resume and Show in Finder draw the kit's `pause`, `play` and `magnifyingglass` glyphs: the kit has no
+//!   `*.circle.fill` form of them yet.
 
 use rune::{DragItem, El, PointerPress, PopupItem, PopupMenu, Tx, col, el, row};
 
@@ -113,9 +115,9 @@ fn controls<S: 'static>(theme: &Theme, d: &Download, view: DownloadView, hovered
     }
     if d.state == State::Downloading {
         let (icon, tip, action) = if d.paused {
-            ("play.circle.fill", "Resume", DownloadAction::Resume)
+            ("play", "Resume", DownloadAction::Resume)
         } else {
-            ("pause.circle.fill", "Pause", DownloadAction::Pause)
+            ("pause", "Pause", DownloadAction::Pause)
         };
         return row()
             .mr(-list::ROW_BUTTON_BEARING)
@@ -133,7 +135,7 @@ fn controls<S: 'static>(theme: &Theme, d: &Download, view: DownloadView, hovered
     if view.done && hovered {
         slot.child(row_button::<S>(
             theme,
-            "magnifyingglass.circle.fill",
+            "magnifyingglass",
             "Show in Finder",
             &d.id,
             DownloadAction::Reveal,
@@ -151,7 +153,7 @@ fn text_column(d: &Download, view: DownloadView, roles: &ColorRoles) -> El {
     } else {
         roles.text_secondary
     };
-    let mut name_el = Text::new(name.clone()).color(tone).build();
+    let mut name_el = Text::new(name.clone()).color(tone).lines(1).build();
     if !view.exists {
         name_el = name_el.strike(0, name.len(), None);
     }
@@ -166,7 +168,9 @@ fn text_column(d: &Download, view: DownloadView, roles: &ColorRoles) -> El {
             .height(list::PROGRESS_HEIGHT)
             .color(fill);
         text = text.child(
-            el().pt(list::PROGRESS_ABOVE)
+            col()
+                .w_full()
+                .pt(list::PROGRESS_ABOVE)
                 .pb(list::PROGRESS_BELOW)
                 .child(track.build()),
         );
@@ -176,7 +180,13 @@ fn text_column(d: &Download, view: DownloadView, roles: &ColorRoles) -> El {
     } else {
         (status(d, view.exists), roles.text_secondary)
     };
-    text.child(Text::new(line).size(TypeSize::Caption).color(tone).build())
+    text.child(
+        Text::new(line)
+            .size(TypeSize::Caption)
+            .color(tone)
+            .lines(1)
+            .build(),
+    )
 }
 
 /// `DownloadRow`.
@@ -199,7 +209,8 @@ pub fn download_row<S: 'static>(d: &Download, hovered: bool) -> El {
             list::FILE_ICON,
         ));
     let plate = row()
-        .h(list::ROW)
+        .w_full()
+        .min_h(list::ROW)
         .gap(ICON_GAP)
         .px(ROW_PADDING)
         .radius(row_radius())
