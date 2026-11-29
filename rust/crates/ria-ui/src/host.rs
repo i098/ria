@@ -189,6 +189,7 @@ pub struct Ui {
     pub hover_card: crate::sidebar::hover_card::card::CardUi, // The query of the hover card's group panel (issue #233).
     pub rows: crate::sidebar::rows::placeholder::RowsUi, // The placeholder store of the sidebar rows (issue #235).
     pub icon_picker: crate::icon_picker::panel::PickerUi, // The field, tab and grid state of the icon picker (issue #231).
+    pub bookmark_dialogs: crate::bookmarks::dialogs::source::DialogUi, // The bookmark dialogs and their fields (issue #263).
 }
 
 impl Ui {
