@@ -7,7 +7,8 @@
 //! Continue and Skip.
 //!
 //! Changes from Ardia:
-//! - `useMoreBelow` is Rune's `on_far_from_bottom`: it reports once after the first layout and then on each change.
+//! - `useMoreBelow` is Rune's `on_at_bottom` (within a point, as Ardia's 1 pt): it reports once after the first layout
+//!   and then on each change.
 //!   An overflow while the card is roomy makes the step crowded; the line shows while content lies below.
 //! - Rune draws overlay scrollers that show only while scrolling, so there is no indicator to hide.
 //! - The sizes that React reads in `onLayout` are Rune's `layout_size` of keyed boxes, a frame late as `onLayout` is.
@@ -132,7 +133,8 @@ impl StepLayout {
                 stick_bottom: false,
             })
             .child(body)
-            .on_far_from_bottom(1.0, move |_: &mut S, far: bool| {
+            .on_at_bottom(move |_: &mut S, at_bottom: bool| {
+                let far = !at_bottom;
                 with_local(|l| {
                     l.crowded |= far && !compact_now;
                     l.more_below = far;
@@ -165,8 +167,8 @@ impl StepLayout {
         let c = colors();
         let card = card();
         let compact_now = card.compact();
-        let size = cx.layout_size(STEP);
-        let is_narrow = size.is_some_and(|[w, _]| w < narrow::BELOW);
+        // The step fills the card (`flex: 1`), so its size is the card's; a measured row would include its overflow.
+        let is_narrow = card.width < narrow::BELOW;
         let (column, preview, preview_optional) = self.column::<S>(compact_now);
 
         let mut pane = |preview: El| {
@@ -180,10 +182,12 @@ impl StepLayout {
                 .child(reveal(120.0, fitted(cx, preview)))
         };
 
-        if let (true, Some([_, height])) = (is_narrow, size) {
+        if is_narrow {
+            let height = card.height;
             return col()
                 .key(STEP)
                 .grow(1.0)
+                .shrink()
                 .child(
                     pane(preview)
                         .h((height * narrow::PREVIEW_SHARE).round())
@@ -204,10 +208,12 @@ impl StepLayout {
         row()
             .key(STEP)
             .grow(1.0)
+            .shrink()
             .h_full()
             .child(sized_column(column, card, hide_preview))
             .children((!hide_preview).then(|| {
                 pane(preview)
+                    .shrink()
                     .grow(1.0)
                     .mt(space::L)
                     .mb(space::L)

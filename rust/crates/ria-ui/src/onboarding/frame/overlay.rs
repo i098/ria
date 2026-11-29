@@ -34,6 +34,8 @@ use super::tokens::{self, onboarding_motion};
 use super::with_flow;
 use crate::host::Host;
 use crate::onboarding::preview_window::exports::PreviewId;
+use crate::plugins::consent::fixture::ConsentOwner;
+use crate::plugins::consent::{sheet, with_consent};
 use crate::ui::floating::Panel;
 use crate::ui::motion::springs;
 use crate::ui::theme::space;
@@ -143,7 +145,18 @@ fn overlay<S: Host>(state: &S, cx: &mut Cx<S>, session: u32, step: OnboardingSte
     if step == OnboardingStep::Intro {
         root = root.child(crate::onboarding::intro::view(state, cx));
     }
-    root.child(crate::plugins::consent::view(state, cx))
+    root.child(consent_sheet::<S>())
+}
+
+/// `OnboardingConsentSheet` (OnboardingOverlay.tsx:112): the sheet of a plugin request that onboarding owns; a request
+/// of Settings stays with Settings.
+fn consent_sheet<S: Host>() -> El {
+    let request = with_consent(|c| {
+        (c.fixture.owner == ConsentOwner::Onboarding)
+            .then(|| c.fixture.consent.clone())
+            .flatten()
+    });
+    request.map_or_else(el, |r| sheet::view::<S>(&r, ConsentOwner::Onboarding))
 }
 
 /// The body of `step` inside the card (OnboardingOverlay.tsx:94-109).
