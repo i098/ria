@@ -75,7 +75,9 @@ pub fn telemetry_ask<S: Host>(
         return None;
     }
     with(|x| {
-        x.ask_tabs.insert(tab.to_owned());
+        if !x.ask_tabs.contains(tab) {
+            x.ask_tabs.insert(tab.to_owned());
+        }
     });
     let card = card::card::<S>(
         Card {
