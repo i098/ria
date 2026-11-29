@@ -7,9 +7,9 @@
 //!
 //! Changes from Ardia:
 //! - `GlassGroup` has no port (see `ui/floating/glass.rs`), so the grid is a plain box of the grid height.
-//! - The slots, the tail gap, the drop target and the drag regions come from `sidebar-drag` (#228), which is
-//!   not on main yet: a tile sits at the slot of its index, the grid does not slide, and the zones take the drop
-//!   state as an argument.
+//! - The grid math (`pinGrid`, `pinGridHeight`, `TILE_GAP`) is `sidebar::drag::pin_zone` (#228). The slots, the
+//!   tail gap, the drop target and the drag regions are still to come from that engine: a tile sits at the slot
+//!   of its index, the grid does not slide, and the zones take the drop state as an argument.
 //! - The double press that returns the shown tab to its pinned URL (`returnShownTabToPinnedUrl`) and the tab
 //!   menu of a tile (`openTabMenu`) belong to stores that are not ported yet.
 
@@ -23,6 +23,7 @@ use super::placeholder::{
 };
 use super::tile_face::{FaceLook, FaceState, folder_drop_ring, slot, slot_spring, tile_face};
 use crate::live::next_meeting_badge::next_meeting_badge;
+use crate::sidebar::drag::pin_zone::{PinGrid, TILE_GAP, pin_grid, pin_grid_height};
 use crate::sidebar::kit::geometry::list_top_gap;
 use crate::sidebar::kit::icons::tile_status;
 use crate::sidebar::kit::placeholder::IconImages;
@@ -34,56 +35,13 @@ use crate::ui::theme::{RadiusName, Theme, WeightName, layout, radius};
 use crate::unread::unread_badge::tile_unread;
 use ria_state::shared::url::display_host_of;
 
-// shortcut: the pinZone grid math lives here until `sidebar-drag` (#228) lands its own; then import it from
-// there and delete this block.
-/// `TILE_GAP` (`pinZone.ts:1`).
-pub const TILE_GAP: f32 = 6.0;
-/// `MIN_TILE` (`pinZone.ts:2`).
-pub const MIN_TILE: f32 = 50.0;
-/// `BALANCED_MAX_COLUMNS` (`pinZone.ts:3`).
-pub const BALANCED_MAX_COLUMNS: usize = 4;
-
-/// The columns and the tile width of a grid (`pinGrid`, `pinZone.ts:16-20`).
-#[derive(Clone, Copy, Debug, PartialEq)]
-pub struct Grid {
-    pub columns: usize,
-    pub width: f32,
-}
-
-/// `gridColumns` (`pinZone.ts:8-14`).
-fn grid_columns(count: usize, inner_width: f32, balanced: bool) -> usize {
-    let count = count.max(1);
-    let fit = (((inner_width + TILE_GAP) / (MIN_TILE + TILE_GAP)).floor() as usize).max(1);
-    if !balanced {
-        return count.min(fit);
-    }
-    let rows = count.div_ceil(BALANCED_MAX_COLUMNS.min(fit));
-    count.div_ceil(rows)
-}
-
-/// `pinGrid` (`pinZone.ts:16-20`).
-pub fn pin_grid(count: usize, inner_width: f32, balanced: bool) -> Grid {
-    let columns = grid_columns(count, inner_width, balanced);
-    let width =
-        ((inner_width - TILE_GAP * (columns as f32 - 1.0)) / columns as f32 * 2.0).floor() / 2.0;
-    Grid { columns, width }
-}
-
-/// `pinGridHeight` (`pinZone.ts:22-25`).
-pub fn pin_grid_height(count: usize, inner_width: f32, tile_height: f32, balanced: bool) -> f32 {
-    let rows = count
-        .div_ceil(pin_grid(count, inner_width, balanced).columns)
-        .max(1) as f32;
-    rows * tile_height + (rows - 1.0) * TILE_GAP
-}
-
 /// `pinSlotPitch` (`dragModel.ts`): a tile and the gap under it.
 pub fn pin_slot_pitch() -> f32 {
     layout::pinned_height() + TILE_GAP
 }
 
 /// The place of the cell in slot `slot` (`PinnedGrid.tsx:46-47`).
-pub fn slot_place(slot: usize, grid: Grid) -> [f32; 2] {
+pub fn slot_place(slot: usize, grid: PinGrid) -> [f32; 2] {
     [
         (slot % grid.columns) as f32 * (grid.width + TILE_GAP),
         (slot / grid.columns) as f32 * pin_slot_pitch(),

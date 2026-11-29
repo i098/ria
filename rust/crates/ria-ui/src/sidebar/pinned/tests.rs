@@ -12,11 +12,12 @@ use rune::{Cx, El, Env, Runtime};
 
 use super::folder_panel::{header_title, panel_frame};
 use super::folder_tile::mosaic_rows;
-use super::pinned_grid::{Grid, pin_grid, pin_grid_height, pin_slot_opacity};
+use super::pinned_grid::{pin_slot_opacity, pin_slot_pitch};
 use super::placeholder::{
     self, FOLDER, FolderPanelState, PinnedSource, TileEntry, TopAppLook, WINDOW,
 };
 use super::tile_face::{FaceLook, FaceState, FaceStyle, face_style};
+use crate::sidebar::drag::pin_zone::{PinGrid, pin_grid, pin_grid_height};
 use crate::sidebar::kit::hover::Rect;
 
 #[test]
@@ -24,7 +25,7 @@ fn grid_fits_as_many_columns_as_50_point_tiles_allow() {
     // 230 + 6 over 56 fits 4 columns; 3 tiles take 3.
     assert_eq!(
         pin_grid(3, 230.0, false),
-        Grid {
+        PinGrid {
             columns: 3,
             width: 72.5
         }
@@ -97,7 +98,7 @@ fn mosaic_shows_4_members_in_2_rows() {
 
 #[test]
 fn slot_zone_fades_in_with_the_tail_gap_or_shows_while_a_drop_pins() {
-    let pitch = super::pinned_grid::pin_slot_pitch();
+    let pitch = pin_slot_pitch();
     assert_eq!(pin_slot_opacity(None, true), 1.0);
     assert_eq!(pin_slot_opacity(None, false), 0.0);
     assert_eq!(pin_slot_opacity(Some(pitch / 2.0), false), 0.5);
