@@ -401,12 +401,8 @@ fn check<S: Host>(
     card.build(move |_, _| with_home(|h| on_press(&mut h.extras)))
 }
 
-/// `DefaultBrowserQuestion` (HomeStep.tsx:38-107).
-fn default_browser_question<S: Host>(cx: &mut Cx<S>) -> El {
-    let now = Instant::now();
-    let redo = with_flow(|f| f.redo());
-    let (system, extras, busy) = with_home(|h| (probed(h, now), h.extras, h.operation.is_some()));
-    let c = choices(extras, system, redo);
+/// The check rows of the default question (HomeStep.tsx:86-105).
+fn option_rows<S: Host>(c: Choices, system: Option<SystemStatus>, redo: bool) -> Vec<El> {
     let default_subtitle = if system.is_some_and(|s| s.is_default) {
         format!("{APP} is already your default browser")
     } else if PLATFORM_FEATURES.sets_default_browser {
@@ -474,6 +470,16 @@ fn default_browser_question<S: Host>(cx: &mut Cx<S>) -> El {
         false,
         move |e| e.login = Some(!login),
     ));
+    rows
+}
+
+/// `DefaultBrowserQuestion` (HomeStep.tsx:38-107).
+fn default_browser_question<S: Host>(cx: &mut Cx<S>) -> El {
+    let now = Instant::now();
+    let redo = with_flow(|f| f.redo());
+    let (system, extras, busy) = with_home(|h| (probed(h, now), h.extras, h.operation.is_some()));
+    let c = choices(extras, system, redo);
+    let rows = option_rows::<S>(c, system, redo);
     let body = phased::<S>(col().gap(space::M).children(rows), now);
 
     let mut actions = StepActions::<S>::new(move |_: &mut S| apply(c));
