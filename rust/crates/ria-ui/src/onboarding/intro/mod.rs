@@ -1,11 +1,16 @@
 // Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
 
-use rune::{Cx, El, el};
+//! The intro curtain of the onboarding: its view (`intro.rs`), words (`copy.rs`), cues (`cues.rs`), keyboard
+//! (`keys.rs`) and the timeline the live Meadow scene reads (`page.rs`).
 
-use crate::host::Host;
+pub mod copy;
+pub mod cues;
+#[allow(clippy::module_inception)] // the issue names `intro/intro.rs`
+pub mod intro;
+pub mod keys;
+pub mod page;
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+#[cfg(test)]
+mod tests;
+
+pub use intro::{poll, view};
