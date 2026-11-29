@@ -366,75 +366,79 @@ pub fn drag_step(f: &mut DockFixture, kind: DragKind, from: usize, key: &str, st
                 crossed: false,
             });
         }
-        Step::Move { dx } => {
-            let Some(mut drag) = f.drag.filter(|g| g.kind == kind && g.from == from) else {
-                return;
-            };
-            if !drag.lifted && dx.abs() < LIFT_SLOP {
-                return;
+        Step::Move { dx } => move_step(f, &room, kind, from, dx),
+        Step::Up { cancelled } => land(f, &room, kind, from, cancelled),
+    }
+}
+
+/// A move of the drag: past the lift slop the slot follows the pointer, crosses or reorders.
+fn move_step(f: &mut DockFixture, room: &Room, kind: DragKind, from: usize, dx: f32) {
+    let Some(mut drag) = f.drag.filter(|g| g.kind == kind && g.from == from) else {
+        return;
+    };
+    if !drag.lifted && dx.abs() < LIFT_SLOP {
+        return;
+    }
+    drag.lifted = true;
+    f.pressed = None;
+    drag.dx = dx;
+    drag.crossed = match kind {
+        DragKind::Tile => {
+            // `range` (`PinnedDock.tsx:74-75`): from the dock start to the end of the last strip tab.
+            let left = room.dock.lefts[from];
+            let end = room.top.end().unwrap_or(MAX_CHIP);
+            drag.dx = dx.clamp(
+                -left,
+                (end - room.dock_left - left - PINNED_CELL).max(-left),
+            );
+            let crossed = pin_out_at(room, from, drag.dx, &mut f.shifts);
+            if !crossed {
+                pin_out_clear(room, &mut f.shifts);
+                let to = drop_index(&room.dock, from, drag.dx);
+                reorder_room(&room.dock, from, to, PINNED_SPACING, &mut f.shifts.dock);
             }
-            drag.lifted = true;
-            f.pressed = None;
-            drag.dx = dx;
-            drag.crossed = match kind {
-                DragKind::Tile => {
-                    // `range` (`PinnedDock.tsx:74-75`): from the dock start to the end of the last strip tab.
-                    let left = room.dock.lefts[from];
-                    let end = room.top.end().unwrap_or(MAX_CHIP);
-                    drag.dx = dx.clamp(
-                        -left,
-                        (end - room.dock_left - left - PINNED_CELL).max(-left),
-                    );
-                    let crossed = pin_out_at(&room, from, drag.dx, &mut f.shifts);
-                    if !crossed {
-                        pin_out_clear(&room, &mut f.shifts);
-                        let to = drop_index(&room.dock, from, drag.dx);
-                        reorder_room(&room.dock, from, to, PINNED_SPACING, &mut f.shifts.dock);
-                    }
-                    crossed
-                }
-                DragKind::Folder => {
-                    let to = drop_index(&room.dock, from, drag.dx);
-                    reorder_room(&room.dock, from, to, PINNED_SPACING, &mut f.shifts.dock);
-                    false
-                }
-                DragKind::Tab => {
-                    let crossed = tab_in_at(&room, from, drag.dx, drag.grab, &mut f.shifts);
-                    if !crossed {
-                        tab_in_clear(&room, &mut f.shifts);
-                        let to = drop_index(&room.top, from, drag.dx);
-                        reorder_room(&room.top, from, to, GAP, &mut f.shifts.top);
-                    }
-                    crossed
-                }
-            };
-            f.drag = Some(drag);
+            crossed
         }
-        Step::Up { cancelled } => {
-            let drag = f.drag.take();
-            f.pressed = None;
-            settle(&mut f.shifts);
-            let Some(drag) = drag.filter(|g| g.lifted && g.kind == kind && g.from == from) else {
-                return;
-            };
-            f.dragged = true;
-            if cancelled {
-                return;
-            }
-            match kind {
-                DragKind::Tile => match pin_out_land(&room, from, drag.dx) {
-                    Some((k, _)) => f.unpin(from, k),
-                    None => move_item(&mut f.cells, from, drop_index(&room.dock, from, drag.dx)),
-                },
-                DragKind::Folder => {
-                    move_item(&mut f.cells, from, drop_index(&room.dock, from, drag.dx))
-                }
-                DragKind::Tab => match tab_in_land(&room, from, drag.dx, drag.grab) {
-                    Some((j, _)) => f.pin(from, j),
-                    None => move_item(&mut f.strip, from, drop_index(&room.top, from, drag.dx)),
-                },
-            }
+        DragKind::Folder => {
+            let to = drop_index(&room.dock, from, drag.dx);
+            reorder_room(&room.dock, from, to, PINNED_SPACING, &mut f.shifts.dock);
+            false
         }
+        DragKind::Tab => {
+            let crossed = tab_in_at(room, from, drag.dx, drag.grab, &mut f.shifts);
+            if !crossed {
+                tab_in_clear(room, &mut f.shifts);
+                let to = drop_index(&room.top, from, drag.dx);
+                reorder_room(&room.top, from, to, GAP, &mut f.shifts.top);
+            }
+            crossed
+        }
+    };
+    f.drag = Some(drag);
+}
+
+/// The release: the shifts settle, and a lifted drag lands in the dock or the strip unless it was cancelled.
+fn land(f: &mut DockFixture, room: &Room, kind: DragKind, from: usize, cancelled: bool) {
+    let drag = f.drag.take();
+    f.pressed = None;
+    settle(&mut f.shifts);
+    let Some(drag) = drag.filter(|g| g.lifted && g.kind == kind && g.from == from) else {
+        return;
+    };
+    f.dragged = true;
+    if cancelled {
+        return;
+    }
+    match kind {
+        DragKind::Tile => match pin_out_land(room, from, drag.dx) {
+            Some((k, _)) => f.unpin(from, k),
+            None => move_item(&mut f.cells, from, drop_index(&room.dock, from, drag.dx)),
+        },
+        DragKind::Folder => move_item(&mut f.cells, from, drop_index(&room.dock, from, drag.dx)),
+        DragKind::Tab => match tab_in_land(room, from, drag.dx, drag.grab) {
+            Some((j, _)) => f.pin(from, j),
+            None => move_item(&mut f.strip, from, drop_index(&room.top, from, drag.dx)),
+        },
     }
 }
 

@@ -3,7 +3,7 @@
 // This file is a Rust port of that file, with changes.
 
 //! The pinned dock of the top strip (issue #321): the dock box and plate ([`dock`]), the tab and folder cells
-//! ([`cell`]), the tile face ([`face`]), the pin-out and tab-in drags ([`cross`]) and their placeholder data
+//! ([`dock_cell`]), the tile face ([`face`]), the pin-out and tab-in drags ([`cross`]) and their placeholder data
 //! ([`state`], [`placeholder_dock`]). `view` is the screen of `Route::TabStripPinned`: the dock at the strip
 //! start, then a row of strip tabs that a tile pins out to and a tab pins in from.
 //!
@@ -12,10 +12,12 @@
 //! - The strip tabs after the dock are plain placeholder chips with one width, so the route shows both cross
 //!   drags alone; the top strip of the strip surface (#316) owns the real chip row and embeds
 //!   [`dock::pinned_dock`] there.
+//! - The cells live in `dock_cell.rs`, not the `cell.rs` of issue #321: the sentrux gate resolves every
+//!   `std::cell` import to a file named `cell.rs`.
 
-pub mod cell;
 pub mod cross;
 pub mod dock;
+pub mod dock_cell;
 pub mod face;
 pub mod placeholder_dock;
 pub mod state;
@@ -103,5 +105,5 @@ pub fn screen<S: 'static>() -> El {
     el().w_full()
         .h_full()
         .child(strip)
-        .children(cell::folder_menu::<S>(&fixture, fixture.menu.as_ref()))
+        .children(dock_cell::folder_menu::<S>(&fixture, fixture.menu.as_ref()))
 }

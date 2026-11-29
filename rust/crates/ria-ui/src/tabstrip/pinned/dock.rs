@@ -12,8 +12,8 @@
 
 use rune::{El, el};
 
-use super::cell::{folder_cell, pinned_cell};
 use super::cross::dock_width;
+use super::dock_cell::{folder_cell, pinned_cell};
 use super::placeholder_dock;
 use super::state::{DragKind, PinnedStore};
 use super::{

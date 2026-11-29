@@ -122,6 +122,95 @@ fn media_tab(store: &dyn PinnedStore, id: &str, tab: &TileData, active: bool) ->
     }
 }
 
+/// The plate behind a face (`PinnedFace.tsx:30-60`): the glass ring of the active tile, the glass hover, or the
+/// flat plate.
+fn face_back(
+    theme: &Theme,
+    store: &dyn PinnedStore,
+    tab_id: &str,
+    flags: FaceFlags,
+    compact: bool,
+) -> El {
+    let top_app = store.top_app();
+    if !store.glass() {
+        return flat_back(theme, flags, top_app == TopAppLook::Outline, compact);
+    }
+    let r = face_radius();
+    if flags.active {
+        return plate(compact)
+            .child(
+                GlassFill::new(r)
+                    .state(ring_glass_state(flags, top_app))
+                    .build(theme),
+            )
+            .child(dock_selection(theme, store.tile_theme(tab_id), top_app));
+    }
+    let state = match (flags.pressed, flags.hovered) {
+        (true, _) => GlassState::Pressed,
+        (false, true) => GlassState::Lit,
+        (false, false) => return flat_back(theme, flags, top_app == TopAppLook::Outline, compact),
+    };
+    plate(compact).child(GlassFill::new(r).state(state).build(theme))
+}
+
+/// The flat plate: the selected fill or outline of an active tile, and the hover fill.
+fn flat_back(theme: &Theme, flags: FaceFlags, outline: bool, compact: bool) -> El {
+    let FaceFlags {
+        active,
+        hovered,
+        pressed,
+    } = flags;
+    let r = face_radius();
+    let mut back = plate(compact).radius(r);
+    if active && outline {
+        back = back.border(PINNED_RING_STROKE, theme.pinned_selected_fill);
+    }
+    let filled = active && !outline;
+    if filled && !pressed {
+        back = back.fill(theme.pinned_selected_fill);
+    }
+    let fill = if pressed {
+        theme.tab_pressed
+    } else {
+        theme.tab_hover
+    };
+    back.child(
+        hover_swap(None)
+            .shown(pressed || (hovered && !filled))
+            .instant(active)
+            .color(fill)
+            .radius(r)
+            .build(),
+    )
+}
+
+/// The content of a face: the letter of the site in minimal mode, else the tab icon.
+fn face_content(
+    theme: &Theme,
+    images: &dyn IconImages,
+    minimal: bool,
+    tab_id: &str,
+    tab: &TileData,
+    active: bool,
+) -> El {
+    if !minimal {
+        let mut icon = TabIcon::from_facts(tab, false);
+        icon.tab_id = Some(tab_id.to_owned());
+        return tab_icon(theme, images, &icon);
+    }
+    let quiet = sidebar_tokens(theme.dark, theme.high_contrast_text);
+    let mut style = text_style(TypeSize::Small);
+    style.weight = weight(WeightName::Medium);
+    let alpha = if active {
+        quiet.quiet_active_text
+    } else {
+        quiet.quiet_text
+    };
+    text(tile_letter_of(&tab.url, &tab.title))
+        .font(style)
+        .color(with_alpha(theme.text_tab, alpha))
+}
+
 /// `PinnedFace` (`PinnedFace.tsx:16-82`). `compact` is the `face` frame: the box of the face, not of the cell.
 /// Nothing when the store has no such tab.
 pub fn pinned_face(
@@ -133,73 +222,9 @@ pub fn pinned_face(
     compact: bool,
 ) -> Option<El> {
     let tab = store.tab(tab_id)?;
-    let glass = store.glass();
-    let top_app = store.top_app();
-    let FaceFlags {
-        active,
-        hovered,
-        pressed,
-    } = flags;
-    let r = face_radius();
-    let outline = top_app == TopAppLook::Outline;
-    let back = if active && glass {
-        plate(compact)
-            .child(
-                GlassFill::new(r)
-                    .state(ring_glass_state(flags, top_app))
-                    .build(theme),
-            )
-            .child(dock_selection(theme, store.tile_theme(tab_id), top_app))
-    } else if glass && (hovered || pressed) {
-        plate(compact).child(
-            GlassFill::new(r)
-                .state(if pressed {
-                    GlassState::Pressed
-                } else {
-                    GlassState::Lit
-                })
-                .build(theme),
-        )
-    } else {
-        let mut back = plate(compact).radius(r);
-        if active && outline {
-            back = back.border(PINNED_RING_STROKE, theme.pinned_selected_fill);
-        }
-        if active && !outline && !pressed {
-            back = back.fill(theme.pinned_selected_fill);
-        }
-        back.child(
-            hover_swap(None)
-                .shown(pressed || (hovered && !(active && !outline)))
-                .instant(active)
-                .color(if pressed {
-                    theme.tab_pressed
-                } else {
-                    theme.tab_hover
-                })
-                .radius(r)
-                .build(),
-        )
-    };
-    let content = if store.minimal() {
-        let quiet = sidebar_tokens(theme.dark, theme.high_contrast_text);
-        let mut style = text_style(TypeSize::Small);
-        style.weight = weight(WeightName::Medium);
-        text(tile_letter_of(&tab.url, &tab.title))
-            .font(style)
-            .color(with_alpha(
-                theme.text_tab,
-                if active {
-                    quiet.quiet_active_text
-                } else {
-                    quiet.quiet_text
-                },
-            ))
-    } else {
-        let mut icon = TabIcon::from_facts(&tab, false);
-        icon.tab_id = Some(tab_id.to_owned());
-        tab_icon(theme, images, &icon)
-    };
+    let active = flags.active;
+    let back = face_back(theme, store, tab_id, flags, compact);
+    let content = face_content(theme, images, store.minimal(), tab_id, &tab, active);
     let badges = tab_badges(&media_tab(store, tab_id, &tab, active), FAVICON, None);
     let unread = if store.badges() {
         tile_unread(
