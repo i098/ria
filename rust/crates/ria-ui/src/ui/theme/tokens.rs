@@ -660,6 +660,8 @@ pub mod popover_width {
 /// Ardia's settings store supplies one; until Ria's store does, a theme uses [`BasePalette::OWN`].
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub struct BasePalette {
+    /// Change it whenever the roles change: the theme cache keys a theme by this number, so two palettes with one
+    /// revision give the first palette's themes.
     pub revision: u32,
     pub dark: ColorRoles,
     pub light: ColorRoles,

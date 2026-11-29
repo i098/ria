@@ -17,6 +17,7 @@
 
 use std::cell::RefCell;
 use std::rc::Rc;
+use std::thread::LocalKey;
 
 use super::theme::{Theme, theme_for, tint_theme};
 
@@ -40,19 +41,31 @@ pub fn window_theme() -> Option<Rc<Theme>> {
 
 /// Runs `body` under the page scope (`PageThemeContext`): the page theme wins over the window theme.
 pub fn with_page_theme<R>(theme: Rc<Theme>, body: impl FnOnce() -> R) -> R {
-    let last = PAGE.with(|p| p.replace(Some(theme)));
-    let out = body();
-    PAGE.with(|p| *p.borrow_mut() = last);
-    out
+    scoped(&PAGE, Some(theme), body)
+}
+
+/// Sets `slot` to `value` while `body` runs, then puts the last value back, also when `body` panics, so a caught
+/// panic does not leave its scope set for the views that build later.
+fn scoped<T: Clone + 'static, R>(
+    slot: &'static LocalKey<RefCell<T>>,
+    value: T,
+    body: impl FnOnce() -> R,
+) -> R {
+    struct Restore<T: Clone + 'static>(&'static LocalKey<RefCell<T>>, T);
+    impl<T: Clone + 'static> Drop for Restore<T> {
+        fn drop(&mut self) {
+            self.0.with(|s| *s.borrow_mut() = self.1.clone());
+        }
+    }
+    let last = slot.with(|s| s.replace(value));
+    let _restore = Restore(slot, last);
+    body()
 }
 
 /// Runs `body` under an override of the window scope (`ThemeContext`): the override wins over the window theme,
 /// and a page theme set inside it still wins over the override, as a nearer provider does.
 pub fn with_theme_override<R>(theme: Rc<Theme>, body: impl FnOnce() -> R) -> R {
-    let last = OVERRIDE.with(|o| o.replace(Some(theme)));
-    let out = body();
-    OVERRIDE.with(|o| *o.borrow_mut() = last);
-    out
+    scoped(&OVERRIDE, Some(theme), body)
 }
 
 /// `ThemeOverride.tsx:4-11` `themeOverride`: the override replaces the page scope when one is set, else the
@@ -85,10 +98,7 @@ pub fn use_theme() -> Rc<Theme> {
 
 /// `nativeForm.ts:3-5`: the form control draws with the platform's native style inside this scope.
 pub fn with_native_form<R>(body: impl FnOnce() -> R) -> R {
-    let last = NATIVE_FORM.with(|n| n.replace(true));
-    let out = body();
-    NATIVE_FORM.with(|n| *n.borrow_mut() = last);
-    out
+    scoped(&NATIVE_FORM, true, body)
 }
 
 /// `nativeForm.ts:5` `useNativeForm`.
@@ -162,10 +172,7 @@ impl ToolbarRowKind {
 
 /// Runs `body` under a toolbar row (`ToolbarRowContext`).
 pub fn with_toolbar_row<R>(row: ToolbarRowKind, body: impl FnOnce() -> R) -> R {
-    let last = TOOLBAR_ROW.with(|t| t.replace(row));
-    let out = body();
-    TOOLBAR_ROW.with(|t| *t.borrow_mut() = last);
-    out
+    scoped(&TOOLBAR_ROW, row, body)
 }
 
 /// `toolbarRowContext.ts:6` `useToolbarRowContext`: the row of the scope; the regular row outside one.
@@ -180,6 +187,21 @@ mod tests {
 
     fn key(theme: &Theme) -> (Option<ProfileColor>, bool) {
         (theme.profile_color, theme.dark)
+    }
+
+    #[test]
+    fn a_panic_inside_a_scope_restores_the_outer_scope() {
+        let outer = theme_for("blue:dark", None);
+        let inner = theme_for("red:dark", None);
+        with_page_theme(Rc::clone(&outer), || {
+            let result = std::panic::catch_unwind(std::panic::AssertUnwindSafe(|| {
+                with_page_theme(Rc::clone(&inner), || {
+                    panic!("view failed");
+                })
+            }));
+            assert!(result.is_err());
+            assert!(Rc::ptr_eq(&use_theme(), &outer));
+        });
     }
 
     #[test]

@@ -53,6 +53,8 @@ impl SiteToolbarRoles {
 /// The palettes of one theme, by the address of the theme and the bits of the site colour.
 type PaletteKey = (usize, [u32; 4]);
 
+// shortcut: like the theme caches (see `theme.rs`), these never release an entry, so a long session that shows
+// many site colours grows them by one small entry per colour and theme; clear them when the theme cache can drop.
 thread_local! {
     static PALETTES: RefCell<HashMap<PaletteKey, Rc<ToolbarPalette>>> = RefCell::new(HashMap::new());
     static SITE_THEMES: RefCell<HashMap<(usize, usize), Rc<Theme>>> = RefCell::new(HashMap::new());
