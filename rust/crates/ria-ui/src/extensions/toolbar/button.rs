@@ -8,7 +8,7 @@
 //! Changes from Ardia:
 //! - The press scale is the kit icon button's (A-005): Ardia scales the glyph inside the plate, Rune scales the plate.
 //! - A slot moves by its absolute place on the [`slide`] spring; the dragged slot lands at once each frame, as
-//!   `setValue` does. Rune reports the slot's new rect when it settles, which re-measures its anchor.
+//!   `setValue` does. Its anchor is the rect that layout gives it.
 //! - Rune gives a drag and a press to the same element, so a release that ends a reorder would also press the
 //!   button. The drag notes that it ended a reorder ([`DRAGGED`]), and the press that follows does nothing, as a
 //!   PanResponder that takes the gesture cancels the press.
@@ -233,7 +233,8 @@ pub fn extension_button<S: 'static>(
                 .pin(None, None, Some(BADGE_RIGHT), Some(BADGE_BOTTOM)),
         );
     }
-    let key = format!("toolbar-extension-{window}-{}", ext.id);
+    // The tab is in the key: a new tab makes a new element, so Rune reports its rect and sets its anchor.
+    let key = format!("toolbar-extension-{window}-{tab}-{}", ext.id);
     let menu: ContextMenu<S> = {
         let (window, ext) = (window.to_string(), ext.clone());
         std::rc::Rc::new(move |_: &mut S, at, tx: &mut Tx| {
@@ -270,7 +271,7 @@ pub fn extension_button<S: 'static>(
     } else {
         slot.motion(slide())
     };
-    measured::<S>(slot, window, tab, &ext.id, drag.is_some())
+    measured::<S>(slot, window, tab, &ext.id)
 }
 
 /// `useReorderResponder` (`ToolbarExtensions.tsx:187-201`): a horizontal drag past [`TOOLBAR_DRAG_START`] moves the

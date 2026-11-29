@@ -49,7 +49,10 @@ impl OverflowButton {
 
     pub fn build<S: 'static>(self) -> El {
         let theme = use_theme();
-        let key = format!("toolbar-overflow-{}-{}", self.window, self.slot);
+        let key = format!(
+            "toolbar-overflow-{}-{}-{}",
+            self.window, self.tab, self.slot
+        );
         let mut button = IconButton::new("puzzlepiece.extension")
             .look(IconLook::Extension)
             .palette(palette(&theme, false))
@@ -97,7 +100,6 @@ impl OverflowButton {
             &self.window,
             &self.tab,
             &self.slot,
-            false,
         )
     }
 }

@@ -52,17 +52,13 @@ pub fn toolbar_extensions(f: &Fixture, window: &str, limit: usize) -> Shown {
     }
 }
 
-/// `useToolbarExtensionsWidth` (`ToolbarExtensions.tsx:57-62`): the width the controls take.
+/// `useToolbarExtensionsWidth` (`ToolbarExtensions.tsx:57-62`): the width the controls take. With no control that is
+/// the width of the fallback anchor, which takes a place in the row here; Ardia places it over the toolbar.
 pub fn toolbar_extensions_width(f: &Fixture, window: &str, limit: usize) -> f32 {
     let shown = toolbar_extensions(f, window, limit);
     let count =
         shown.pinned.len() + usize::from(shown.overflow) + usize::from(!shown.routes.is_empty());
-    let button = use_toolbar_row().extension_button;
-    if count == 0 {
-        0.0
-    } else {
-        count as f32 * (button + GAP) - GAP
-    }
+    count.max(1) as f32 * (use_toolbar_row().extension_button + GAP) - GAP
 }
 
 /// `TabToolbarExtensions` (`ToolbarExtensions.tsx:78-122`).
@@ -123,13 +119,12 @@ pub fn toolbar<S: 'static>(f: &Fixture, window: &str, tab: &str, limit: usize) -
 fn empty_anchor<S: 'static>(window: &str, tab: &str) -> El {
     let side = use_toolbar_row().extension_button;
     measured::<S>(
-        el().key(format!("toolbar-anchor-{window}"))
+        el().key(format!("toolbar-anchor-{window}-{tab}"))
             .size(side, side)
             .inert(),
         window,
         tab,
         ANY_SLOT,
-        false,
     )
 }
 
@@ -161,5 +156,17 @@ mod tests {
         assert!(one.pinned.is_empty() && one.hidden.is_empty() && one.overflow);
         let empty = toolbar_extensions(&f, "empty", usize::MAX);
         assert!(empty.pinned.is_empty() && !empty.overflow && empty.routes.is_empty());
+    }
+
+    #[test]
+    fn an_empty_toolbar_is_one_button_wide_for_its_fallback_anchor() {
+        let f = toolbar_extensions_fixture();
+        let button = use_toolbar_row().extension_button;
+        assert_eq!(toolbar_extensions_width(&f, "empty", usize::MAX), button);
+        // Cast, two pinned and overflow: four buttons and three gaps.
+        assert_eq!(
+            toolbar_extensions_width(&f, "wide", 4),
+            4.0 * (button + GAP) - GAP
+        );
     }
 }

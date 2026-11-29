@@ -6,9 +6,12 @@
 //! `state/extensions/toolbarAnchors`). A popup opens from the anchor of its slot.
 //!
 //! Changes from Ardia:
-//! - Rune reports a slot's laid-out rect with `El::on_layout` after its first layout and whenever it moves, which
-//!   covers Ardia's `onLayout`, the measure after a slot settles and the measure after the interface scale settles:
-//!   a new scale lays the window out again.
+//! - Rune reports a slot's laid-out rect with `El::on_layout`: after its first layout, then when the rect moves or
+//!   resizes. That covers Ardia's `onLayout` and the measure after the interface scale settles, as a new scale lays
+//!   the window out again.
+//! - A slot measures under a drag too, where Ardia holds the old anchor (`ToolbarExtensions.tsx:229`). Rune reports
+//!   where layout puts a slot, not where its spring is, and only on a change: a neighbour that makes room gets no
+//!   report after the drop.
 //! - Rune has no unmount hook. Each view of a toolbar names the slots it drew ([`sweep`]), and the slots of that
 //!   window and tab it did not draw lose their anchor; the anchors of other windows and tabs stay.
 
@@ -67,24 +70,21 @@ pub fn sweep(window: &str, tab: &str, mounted: &[&str]) {
     });
 }
 
-/// Measure `el` as the anchor of `slot`. `skip` holds the old anchor while it is true, as a slot that moves under a
-/// drag does not measure (`ToolbarExtensions.tsx:229`).
-pub fn measured<S: 'static>(el: El, window: &str, tab: &str, slot: &str, skip: bool) -> El {
+/// Measure `el` as the anchor of `slot`.
+pub fn measured<S: 'static>(el: El, window: &str, tab: &str, slot: &str) -> El {
     let key = key(window, tab, slot);
     el.on_layout(move |_: &mut S, [x, y, width, height]| {
-        if !skip {
-            set(
-                &key.0,
-                &key.1,
-                &key.2,
-                Anchor {
-                    x,
-                    y,
-                    width,
-                    height,
-                },
-            );
-        }
+        set(
+            &key.0,
+            &key.1,
+            &key.2,
+            Anchor {
+                x,
+                y,
+                width,
+                height,
+            },
+        )
     })
 }
 
