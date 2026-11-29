@@ -12,7 +12,7 @@
 //! - [`download_request`] stands for `requestAppDownload` of `platform/webDemo`: it counts the request
 //!   ([`download_requests`]) and makes no network call.
 //! - `copySetupCode` is Rune's clipboard write (`Tx::copy`).
-//! - `SetupLines` (`SetupLines.tsx`) is drawn here, as the source step that owns it is not ported yet.
+//! - `SetupLines` (`SetupLines.tsx`) is the one of the source step (`onboarding::source::setup_lines`).
 //! - The 2400 ms timer runs on the clock of Rune (`Tx::clock`): the press asks Rune for a frame at the deadline, and
 //!   [`poll`] returns `true` at that frame, so the owner runs its view again and the title of the button goes back.
 //!   The button stays the same element; only its title changes.
@@ -20,28 +20,20 @@
 use std::cell::Cell;
 use std::time::Duration;
 
-use rune::{Cx, El, Tx, col, row, text};
+use rune::{Cx, El, Tx, col, text};
 
 use super::finish;
-use super::outro_step::app_icon;
 use crate::host::Host;
 use crate::onboarding::frame::buttons::secondary_button;
 use crate::onboarding::frame::choice_card::ChoiceCard;
 use crate::onboarding::frame::parts::colors;
 use crate::onboarding::frame::step_layout::{StepActions, StepLayout};
-use crate::onboarding::frame::tokens::{OnboardingColors, onboarding_type};
-use crate::ui::controls::{CheckLook, CheckSize, Checkbox, ClickModifiers};
+use crate::onboarding::source::setup_lines::setup_lines;
 use crate::ui::theme::look::prose_line_height;
-use crate::ui::theme::{
-    RadiusName, TypeSize, font, line_height, radius, space, use_theme, with_mono,
-};
+use crate::ui::theme::{RadiusName, TypeSize, font, radius, space, with_mono};
 
 /// `COPIED_FOR_MS` (SetupCodeOutro.tsx:13), in seconds on the clock of Rune.
 const COPIED_FOR: f64 = 2.4;
-/// `CARD_WIDTH` (SetupLines.tsx:10).
-const LINES_CARD_WIDTH: f32 = 260.0;
-/// The size of the app icon over the lines (SetupLines.tsx:16).
-const LINES_ICON: f32 = 72.0;
 
 thread_local! {
     /// When Download & Copy was pressed (`copied`), in seconds on the clock of Rune.
@@ -143,7 +135,7 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
         "Your setup code",
         body,
         buttons,
-        setup_lines::<S>(&c, "You picked:", &lines),
+        setup_lines::<S>("You picked:", &lines),
     );
     layout.subtitle = Some(
         "Paste it into Ardia after you download it, on its first screen or in Settings › General. Ardia sets itself up just like this."
@@ -172,50 +164,6 @@ fn copy_button<S: Host>(code: String, copied: bool) -> El {
             COPIED_AT.set(Some(tx.clock()));
         },
     )
-}
-
-/// `SetupLines` (SetupLines.tsx:12-32): the app icon over a card of checked lines.
-fn setup_lines<S: Host>(c: &OnboardingColors, heading: &str, lines: &[String]) -> El {
-    let theme = use_theme();
-    let rows = lines.iter().map(|line| {
-        row()
-            .items_start()
-            .gap(space::M)
-            .child(
-                Checkbox::new(true)
-                    .look(CheckLook::Ring)
-                    .size(CheckSize::S)
-                    .build(&theme, None::<fn(&mut S, bool, ClickModifiers)>),
-            )
-            .child(
-                text(line.clone())
-                    .font(onboarding_type::body_compact().lh(prose_line_height::small()))
-                    .color(c.title)
-                    .wrap()
-                    .shrink()
-                    .grow(1.0),
-            )
-    });
-    let card = ChoiceCard::new(radius(RadiusName::Sheet))
-        .plain(true)
-        .fill(c.card)
-        .build(
-            col()
-                .w(LINES_CARD_WIDTH)
-                .padding(space::XL)
-                .gap(space::M)
-                .child(
-                    text(heading.to_owned())
-                        .font(font(TypeSize::Caption).lh(line_height(TypeSize::Caption)))
-                        .color(c.subtitle),
-                )
-                .children(rows),
-        );
-    col()
-        .items_center()
-        .gap(space::XXXL)
-        .child(app_icon(LINES_ICON))
-        .child(card)
 }
 
 #[cfg(test)]
