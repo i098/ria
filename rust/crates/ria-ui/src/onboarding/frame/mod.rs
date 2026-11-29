@@ -57,7 +57,7 @@ pub trait OnboardingFlow {
     fn reset(&mut self);
 }
 
-/// The placeholder flow: six steps after `intro`, step `layout` with three questions, two picked answers, no redo.
+/// The placeholder flow: seven steps after `intro`, step `layout` with three questions, two picked answers, no redo.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FlowSeed {
     step: OnboardingStep,
@@ -67,12 +67,13 @@ pub struct FlowSeed {
     picked: Vec<(OnboardingStep, usize, usize)>,
 }
 
-const SEED_STEPS: [OnboardingStep; 7] = [
+const SEED_STEPS: [OnboardingStep; 8] = [
     OnboardingStep::Intro,
     OnboardingStep::Source,
     OnboardingStep::Layout,
     OnboardingStep::Tabs,
     OnboardingStep::Look,
+    OnboardingStep::Pins,
     OnboardingStep::Home,
     OnboardingStep::Outro,
 ];
@@ -204,6 +205,13 @@ mod tests {
         assert_eq!((flow.step(), flow.sub()), (OnboardingStep::Tabs, 0));
         flow.back();
         assert_eq!((flow.step(), flow.sub()), (OnboardingStep::Layout, 2));
+        flow.go_to(OnboardingStep::Pins);
+        assert!(flow.next());
+        assert_eq!(
+            flow.step(),
+            OnboardingStep::Home,
+            "pins goes on to home, as in Ardia `STEPS`"
+        );
         flow.go_to(OnboardingStep::Outro);
         assert!(!flow.next(), "the outro is the end");
         flow.reset();
