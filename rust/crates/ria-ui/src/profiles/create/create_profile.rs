@@ -25,9 +25,11 @@ use crate::ui::controls::button_kinds::HAIRLINE_X2;
 use crate::ui::controls::{FieldKeys, Push, PushKind, RadioLook, Switch, TextField, radio};
 use crate::ui::floating::{SheetSize, Subtitle, dialog_actions, dialog_title, sheet};
 use crate::ui::primitives::{Divider, Row, Text, dot, group};
+use crate::ui::theme::PROFILE_COLORS;
 use crate::ui::theme::tokens::profile_color_spec;
 use crate::ui::theme::{RadiusName, radius, space, use_theme};
 use ria_state::profiles::profile_names;
+use ria_state::shared::profile_look::PROFILE_COLOR_NAMES;
 
 const SUBTITLE: &str =
     "Profiles separate your logins, cookies, passwords, extensions, history and bookmarks.";
@@ -81,8 +83,15 @@ fn create_profile_sheet<S: Host>(form: &CreateUi) -> El {
         ..FieldKeys::default()
     })
     .build(&theme);
-    let swatches = ThemeSwatches::new(Some(form.color), |s: &mut S, color| {
-        s.ui_mut().create_profile.color = color
+    // ThemeSwatches speaks the colour of `ria_state`; both tables list the nine colours in the same order.
+    let to_state =
+        |c| PROFILE_COLOR_NAMES[PROFILE_COLORS.iter().position(|x| *x == c).unwrap_or(0)];
+    let swatches = ThemeSwatches::new(Some(to_state(form.color)), |s: &mut S, color| {
+        let i = PROFILE_COLOR_NAMES
+            .iter()
+            .position(|x| *x == color)
+            .unwrap_or(0);
+        s.ui_mut().create_profile.color = PROFILE_COLORS[i];
     })
     .key("create-profile-swatches")
     .build();
