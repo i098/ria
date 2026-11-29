@@ -208,6 +208,7 @@ pub struct Ui {
     pub tabs_pane: crate::settings::tabs::TabsUi, // The new tab URL draft and the clean-up sheet of the Tabs pane (issue #281).
     pub shortcuts: crate::settings::shortcuts::ShortcutsUi, // The query, filter and recording of the Shortcuts pane (issue #279).
     pub automations: crate::settings::automations::AutomationsUi, // The test link and the app links profile of the Automations pane (issue #294).
+    pub profiles_pane: crate::settings::profiles::ProfilesUi, // The drafts, export status and bar drag of the Profiles pane (issue #296).
 }
 
 impl Ui {
