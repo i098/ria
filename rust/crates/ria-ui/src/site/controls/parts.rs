@@ -11,12 +11,11 @@
 //! - In glass the fills are the control glass tints over the panel, not a `GlassFill` layer per tile.
 //! - The press motion is [`press_scale`] with Ardia's scales (A-205 to A-209).
 
-use rune::{El, PointerPress, Tx, el, row};
+use rune::{El, Tx, el, row};
 
 use super::tokens::site_tokens;
 use crate::plugins::chrome::page_bar_buttons::icon_palette;
-use crate::ui::controls::button::IconButton;
-use crate::ui::controls::button::{hover_swap, press_scale};
+use crate::ui::controls::button::{IconButton, hover_swap, press_scale};
 use crate::ui::controls::{ContextMenu, IconLook, Lit};
 use crate::ui::floating::popover::panel as metrics;
 use crate::ui::floating::{GlassState, GlassSurface, control_glass_tint, menu_row_fill, use_glass};
@@ -68,24 +67,40 @@ pub const ANCHOR_KEY: &str = "site-field-site-controls";
 
 /// `Tile` (SiteControlsParts.tsx:23-56): a plate of `shape` and `height` under `content`.
 pub fn tile(theme: &Theme, shape: Shape, height: f32, look: TileLook, content: El) -> El {
-    let site = site_tokens(theme.roles.dark);
-    let glass = use_glass(GlassSurface::Panes);
     let corner = match shape {
         Shape::Tile => radius(RadiusName::Tile),
         Shape::Row => crate::ui::floating::row_radius(),
         Shape::Capsule => capsule(height),
     };
-    let clear = rune::Color::TRANSPARENT;
-    let [rest, hover, pressed] = if shape == Shape::Row || look.quiet {
+    let glass = use_glass(GlassSurface::Panes);
+    let [rest, hover, pressed] = tile_fills(theme, shape, look, glass);
+    let mut plate = el().h(height).radius(corner).child(content);
+    if look.stroke && !glass {
+        plate = plate.border(hairline::RING, site_tokens(theme.roles.dark).tile_stroke);
+    }
+    if look.inert {
+        return plate.fill(rest);
+    }
+    hover_swap(plate, rest, hover, pressed)
+}
+
+/// The fill of a tile at rest, on hover and when pressed.
+fn tile_fills(theme: &Theme, shape: Shape, look: TileLook, glass: bool) -> [rune::Color; 3] {
+    let site = site_tokens(theme.roles.dark);
+    if shape == Shape::Row || look.quiet {
         // A row and a quiet tile draw only when lit (`menuRowFill`).
         let lit = menu_row_fill(theme, true);
         [
-            if look.open { lit } else { clear },
+            if look.open {
+                lit
+            } else {
+                rune::Color::TRANSPARENT
+            },
             menu_row_fill(theme, false),
             lit,
         ]
     } else if glass {
-        let tint = |s| control_glass_tint(theme, s, 1.0);
+        let tint = |state| control_glass_tint(theme, state, 1.0);
         let rest = tint(if look.open {
             GlassState::Pressed
         } else {
@@ -99,15 +114,7 @@ pub fn tile(theme: &Theme, shape: Shape, height: f32, look: TileLook, content: E
             site.tile
         };
         [rest, site.tile_hover, site.tile_pressed]
-    };
-    let mut plate = el().h(height).radius(corner).child(content);
-    if look.stroke && !glass {
-        plate = plate.border(hairline::RING, site.tile_stroke);
     }
-    if look.inert {
-        return plate.fill(rest);
-    }
-    hover_swap(plate, rest, hover, pressed)
 }
 
 /// `gridColumns` (SiteControlsParts.tsx:58-60): three columns under three action tiles, else four.

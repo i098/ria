@@ -11,6 +11,8 @@
 //! - A tile measures its window rect on layout ([`anchors::measured`]), and the press reads it back, in place of
 //!   `measureInWindow` at press time.
 
+use std::rc::Rc;
+
 use rune::{El, PopupItem, PopupMenu, Tx, el};
 
 use super::parts::{extension_tile, site_panel, tile_grid};
@@ -89,7 +91,7 @@ pub fn site_extensions<S: 'static>(
                 close(s);
                 update(|f| f.run_list_choice(&window, "add"));
             },
-            Some(Box::new(
+            Some(Rc::new(
                 move |_: &mut S, p: rune::PointerPress, tx: &mut Tx| {
                     let window = menu_window.clone();
                     tx.popup_menu(list_menu(), (p.x, p.y), move |s: &mut S, picked, _| {
@@ -154,7 +156,7 @@ fn grid_tile<S: 'static>(
         icon,
         "puzzlepiece.extension",
         press,
-        Some(Box::new(menu)),
+        Some(Rc::new(menu)),
     );
     anchors::measured::<S>(tile, window, tab, &slot(&ext.id))
 }

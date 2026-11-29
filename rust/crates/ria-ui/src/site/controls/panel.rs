@@ -432,7 +432,7 @@ fn more_section<S: 'static>(theme: &Theme, f: &Fixture, tab: &Tab, cast_tile: bo
 fn panel_switch<S: 'static>(
     theme: &Theme,
     value: bool,
-    knob: &'static Knob,
+    knob: &'static std::thread::LocalKey<Knob>,
     on_change: impl Fn(&mut S, bool) + 'static,
 ) -> El {
     knob.with(|knob| {
