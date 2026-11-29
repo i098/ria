@@ -186,7 +186,7 @@ fn list_row<S: Host>(
 
 /// `FilterLists` (FilterListsSheet.tsx:82-110): the custom lists, then each category that has lists.
 pub fn filter_lists<S: Host>(blocker: Option<&ContentBlockerState>, ui: &FilterListsUi) -> El {
-    let mut out = col().child(custom_lists::<S>(blocker, ui));
+    let mut out = col().w_full().child(custom_lists::<S>(blocker, ui));
     for c in &CATEGORIES {
         let lists: Vec<&FilterList> = blocker
             .map(|b| b.lists.iter().filter(|l| l.category == c.id).collect())
@@ -341,6 +341,7 @@ fn custom_lists<S: Host>(blocker: Option<&ContentBlockerState>, ui: &FilterLists
             .build(),
     );
     let mut out = col()
+        .w_full()
         .children(
             SectionHeader::new()
                 .title("Your lists")
@@ -398,6 +399,9 @@ pub fn filter_lists_sheet<S: Host>() -> El {
         .build(&theme, close::<S>);
     sheet::<S>(SheetSize::L, true, |s: &mut S, _| close(s)).build("filter-lists-sheet", || {
         col()
+            .w_full()
+            .min_h(0.0)
+            .shrink()
             .child(dialog_title(
                 "Advanced Ad Block Settings",
                 None,
@@ -405,7 +409,8 @@ pub fn filter_lists_sheet<S: Host>() -> El {
             ))
             .child(
                 col()
-                    .max_h(420.0)
+                    .min_h(0.0)
+                    .shrink()
                     .mt(space::M)
                     .scroll(ScrollSpec {
                         stick_bottom: false,
