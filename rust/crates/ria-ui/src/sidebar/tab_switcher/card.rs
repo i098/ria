@@ -13,7 +13,6 @@
 
 use rune::{El, SurfaceFit, Transition, col, el, row, text};
 
-use super::overlay::{ROW_HEIGHT, SHOT, SHOT_WIDTH};
 use super::placeholder::{self, SwitcherImages, SwitcherTab};
 use super::preview::preview_backdrop;
 use crate::host::Host;
@@ -21,6 +20,13 @@ use crate::sidebar::kit::icons::{TabIcon, tab_icon};
 use crate::sidebar::kit::tokens::{TabSwitcherColors, tab_switcher as t};
 use crate::ui::primitives::symbol;
 use crate::ui::theme::{Theme, TypeSize, WeightName, font, weight};
+
+/// The height of a page shot (`SHOT`, `TabSwitcher.tsx:16`).
+pub const SHOT: f32 = 105.0; // Math.round(168 / 1.6)
+/// `SHOT_WIDTH` (`TabSwitcher.tsx:17`).
+pub const SHOT_WIDTH: f32 = t::CARD - 2.0 * t::CARD_INSET;
+/// `ROW_HEIGHT` (`TabSwitcher.tsx:18`): the height of a card, and so of the row.
+pub const ROW_HEIGHT: f32 = SHOT + t::LABEL + 2.0 * t::CARD_INSET;
 
 /// What one card draws.
 pub struct Card<'a> {

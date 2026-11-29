@@ -16,26 +16,14 @@
 
 use rune::{Cx, El, Key, KeyEvent, Modifier, SpringPair, Transition, Tx, el, row};
 
-use super::card::{self, Card};
+use super::card::{self, Card, ROW_HEIGHT};
 use super::placeholder::{self, SHOW_AFTER_MS};
-use super::scroll::revealed_offset;
+use super::scroll::SCROLL_KEY;
 use crate::host::Host;
-use crate::sidebar::kit::tokens::{
-    TAB_SWITCHER_SCROLL_ID, sidebar_shadow, tab_switcher as t, tab_switcher_colors,
-};
+use crate::sidebar::kit::tokens::{sidebar_shadow, tab_switcher as t, tab_switcher_colors};
 use crate::ui::floating::Panel;
 use crate::ui::theme::use_theme;
 
-/// The height of a page shot (`SHOT`, `TabSwitcher.tsx:16`).
-pub const SHOT: f32 = 105.0; // Math.round(168 / 1.6)
-/// `SHOT_WIDTH` (`TabSwitcher.tsx:17`).
-pub const SHOT_WIDTH: f32 = t::CARD - 2.0 * t::CARD_INSET;
-/// `ROW_HEIGHT` (`TabSwitcher.tsx:18`).
-pub const ROW_HEIGHT: f32 = SHOT + t::LABEL + 2.0 * t::CARD_INSET;
-/// `STRIDE` (`TabSwitcher.tsx:19`).
-pub const STRIDE: f32 = t::CARD + t::GAP;
-/// The key of the scroll view of the row.
-pub const SCROLL_KEY: &str = TAB_SWITCHER_SCROLL_ID;
 const ROOT_KEY: &str = "tab-switcher";
 /// The width the overlay assumes before its first layout.
 const FIRST_WIDTH: f32 = 1200.0;
@@ -49,11 +37,6 @@ pub fn fits(width: f32) -> usize {
 /// The width of a viewport of `count` cards (`TabSwitcher.tsx:36`).
 pub fn viewport_of(count: usize) -> f32 {
     count as f32 * t::CARD + count.saturating_sub(1) as f32 * t::GAP
-}
-
-/// [`revealed_offset`] with the sizes of the switcher.
-pub fn revealed(index: usize, offset: f32, viewport: f32) -> f32 {
-    revealed_offset(index, offset, viewport, t::CARD, STRIDE)
 }
 
 /// `TabSwitcher`.
@@ -90,7 +73,7 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
             .scroll_x()
             .child(cards)
             .on_scroll_offset(|pos| placeholder::with_model(|m| m.offset = pos.offset[0]))
-            .on_layout_tx(|_: &mut S, _, tx| place(tx))
+            .on_layout_tx(|_: &mut S, _, tx| placeholder::reveal(tx, false))
     } else {
         cards.size(viewport, ROW_HEIGHT)
     };
@@ -123,22 +106,6 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
         .center()
         .modal(true, |state: &mut S| placeholder::cancel(state))
         .child(panel)
-}
-
-/// The first offset of the row, and the offset after a resize: the selected card in full view by the smallest
-/// scroll (`TabSwitcher.tsx:66`, `:86-92`, `:110-114`).
-fn place(tx: &mut Tx) {
-    let x = placeholder::with_model(|m| {
-        let s = m.switcher.as_ref()?;
-        let next = revealed(s.index, m.offset, m.viewport);
-        ((next - m.offset).abs() >= 0.5).then(|| {
-            m.offset = next;
-            next
-        })
-    });
-    if let Some(x) = x {
-        tx.scroll_to_instant(SCROLL_KEY, x, 0.0);
-    }
 }
 
 /// The keys of an open switcher.

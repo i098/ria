@@ -3,6 +3,17 @@
 // This file is a Rust port of that file, with changes.
 
 //! The scroll rule of the row of the tab switcher. It also ports `switcherScroll.test.mjs` as unit tests.
+//!
+//! Changes from Ardia: the stride (`STRIDE`, `TabSwitcher.tsx:19`), the key of the scroll view
+//! ([`SCROLL_KEY`]) and [`revealed`], the rule with the sizes of the switcher, are here and not in the
+//! overlay. So the session (`placeholder.rs`) does not read the overlay (`overlay.rs`).
+
+use crate::sidebar::kit::tokens::{TAB_SWITCHER_SCROLL_ID, tab_switcher as t};
+
+/// `STRIDE` (`TabSwitcher.tsx:19`): one card and the gap after it.
+pub const STRIDE: f32 = t::CARD + t::GAP;
+/// The key of the scroll view of the row (`TAB_SWITCHER_SCROLL_ID`, `tokens.ts:101`).
+pub const SCROLL_KEY: &str = TAB_SWITCHER_SCROLL_ID;
 
 /// `revealedOffset` (`switcherScroll.ts:1-7`): the smallest scroll offset that shows the card at `index` in full.
 /// A card already in full view keeps `offset`.
@@ -16,6 +27,11 @@ pub fn revealed_offset(index: usize, offset: f32, viewport: f32, card: f32, stri
     } else {
         offset
     }
+}
+
+/// [`revealed_offset`] with the sizes of the switcher.
+pub fn revealed(index: usize, offset: f32, viewport: f32) -> f32 {
+    revealed_offset(index, offset, viewport, t::CARD, STRIDE)
 }
 
 #[cfg(test)]

@@ -27,6 +27,7 @@ use ria_state::browser::tab_title;
 use ria_state::shared::custom_icon::symbol_icon;
 use rune::{Pixels, Tx};
 
+use super::scroll::{SCROLL_KEY, revealed};
 use crate::favicon::{FaviconProps, PlaceholderFavicons, favicon};
 use crate::host::Host;
 use crate::route::Route;
@@ -442,25 +443,35 @@ pub fn move_switcher(step: isize, tx: &mut Tx) {
     focus_row(index, true, tx);
 }
 
-/// `focusSwitcherRow` (`switcher.ts:105-110`) and the scroll of `SwitcherRow` on an index change
-/// (`TabSwitcher.tsx:86-92`): scroll only when the card is cut off, animated for a keyboard move.
+/// `focusSwitcherRow` (`switcher.ts:105-110`): select the row at `index`, wrapping at the ends.
 pub fn focus_row(index: isize, keyboard: bool, tx: &mut Tx) {
-    let reveal = with_model(|m| {
-        let s = m.switcher.as_mut()?;
-        let n = s.ids.len() as isize;
-        s.index = index.rem_euclid(n) as usize;
-        let next = super::overlay::revealed(s.index, m.offset, m.viewport);
+    with_model(|m| {
+        if let Some(s) = m.switcher.as_mut() {
+            s.index = index.rem_euclid(s.ids.len() as isize) as usize;
+        }
+    });
+    reveal(tx, keyboard);
+}
+
+/// Bring the selected card into full view by the smallest scroll: on an index change, at the
+/// first offset of the row and after a resize (`TabSwitcher.tsx:66`, `:86-92`, `:110-114`).
+/// A card in full view, or a row that does not overflow, does not scroll. A keyboard move glides;
+/// a hover, the first layout and a resize jump.
+pub fn reveal(tx: &mut Tx, keyboard: bool) {
+    let Some(x) = with_model(|m| {
+        let s = m.switcher.as_ref()?;
+        let next = revealed(s.index, m.offset, m.viewport);
         ((next - m.offset).abs() >= 0.5 && m.viewport > 0.0).then(|| {
             m.offset = next;
             next
         })
-    });
-    if let Some(x) = reveal {
-        if keyboard {
-            tx.scroll_to(super::overlay::SCROLL_KEY, x, 0.0);
-        } else {
-            tx.scroll_to_instant(super::overlay::SCROLL_KEY, x, 0.0);
-        }
+    }) else {
+        return;
+    };
+    if keyboard {
+        tx.scroll_to(SCROLL_KEY, x, 0.0);
+    } else {
+        tx.scroll_to_instant(SCROLL_KEY, x, 0.0);
     }
 }
 
