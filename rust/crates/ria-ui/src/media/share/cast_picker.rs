@@ -173,6 +173,7 @@ fn body<S: 'static>(dialog: &CastDialog, screen: bool) -> El {
     };
 
     col()
+        .w_full()
         .pb(panel::INSET)
         .child(header.build())
         .child(content)

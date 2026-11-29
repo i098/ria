@@ -548,7 +548,9 @@ fn panel_body<S: 'static>(shown: &Shown, columns: usize, card_width: f32) -> El 
                 .build(&theme, |_: &mut S| act(|s| share(s, None))),
         );
 
+    // The surface does not stretch its content, so the body takes the panel width for the grid to wrap in.
     col()
+        .w_full()
         .pb(panel::INSET)
         .child(header)
         .child(
@@ -593,6 +595,7 @@ fn source_list<S: 'static>(shown: &Shown, columns: usize, card_width: f32) -> El
     let ids: Vec<String> = shown.cards.iter().map(|c| c.id.clone()).collect();
     let focus_key = shown.list_key.clone();
     col()
+        .w_full()
         .key(shown.list_key.clone())
         .scroll(ScrollSpec {
             stick_bottom: false,
