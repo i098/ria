@@ -196,6 +196,7 @@ pub struct Ui {
     pub history: crate::pages::history::HistoryUi, // The query, selection and confirmation of the History page (issue #266).
     pub autofill: crate::settings::autofill::AutofillUi, // The Saved addresses and Saved cards pages and sheets (issue #271).
     pub connect_account: crate::settings::connect_account::connect_sheet::ConnectUi, // The Connect Account sheet and its fields (issue #272).
+    pub bar: crate::omnibox::bar::omnibox::BarUi, // The command bar and its panel (issue #268).
 }
 
 impl Ui {

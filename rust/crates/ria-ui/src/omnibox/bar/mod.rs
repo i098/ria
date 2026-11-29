@@ -1,11 +1,21 @@
 // Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
 
-use rune::{Cx, El, el};
+//! The stateful command bar and its floating panel (`Omnibox.tsx`, `CommandPanel.tsx`, `PanelBox.tsx`,
+//! `omniboxKeys.ts`, `barText.ts`, `useBarText.ts`, `devDriver.ts`). `Route::CommandBar` draws [`view`].
+
+use rune::{Cx, El};
 
 use crate::host::Host;
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
+pub mod bar_text;
+pub mod bar_text_hook;
+pub mod command_panel;
+pub mod dev_driver;
+pub mod keys;
+pub mod omnibox;
+pub mod panel_box;
+
+/// The command panel over the overlay layer.
+pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
+    command_panel::view(state, cx)
 }
