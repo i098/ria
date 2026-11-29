@@ -521,8 +521,14 @@ mod tests {
             None,
             "below the bar"
         );
+        // The dragged chip is no target: the chips after it close its room.
         assert_eq!(
             spot_at(&placed(), [100.0, 90.0], Some("work")),
+            slot(3),
+            "the dragged chip leaves its room"
+        );
+        assert_eq!(
+            spot_at(&placed(), [370.0, 90.0], Some("other")),
             None,
             "a folder does not drop into itself"
         );
