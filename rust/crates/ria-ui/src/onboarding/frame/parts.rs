@@ -324,7 +324,9 @@ pub fn step_title(title: &str, subtitle: Option<&str>) -> El {
         column = column.child(
             text(subtitle)
                 .font(onboarding_type::step_subtitle())
-                .color(c.subtitle),
+                .color(c.subtitle)
+                .wrap()
+                .shrink(),
         );
     }
     column
