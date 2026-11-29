@@ -7,7 +7,7 @@
 //! no input.
 //!
 //! Changes from Ardia:
-//! - Ardia samples an arc (a sine bump of [`magnet::ARC`] points) at five points. Rune moves the icon with two
+//! - Ardia samples an arc (a sine bump of [`flight::ARC`] points) at five points. Rune moves the icon with two
 //!   insertion offsets: the horizontal one on the flight's timing, the vertical one on a spring that settles in
 //!   [`RISE`] of it, so the icon rises early and glides in, which draws the arc.
 //! - The opacity and scale run as one Rune [`Sequence`] at Ardia's keyframes.
@@ -19,7 +19,7 @@ use crate::ui::floating::timing_spring;
 
 use super::download_view::file_icon;
 use super::source::{DownloadAnchor, Flight};
-use super::tokens::magnet;
+use super::tokens::flight;
 
 /// The default sidebar width (`DEFAULT_SIDEBAR_WIDTH`, `lib/windowLayout.ts`).
 pub const SIDEBAR_WIDTH: f32 = 190.0;
@@ -44,16 +44,16 @@ pub fn target(size: [f32; 2], anchor: DownloadAnchor) -> [f32; 2] {
     let sidebar_left = if right { size[0] - SIDEBAR_WIDTH } else { 0.0 };
     let footer = SIDEBAR_FOOTER_DOWNLOADS;
     match anchor {
-        DownloadAnchor::TopStrip => [size[0] - magnet::TOP_STRIP_RIGHT, magnet::TOP_STRIP_Y],
+        DownloadAnchor::TopStrip => [size[0] - flight::TOP_STRIP_RIGHT, flight::TOP_STRIP_Y],
         DownloadAnchor::Footer => [
             sidebar_left + footer.left + footer.size / 2.0,
             size[1] - footer.bottom - footer.size / 2.0,
         ],
         DownloadAnchor::SidebarLeft | DownloadAnchor::SidebarRight => [
-            sidebar_left + SIDEBAR_WIDTH - magnet::SIDEBAR_RIGHT,
+            sidebar_left + SIDEBAR_WIDTH - flight::SIDEBAR_RIGHT,
             LIGHTS_CENTER[1],
         ],
-        DownloadAnchor::Closed => magnet::CLOSED,
+        DownloadAnchor::Closed => flight::CLOSED,
     }
 }
 
@@ -67,7 +67,7 @@ pub fn start(size: [f32; 2], anchor: DownloadAnchor) -> [f32; 2] {
     let left = if anchor.sidebar_right() { 0.0 } else { sidebar };
     [
         left + (size[0] - sidebar) / 2.0,
-        size[1] * magnet::START_SHARE,
+        size[1] * flight::START_SHARE,
     ]
 }
 
@@ -78,8 +78,8 @@ pub fn magnet(size: [f32; 2], anchor: DownloadAnchor, flight: Option<&Flight>, s
         return layer;
     };
     let (from, to) = (start(size, anchor), target(size, anchor));
-    let half = magnet::ICON / 2.0;
-    let ms = magnet::FLIGHT as f32 * 1000.0;
+    let half = flight::ICON / 2.0;
+    let ms = flight::FLIGHT as f32 * 1000.0;
     let across = Transition::offset(from[0] - to[0], 0.0)
         .springs(SpringPair::new(timing_spring(ms), timing_spring(ms)));
     let rise = Transition::offset(0.0, from[1] - to[1]).springs(SpringPair::new(
@@ -87,14 +87,14 @@ pub fn magnet(size: [f32; 2], anchor: DownloadAnchor, flight: Option<&Flight>, s
         timing_spring(ms * RISE),
     ));
     let icon = el()
-        .size(magnet::ICON, magnet::ICON)
-        .child(file_icon(&flight.path, magnet::ICON))
+        .size(flight::ICON, flight::ICON)
+        .child(file_icon(&flight.path, flight::ICON))
         .sequence(Sequence::new(&BEATS))
         .transition(rise)
         .key(format!("magnet-rise-{}", flight.id));
     let flying = el()
         .pin(Some(to[0] - half), Some(to[1] - half), None, None)
-        .size(magnet::ICON, magnet::ICON)
+        .size(flight::ICON, flight::ICON)
         .child(icon)
         .transition(across)
         .key(format!("magnet-{}", flight.id));

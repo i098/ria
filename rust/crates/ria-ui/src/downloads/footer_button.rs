@@ -14,7 +14,8 @@ use rune::{El, el, row};
 
 use crate::ui::controls::button::{hover_fill, press_scale};
 use crate::ui::floating::menu_row_fill;
-use crate::ui::floating::popover::{panel, row_radius};
+use crate::ui::floating::popover::panel::{ROW_HEIGHT, ROW_INSET, ROW_PADDING};
+use crate::ui::floating::popover::row_radius;
 use crate::ui::motion::press::button_motion;
 use crate::ui::primitives::{Text, symbol};
 use crate::ui::theme::{WeightName, use_theme};
@@ -35,8 +36,8 @@ pub fn footer_button<S: 'static>(title: &str, on_press: impl Fn(&mut S) + 'stati
             theme.roles.text_tertiary,
         ));
     let plate = row()
-        .h(panel::ROW_HEIGHT)
-        .px(panel::ROW_PADDING)
+        .h(ROW_HEIGHT)
+        .px(ROW_PADDING)
         .radius(row_radius())
         .items_center()
         .child(
@@ -53,5 +54,5 @@ pub fn footer_button<S: 'static>(title: &str, on_press: impl Fn(&mut S) + 'stati
         .role("button")
         .label(title.to_string())
         .on_press(on_press);
-    el().px(panel::ROW_INSET).child(plate)
+    el().px(ROW_INSET).child(plate)
 }

@@ -19,7 +19,7 @@ use std::time::{Duration, Instant};
 
 use crate::menus::source::{DownloadState as MenuState, MenuDownload};
 
-use super::tokens::magnet;
+use super::tokens::flight;
 
 /// The window of the fixture.
 pub const WINDOW: &str = "w1";
@@ -327,7 +327,7 @@ impl Fixture {
 
     /// The flight time, slowed for a proof.
     pub fn flight_time(&self) -> Duration {
-        Duration::from_secs_f64(magnet::FLIGHT * if self.slow { 20.0 } else { 1.0 })
+        Duration::from_secs_f64(flight::FLIGHT * if self.slow { 20.0 } else { 1.0 })
     }
 }
 

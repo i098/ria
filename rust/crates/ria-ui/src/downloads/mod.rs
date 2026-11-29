@@ -65,7 +65,7 @@ fn chrome<S: 'static>(theme: &Theme, f: &Fixture) -> El {
             .inert()
     };
     let toolbar_top = Some(LIGHTS_CENTER[1] - half);
-    let side = SIDEBAR_WIDTH - tokens::magnet::SIDEBAR_RIGHT - half;
+    let side = SIDEBAR_WIDTH - tokens::flight::SIDEBAR_RIGHT - half;
     match f.anchor {
         DownloadAnchor::TopStrip => layer
             .child(
@@ -83,7 +83,7 @@ fn chrome<S: 'static>(theme: &Theme, f: &Fixture) -> El {
             el().pin(
                 None,
                 toolbar_top,
-                Some(tokens::magnet::SIDEBAR_RIGHT - half),
+                Some(tokens::flight::SIDEBAR_RIGHT - half),
                 None,
             )
             .child(button()),

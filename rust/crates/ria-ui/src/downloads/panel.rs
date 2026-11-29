@@ -18,7 +18,7 @@ use rune::{El, ScrollSpec, col, el, row, text};
 use crate::host::Host;
 use crate::route::Route;
 use crate::ui::controls::{Lit, TextButton, TextLook};
-use crate::ui::floating::popover::panel;
+use crate::ui::floating::popover::panel::{INSET, ROW_HEIGHT, ROW_INSET};
 use crate::ui::floating::{
     GlassSurface, menu_separator, popover_surface, popover_transition, use_glass,
 };
@@ -68,8 +68,8 @@ fn header<S: 'static>(clearable: bool) -> El {
         .color(theme.roles.text_secondary);
     let mut header = row()
         .h(list::HEADER_HEIGHT)
-        .pl(panel::INSET)
-        .pr(panel::INSET - list::TEXT_BUTTON_PAD)
+        .pl(INSET)
+        .pr(INSET - list::TEXT_BUTTON_PAD)
         .items_center()
         .child(el().grow(1.0).child(title));
     if clearable {
@@ -90,22 +90,18 @@ fn header<S: 'static>(clearable: bool) -> El {
 /// The list, or the empty message.
 fn rows<S: 'static>(downloads: &[Download], hovered: Option<&str>, max: f32) -> El {
     if downloads.is_empty() {
-        return row()
-            .h(panel::ROW_HEIGHT)
-            .px(panel::INSET)
-            .items_center()
-            .child(
-                Text::new("No downloads yet")
-                    .tone(|r| r.text_secondary)
-                    .build(),
-            );
+        return row().h(ROW_HEIGHT).px(INSET).items_center().child(
+            Text::new("No downloads yet")
+                .tone(|r| r.text_secondary)
+                .build(),
+        );
     }
     col()
         .scroll(ScrollSpec {
             stick_bottom: false,
         })
         .max_h(max)
-        .px(panel::ROW_INSET)
+        .px(ROW_INSET)
         .children(
             downloads
                 .iter()

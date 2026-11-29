@@ -14,13 +14,13 @@
 
 use rune::{DragItem, El, PointerPress, PopupItem, PopupMenu, Tx, col, el, row};
 
-use crate::menus::downloads::download_menu_items;
 use crate::ui::controls::button::hover_fill;
 use crate::ui::controls::{IconButton, IconSize, Lit, TextButton, TextLook};
 use crate::ui::floating::menu_row_fill;
-use crate::ui::floating::popover::{panel, row_radius};
+use crate::ui::floating::popover::panel::{ICON_GAP, ICON_SIZE, ROW_PADDING};
+use crate::ui::floating::popover::row_radius;
 use crate::ui::primitives::{ProgressTrack, Text};
-use crate::ui::theme::{Theme, TypeSize, use_theme};
+use crate::ui::theme::{ColorRoles, Theme, TypeSize, use_theme};
 
 use super::download_view::{DownloadView, danger_warning, file_icon, status, title};
 use super::source::{Download, DownloadAction, State, menu_download, update};
@@ -36,7 +36,7 @@ fn row_button<S: 'static>(
 ) -> El {
     let id = id.to_string();
     IconButton {
-        glyph: Some(panel::ICON_SIZE),
+        glyph: Some(ICON_SIZE),
         ..IconButton::new(icon)
     }
     .size(IconSize::S)
@@ -58,10 +58,26 @@ fn text_button<S: 'static>(theme: &Theme, title: &str, id: &str, action: Downloa
         })
 }
 
+/// The download action of a choice of the shared download menu.
+fn menu_action(choice: &str) -> Option<DownloadAction> {
+    Some(match choice {
+        "keep" => DownloadAction::Keep,
+        "cancel" => DownloadAction::Cancel,
+        "pause" => DownloadAction::Pause,
+        "resume" => DownloadAction::Resume,
+        "whenDone" => DownloadAction::OpenWhenDone,
+        "open" => DownloadAction::Open,
+        "reveal" => DownloadAction::Reveal,
+        "remove" => DownloadAction::Remove,
+        "trash" => DownloadAction::Trash,
+        _ => return None,
+    })
+}
+
 /// `downloadMenu`: the shared download menu at the press, its choice run on the fixture.
 fn open_menu<S: 'static>(d: &Download, at: PointerPress, tx: &mut Tx) {
     let mut menu = PopupMenu::new();
-    for item in download_menu_items(&menu_download(d)) {
+    for item in crate::menus::downloads::download_menu_items(&menu_download(d)) {
         menu = if item.separator {
             menu.separator()
         } else {
@@ -76,19 +92,9 @@ fn open_menu<S: 'static>(d: &Download, at: PointerPress, tx: &mut Tx) {
     }
     let id = d.id.clone();
     tx.popup_menu(menu, at, move |_: &mut S, picked, _| {
-        let action = match picked {
-            Some("keep") => DownloadAction::Keep,
-            Some("cancel") => DownloadAction::Cancel,
-            Some("pause") => DownloadAction::Pause,
-            Some("resume") => DownloadAction::Resume,
-            Some("whenDone") => DownloadAction::OpenWhenDone,
-            Some("open") => DownloadAction::Open,
-            Some("reveal") => DownloadAction::Reveal,
-            Some("remove") => DownloadAction::Remove,
-            Some("trash") => DownloadAction::Trash,
-            _ => return,
-        };
-        update(|f| f.act(&id, action));
+        if let Some(action) = picked.and_then(menu_action) {
+            update(|f| f.act(&id, action));
+        }
     });
 }
 
@@ -137,52 +143,47 @@ fn controls<S: 'static>(theme: &Theme, d: &Download, view: DownloadView, hovered
     }
 }
 
-/// `DownloadRow`.
-pub fn download_row<S: 'static>(d: &Download, hovered: bool) -> El {
-    let theme = use_theme();
-    let view = DownloadView::of(d);
+/// The name, the progress track of an active download and the status line.
+fn text_column(d: &Download, view: DownloadView, roles: &ColorRoles) -> El {
     let name = title(d).to_string();
-    let roles = &theme.roles;
-    let mut name_el = Text::new(name.clone())
-        .color(if view.exists {
-            roles.text_primary
-        } else {
-            roles.text_secondary
-        })
-        .build();
+    let tone = if view.exists {
+        roles.text_primary
+    } else {
+        roles.text_secondary
+    };
+    let mut name_el = Text::new(name.clone()).color(tone).build();
     if !view.exists {
         name_el = name_el.strike(0, name.len(), None);
     }
     let mut text = col().grow(1.0).min_w(0.0).child(name_el);
     if d.state == State::Downloading && !view.blocked {
+        let fill = if d.paused {
+            roles.text_tertiary
+        } else {
+            roles.accent
+        };
         let track = ProgressTrack::new(view.progress.max(list::PROGRESS_MIN))
             .height(list::PROGRESS_HEIGHT)
-            .color(if d.paused {
-                roles.text_tertiary
-            } else {
-                roles.accent
-            });
+            .color(fill);
         text = text.child(
             el().pt(list::PROGRESS_ABOVE)
                 .pb(list::PROGRESS_BELOW)
                 .child(track.build()),
         );
     }
-    let line = if view.blocked {
-        danger_warning(d, true).to_string()
+    let (line, tone) = if view.blocked {
+        (danger_warning(d, true).to_string(), roles.destructive)
     } else {
-        status(d, view.exists)
+        (status(d, view.exists), roles.text_secondary)
     };
-    text = text.child(
-        Text::new(line)
-            .size(TypeSize::Caption)
-            .color(if view.blocked {
-                roles.destructive
-            } else {
-                roles.text_secondary
-            })
-            .build(),
-    );
+    text.child(Text::new(line).size(TypeSize::Caption).color(tone).build())
+}
+
+/// `DownloadRow`.
+pub fn download_row<S: 'static>(d: &Download, hovered: bool) -> El {
+    let theme = use_theme();
+    let view = DownloadView::of(d);
+    let text = text_column(d, view, &theme.roles);
     let icon = el()
         .opacity(if view.exists {
             1.0
@@ -199,8 +200,8 @@ pub fn download_row<S: 'static>(d: &Download, hovered: bool) -> El {
         ));
     let plate = row()
         .h(list::ROW)
-        .gap(panel::ICON_GAP)
-        .px(panel::ROW_PADDING)
+        .gap(ICON_GAP)
+        .px(ROW_PADDING)
         .radius(row_radius())
         .items_center()
         .child(icon)

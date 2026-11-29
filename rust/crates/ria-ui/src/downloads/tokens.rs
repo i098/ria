@@ -8,11 +8,11 @@
 //! - The bubble tint (`DARK`, `LIGHT`) is not here: the panel draws on the kit's popover surface, which has the
 //!   popover tint of the theme.
 
-use crate::ui::floating::popover::panel;
+use crate::ui::floating::popover::panel::{ICON_SIZE, INSET, ROW_HEIGHT, SEPARATOR_GAP};
 use crate::ui::theme::{hairline, icon_button, space, tracking};
 
 const HEADER: f32 = 24.0;
-const INK_INSET: f32 = panel::INSET + 1.0;
+const INK_INSET: f32 = INSET + 1.0;
 const HEADER_CAP_TOP: f32 = 7.5;
 const FOOTER_TEXT_DROP: f32 = 12.0;
 const ROW_BUTTON: f32 = icon_button::S.box_;
@@ -28,7 +28,7 @@ pub mod list {
     pub const ROW: f32 = 40.0;
     pub const FILE_ICON: f32 = 24.0;
     pub const ROW_BUTTON_BOX: f32 = ROW_BUTTON;
-    pub const ROW_BUTTON_BEARING: f32 = (ROW_BUTTON - panel::ICON_SIZE) / 2.0;
+    pub const ROW_BUTTON_BEARING: f32 = (ROW_BUTTON - ICON_SIZE) / 2.0;
     pub const VISIBLE_ROWS: f32 = 8.0;
     pub const TEXT_BUTTON_PAD: f32 = space::M;
     pub const CHEVRON_BEARING: f32 = 3.0;
@@ -37,12 +37,8 @@ pub mod list {
     pub const PAD_TOP: f32 = super::PAD_TOP;
     pub const PAD_BOTTOM: f32 = super::PAD_BOTTOM;
     /// Everything of the panel but the list: header, separator, footer and paddings.
-    pub const CHROME: f32 = PAD_TOP
-        + HEADER
-        + hairline::PANEL
-        + panel::SEPARATOR_GAP * 2.0
-        + panel::ROW_HEIGHT
-        + PAD_BOTTOM;
+    pub const CHROME: f32 =
+        PAD_TOP + HEADER + hairline::PANEL + SEPARATOR_GAP * 2.0 + ROW_HEIGHT + PAD_BOTTOM;
     pub const PROGRESS_HEIGHT: f32 = 3.0;
     pub const PROGRESS_ABOVE: f32 = space::XS;
     pub const PROGRESS_BELOW: f32 = space::XXS;
@@ -59,7 +55,7 @@ pub const BUTTON_ICON: f32 = 16.0;
 pub const FILE_ICON_GLYPH_SHARE: f32 = 0.62;
 
 /// `MAGNET`: the flight of a new download's icon toward the downloads button.
-pub mod magnet {
+pub mod flight {
     /// `duration.long`, in seconds.
     pub const FLIGHT: f64 = 0.4;
     pub const ICON: f32 = 44.0;
