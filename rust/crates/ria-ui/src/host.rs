@@ -197,6 +197,7 @@ pub struct Ui {
     pub autofill: crate::settings::autofill::AutofillUi, // The Saved addresses and Saved cards pages and sheets (issue #271).
     pub connect_account: crate::settings::connect_account::connect_sheet::ConnectUi, // The Connect Account sheet and its fields (issue #272).
     pub bar: crate::omnibox::bar::omnibox::BarUi, // The command bar and its panel (issue #268).
+    pub search_engines: crate::settings::search_engines::SearchEnginesUi, // The search engine sheet (issue #275).
 }
 
 impl Ui {
