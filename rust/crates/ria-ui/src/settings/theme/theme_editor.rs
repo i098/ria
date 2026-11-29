@@ -310,7 +310,7 @@ pub fn theme_section<S: 'static>(key: &str, profile_id: &str, anchor: SettingId)
     let rows = group(
         None,
         [
-            Row::new()
+            Row::<S>::new()
                 .anchor(anchor)
                 .description(description)
                 .child(swatches)
@@ -323,7 +323,7 @@ pub fn theme_section<S: 'static>(key: &str, profile_id: &str, anchor: SettingId)
 
 fn on_draft_change<S: 'static>(draft: &Rc<ThemeDraft>) -> OnTheme<S> {
     let draft = Rc::clone(draft);
-    Rc::new(move |_: &mut S, next, settle| {
+    Rc::new(move |_: &mut S, next: ProfileTheme, settle: bool| {
         draft.change(Some(next), settle);
     })
 }
@@ -398,7 +398,7 @@ impl<S: 'static> ThemePicker<S> {
         let change: OnTheme<S> = {
             let draft = Rc::clone(&draft);
             let on_theme = on_theme.clone();
-            Rc::new(move |s: &mut S, next, settle| {
+            Rc::new(move |s: &mut S, next: ProfileTheme, settle: bool| {
                 for write in draft.change(Some(next), settle) {
                     if let Some(f) = &on_theme {
                         f(s, write);
@@ -593,7 +593,7 @@ impl<S: 'static> ThemeEditor<S> {
         let turned = theme.clone();
         let dial = direction_dial::<S>(
             look_angle(look.angle),
-            Rc::new(move |s: &mut S, angle, settle| {
+            Rc::new(move |s: &mut S, angle: f64, settle: bool| {
                 on_change(s, with_angle(&turned, angle), settle)
             }),
         );
@@ -706,7 +706,7 @@ impl<S: 'static> ThemeEditor<S> {
         let pad = ColorPad {
             theme: theme.clone(),
             selected: index,
-            on_select: Rc::new(move |_: &mut S, i| {
+            on_select: Rc::new(move |_: &mut S, i: usize| {
                 select(&select_key, i);
             }),
             on_change: Rc::clone(&self.on_change),
