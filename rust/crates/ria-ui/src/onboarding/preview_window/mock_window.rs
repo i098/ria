@@ -321,8 +321,9 @@ fn window(width: f32, height: f32, props: &MockWindow) -> El {
         .child(layer(false))
         .child(layer(true));
     if let Some(p) = badge {
-        main = main.child(auto_badge(g, &look, p));
+        main = main.child(auto_badge(g, &look, p, props.key));
     }
+    let window_key = props.key;
     let mut shown_demo = fill(el())
         .opacity(if focused { 1.0 } else { 0.0 })
         .opacity_motion(curve(mock_motion::FOCUS));
@@ -342,7 +343,7 @@ fn window(width: f32, height: f32, props: &MockWindow) -> El {
         // `key={demo}`: a new demo mounts its scene afresh.
         shown_demo = shown_demo.child(
             fill(el())
-                .key(format!("mock-demo-{}", id.as_str()))
+                .key(format!("{}-demo-{}", window_key, id.as_str()))
                 .transition(Transition::none())
                 .instant_changes()
                 .child((demo_for(id).scene)(&props)),
@@ -361,7 +362,7 @@ fn window(width: f32, height: f32, props: &MockWindow) -> El {
 
 /// `AutoBadge` (MockWindow.tsx:130-145): the pill of the auto appearance at progress `p`; its glyph rises, fades
 /// in and turns.
-fn auto_badge(g: Geo, look: &Look, p: f32) -> El {
+fn auto_badge(g: Geo, look: &Look, p: f32, key: &str) -> El {
     let t = Tracker::new(scene_ms::AUTO_BADGE);
     let opacity = t.fade_in(0.0, 220.0).at(p);
     let rise = t.t(&[(0.0, 6.0 * g.s), (300.0, 0.0)]).at(p);
@@ -375,7 +376,7 @@ fn auto_badge(g: Geo, look: &Look, p: f32) -> El {
         g,
         look,
         pill_place(g)
-            .key(format!("mock-auto-badge-{mode}"))
+            .key(format!("{key}-auto-badge-{mode}"))
             .transition(Transition::none())
             .instant_changes()
             .opacity(opacity)
