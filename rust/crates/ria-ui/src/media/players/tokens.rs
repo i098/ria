@@ -25,12 +25,6 @@ pub struct MediaTokens {
     pub fill: Color,
     pub hover_fill: Color,
     pub art_placeholder: Color,
-    pub border: Color,
-    pub share_bar_border: Color,
-    pub icon_tile: Color,
-    pub picker_selected: Color,
-    pub preview_border: Color,
-    pub preview_fill: Color,
     /// `theme.panel`.
     pub background: Color,
 }
@@ -45,12 +39,6 @@ pub fn media_tokens_for(dark: bool, background: Color) -> MediaTokens {
             fill: hex("#FFFFFF80"),
             hover_fill: hex("#FFFFFFCC"),
             art_placeholder: hex("#FFFFFF14"),
-            border: hex("#FFFFFF1A"),
-            share_bar_border: hex("#FFFFFF1A"),
-            icon_tile: hex("#FFFFFF14"),
-            picker_selected: hex("#FFFFFF24"),
-            preview_border: hex("#FFFFFF26"),
-            preview_fill: hex("#FFFFFF0D"),
             background,
         }
     } else {
@@ -61,12 +49,6 @@ pub fn media_tokens_for(dark: bool, background: Color) -> MediaTokens {
             fill: hex("#00000059"),
             hover_fill: hex("#00000099"),
             art_placeholder: hex("#0000000F"),
-            border: hex("#0000001A"),
-            share_bar_border: hex("#00000014"),
-            icon_tile: hex("#0000000D"),
-            picker_selected: hex("#00000014"),
-            preview_border: hex("#0000001F"),
-            preview_fill: hex("#00000008"),
             background,
         }
     }
@@ -90,9 +72,6 @@ pub fn art_hover_scrim() -> Color {
 
 /// `mediaMotion` (`tokens.ts:55`), in milliseconds and points per second.
 pub mod media_motion {
-    use crate::ui::motion::duration;
-
-    pub const SHARE_BAR_SLIDE: f32 = duration::BASE;
     pub const MARQUEE_PAUSE: f32 = 1500.0;
     pub const MARQUEE_SPEED: f32 = 30.0;
 }

@@ -247,6 +247,7 @@ pub fn mini_player<S: Host>(
                 el().pin(Some(TEXT_X), Some(50.0), None, None)
                     .size(MINI_PLAYER_WIDTH - TEXT_X - INSET, 18.0)
                     .child(time_bar::<S>(
+                        &format!("{}:mini:seek", tab.id),
                         tab,
                         session,
                         &tokens,
@@ -388,8 +389,9 @@ pub enum Trailing {
 }
 
 /// `TimeBar` (`MiniPlayer.tsx:192-239`): the elapsed time, and the seek bar and the trailing time for a known duration,
-/// in a row `width` points wide.
+/// in a row `width` points wide. `key` names the seek bar's hover state.
 pub fn time_bar<S: Host>(
+    key: &str,
     tab: &MediaTab,
     session: &Session,
     tokens: &MediaTokens,
@@ -407,16 +409,14 @@ pub fn time_bar<S: Host>(
             .child(label(time_room(3600.0), tokens.secondary).live_text(&live.elapsed));
     };
     let lead_room = time_room(duration);
-    let trail = match trailing {
-        Trailing::Remaining => {
-            label(format!("-{lead_room}"), tokens.secondary).live_text(&live.left)
-        }
-        Trailing::Total => label(format_time(duration), tokens.secondary),
-    };
     let trail_room = match trailing {
         Trailing::Remaining => format!("-{lead_room}"),
         Trailing::Total => format_time(duration),
     };
+    let mut trail = label(trail_room.clone(), tokens.secondary);
+    if trailing == Trailing::Remaining {
+        trail = trail.live_text(&live.left);
+    }
     let bar =
         width - text_width(&lead_room, style) - text_width(&trail_room, style) - 2.0 * space::S;
     row()
@@ -426,13 +426,12 @@ pub fn time_bar<S: Host>(
         .gap(space::S)
         .child(label(lead_room, tokens.secondary).live_text(&live.elapsed))
         .child(seek_bar::<S>(
+            key,
             &tab.id,
             live,
             duration,
             tokens,
             bar.max(1.0),
-            18.0,
-            6.0,
         ))
         .child(trail)
 }
@@ -440,28 +439,29 @@ pub fn time_bar<S: Host>(
 /// `SeekBar` (`MiniPlayer.tsx:244-303`): a track with the played fill, a hover fill that leaves with the pointer, and a
 /// drag that previews the position and seeks on release (A-172).
 fn seek_bar<S: Host>(
+    key: &str,
     tab_id: &str,
     live: &Arc<SessionLive>,
     duration: f64,
     tokens: &MediaTokens,
     width: f32,
-    height: f32,
-    bar_height: f32,
 ) -> El {
-    let key = format!("{tab_id}:seek:{width}");
-    let r = bar_height / 2.0;
+    const HEIGHT: f32 = 18.0;
+    const BAR: f32 = 6.0;
+    let key = key.to_owned();
+    let r = BAR / 2.0;
     let dragging = live.drag.lock().unwrap().is_some();
     let hover = VIEW.with_borrow(|v| v.seek_hover.get(&key).copied());
     let mut track = el()
-        .pin(Some(0.0), Some((height - bar_height) / 2.0), None, None)
-        .size(width, bar_height)
+        .pin(Some(0.0), Some((HEIGHT - BAR) / 2.0), None, None)
+        .size(width, BAR)
         .radius(r)
         .clip_rounded(r)
         .fill(tokens.track)
         .inert()
         .child(
             el().pin(Some(0.0), Some(0.0), None, None)
-                .size(width, bar_height)
+                .size(width, BAR)
                 .radius(r)
                 .fill(tokens.fill)
                 .live_offset(&live.fill(width)),
@@ -469,24 +469,27 @@ fn seek_bar<S: Host>(
     if let (Some(h), false) = (hover, dragging) {
         track = track.child(
             el().pin(Some(0.0), Some(0.0), None, None)
-                .size(h * width, bar_height)
+                .size(h * width, BAR)
                 .radius(r)
                 .fill(tokens.hover_fill),
         );
     }
     let (drag_live, drag_id) = (Arc::clone(live), tab_id.to_owned());
     let (move_key, leave_key) = (key.clone(), key);
-    el().size(width, height)
+    el().size(width, HEIGHT)
         .role("slider")
         .label("Seek")
         .child(track)
-        .on_pointer_move_local(move |_: &mut S, e, _| {
+        .on_pointer_move_local(move |_: &mut S, e, tx| {
             let at = ((e.x / width * HOVER_SEGMENTS)
                 .floor()
                 .clamp(0.0, HOVER_SEGMENTS - 1.0)
                 + 0.5)
                 / HOVER_SEGMENTS;
-            VIEW.with_borrow_mut(|v| v.seek_hover.insert(move_key.clone(), at));
+            // An unchanged segment repaints nothing, so the view need not run again.
+            if VIEW.with_borrow_mut(|v| v.seek_hover.insert(move_key.clone(), at)) == Some(at) {
+                tx.live_only();
+            }
         })
         .on_hover_change(move |_: &mut S, on, _| {
             if !on {

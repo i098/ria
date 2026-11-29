@@ -268,8 +268,6 @@ pub struct Players {
     pub dismissed: HashSet<String>,
     /// The tab the sidebar player showed last (`sidebarPlayerTabFor`, `shown.current`).
     pub sidebar_tab: Option<String>,
-    /// The tab the last "Back to Tab" press chose.
-    pub selected: Option<String>,
     next_played: u64,
 }
 
@@ -445,7 +443,6 @@ pub fn media_players_fixture() -> Players {
         sidebar_controls: true,
         dismissed: HashSet::new(),
         sidebar_tab: None,
-        selected: None,
         next_played: 5,
     }
 }
@@ -637,7 +634,6 @@ impl Players {
         for t in &mut self.tabs {
             t.shown = t.id == id;
         }
-        self.selected = Some(id.to_owned());
     }
 }
 

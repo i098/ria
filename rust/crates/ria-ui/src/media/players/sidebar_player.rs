@@ -16,6 +16,7 @@
 
 use std::cell::RefCell;
 use std::collections::HashMap;
+use std::time::Instant;
 
 use rune::{Anim, AnimExt, El, col, el, row, text};
 
@@ -61,9 +62,7 @@ const COLLAPSE_MS: f32 = 180.0;
 const COLLAPSE_DELAY_MS: f32 = 160.0;
 const UNPIN_MS: f32 = 150.0;
 
-pub const SIDEBAR_PLAYER_HEIGHT: f32 = ROW_HEIGHT + 8.0;
-pub const SIDEBAR_PLAYER_GROWTH: f32 = EXPANDED_HEIGHT - ROW_HEIGHT;
-const GROWTH: f32 = SIDEBAR_PLAYER_GROWTH;
+const GROWTH: f32 = EXPANDED_HEIGHT - ROW_HEIGHT;
 
 /// The pin of a player's trailing control (`usePinnedTrailing`).
 #[derive(Default)]
@@ -71,6 +70,8 @@ struct Pin {
     pinned: bool,
     /// The pin let go while the player is expanded: the trailing control fades out over `UNPIN_MS`.
     fading: bool,
+    /// When the player started to expand. Ardia's slot stays `"row"` until the expansion lands.
+    opened: Option<Instant>,
 }
 
 thread_local! {
@@ -125,11 +126,17 @@ pub fn sidebar_player_tab() -> Option<MediaTab> {
 }
 
 /// `usePinnedTrailing` (`SidebarPlayer.tsx:142-160`): the trailing control pins when the pointer reaches it while
-/// the player is a row (`over`, not `want`), and fades out when the pointer leaves it. Returns `(pinned, fading)`.
+/// the player is still a row (not expanded, or expanding for less than `EXPAND_MS`), and fades out when the pointer
+/// leaves it. Returns `(pinned, fading)`.
 fn pinned_trailing(key: &str, over: bool, want: bool) -> (bool, bool) {
     PINS.with_borrow_mut(|pins| {
         let pin = pins.entry(key.to_owned()).or_default();
-        if over && !pin.pinned && !want {
+        let opened = *pin.opened.get_or_insert_with(Instant::now);
+        if !want {
+            pin.opened = None;
+        }
+        let row = !want || opened.elapsed().as_secs_f32() * 1000.0 < EXPAND_MS;
+        if over && !pin.pinned && row {
             pin.pinned = true;
         } else if !over && pin.pinned {
             pin.pinned = false;
@@ -167,7 +174,7 @@ pub fn sidebar_player<S: Host>(
         .pin(Some(0.0), Some(ROW_HEIGHT), None, None)
         .offset(0.0, if want { 0.0 } else { -GROWTH + CONTROLS_LIFT })
         .offset_motion(motion)
-        .child(player_controls::<S>(tab, session, want, pinned, width));
+        .child(player_controls::<S>(key, tab, session, want, pinned, width));
     if !want {
         controls = controls.inert();
     }
@@ -306,24 +313,23 @@ fn trailing<S: Host>(key: &str, tab: &MediaTab, session: &Session) -> El {
     let toggle = move || fixture::write(|p| p.toggle(&id));
     let playing = session.playing();
     match session.duration() {
-        Some(d) if playing => {
-            let left = format_time(d - session.live.shown_position());
-            el().h(BUTTON)
-                .px(space::XS)
-                .center()
-                .role("button")
-                .label(format!("{left} left"))
-                .help("Pause")
-                .focusable(true)
-                .on_press(move |_: &mut S| toggle())
-                .child(
-                    text(format!("-{}", format_time(d)))
-                        .font(time_style(TypeSize::Caption))
-                        .color(media_tokens().secondary)
-                        .single_line()
-                        .live_text(&session.live.left),
-                )
-        }
+        Some(d) if playing => el()
+            .h(BUTTON)
+            .px(space::XS)
+            .center()
+            .role("button")
+            // shortcut: a fixed name, because the view does not rebuild as the time runs; Ardia names it `{left} left`.
+            .label("Time left")
+            .help("Pause")
+            .focusable(true)
+            .on_press(move |_: &mut S| toggle())
+            .child(
+                text(format!("-{}", format_time(d)))
+                    .font(time_style(TypeSize::Caption))
+                    .color(media_tokens().secondary)
+                    .single_line()
+                    .live_text(&session.live.left),
+            ),
         _ => play_button::<S>(&format!("{key}:play"), playing, IconSize::M, toggle),
     }
 }
@@ -436,6 +442,7 @@ fn player_row<S: Host>(key: &str, tab: &MediaTab, session: &Session, want: bool,
 /// `PlayerControls` (`SidebarPlayer.tsx:194-226`): the time bar, and mute, back, play or pause, ahead and Picture in
 /// Picture, with the room of Picture in Picture kept when the media has no video.
 fn player_controls<S: Host>(
+    key: &str,
     tab: &MediaTab,
     session: &Session,
     want: bool,
@@ -446,7 +453,7 @@ fn player_controls<S: Host>(
     let inner = width - 2.0 * inset;
     let icons = transport_icons(session.tracks);
     let id = tab.id.clone();
-    let key = |k: &str| format!("{}:{k}", tab.id);
+    let key = |k: &str| format!("{key}:{k}");
     let act = |f: fn(&mut fixture::Players, &str)| {
         let id = id.clone();
         move || fixture::write(|p| f(p, &id))
@@ -482,6 +489,7 @@ fn player_controls<S: Host>(
         .px(inset)
         .child(
             reveal(el().h(SEEK_ROW), want, 0.7, 1.0).child(time_bar::<S>(
+                &key("seek"),
                 tab,
                 session,
                 &media_tokens(),
@@ -559,6 +567,32 @@ mod tests {
             stage(true, 0.0, 1.0),
             Anim::INSTANT,
             "unknown or reduced motion is instant"
+        );
+    }
+
+    #[test]
+    fn the_trailing_control_pins_while_the_player_is_still_a_row() {
+        assert_eq!(pinned_trailing("t", false, false), (false, false));
+        // The pointer reaches the control just as the player starts to expand (the control is inside its hover).
+        assert_eq!(
+            pinned_trailing("t", true, true),
+            (true, false),
+            "pins in the row window"
+        );
+        assert_eq!(
+            pinned_trailing("t", false, true),
+            (false, true),
+            "leaving fades the pin out"
+        );
+        assert_eq!(pinned_trailing("t", false, false), (false, false));
+        PINS.with_borrow_mut(|p| {
+            p.get_mut("t").unwrap().opened =
+                Some(Instant::now() - std::time::Duration::from_secs(1))
+        });
+        assert_eq!(
+            pinned_trailing("t", true, true),
+            (false, false),
+            "no pin once expanded"
         );
     }
 }

@@ -23,7 +23,7 @@ use std::cell::RefCell;
 use std::collections::HashMap;
 
 use rune::tok::TextStyle;
-use rune::{AnimExt, Color, Curve, Easing, El, Live, LoopSpec, el, row, text};
+use rune::{AnimExt, Color, Curve, Easing, El, Live, LoopSpec, row, text};
 
 use super::tokens::media_motion::{MARQUEE_PAUSE, MARQUEE_SPEED};
 use crate::ui::motion::source::reduce_motion;
@@ -217,11 +217,6 @@ pub fn marquee_group(group: &str, reset: &str, lines: &[Line], passes: Passes) -
             b.child(t)
         })
         .collect()
-}
-
-/// A box of the height of a line with nothing in it, for a line a player omits.
-pub fn empty(width: f32, height: f32) -> El {
-    el().w(width).h(height)
 }
 
 #[cfg(test)]
