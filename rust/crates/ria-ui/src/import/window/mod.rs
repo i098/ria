@@ -1,11 +1,14 @@
 // Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
+//! The import window (`apps/browser/src/components/import`): the window, its shared parts, the Safari and access
+//! pages, the model and its placeholder flow, the tokens, and the development handle.
 
-use rune::{Cx, El, el};
+pub mod dev_handle;
+pub mod model;
+pub mod parts;
+pub mod safari;
+pub mod tokens;
+// The issue names the file `window.rs`, after `ImportWindow.tsx`.
+#[allow(clippy::module_inception)]
+mod window;
 
-use crate::host::Host;
-
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+pub use window::view;
