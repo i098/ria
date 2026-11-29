@@ -157,7 +157,10 @@ mod tests {
 
     #[test]
     fn terms_fold_case_and_accents_and_split_on_punctuation() {
-        assert_eq!(search_terms("  Café, CRÈME.brûlée:x "), ["cafe", "creme", "brulee", "x"]);
+        assert_eq!(
+            search_terms("  Café, CRÈME.brûlée:x "),
+            ["cafe", "creme", "brulee", "x"]
+        );
         assert!(search_terms(" .,: ").is_empty());
         assert!(matches_terms("arrow.up.circle", &search_terms("up circ")));
         assert!(!matches_terms("arrow.up.circle", &search_terms("rrow")));

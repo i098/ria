@@ -164,7 +164,11 @@ pub fn icon_grid<S: 'static>(props: GridProps<S>) -> El {
         )
     } else {
         let (key_rows, build_rows, shown_rows) = (rows.clone(), rows.clone(), rows.clone());
-        let (current, on_choose, on_shown) = (props.current.clone(), props.on_choose.clone(), props.on_shown);
+        let (current, on_choose, on_shown) = (
+            props.current.clone(),
+            props.on_choose.clone(),
+            props.on_shown,
+        );
         col()
             .key(format!("{list_key}/rows"))
             .w(width)
@@ -176,15 +180,21 @@ pub fn icon_grid<S: 'static>(props: GridProps<S>) -> El {
                 rows.len(),
                 CELL,
                 move |_: &S, i| Cow::Owned(key_rows[i].key.clone()),
-                move |_: &S, i| grid_row::<S>(&build_rows[i].row, current.as_deref(), &on_choose, inks),
+                move |_: &S, i| {
+                    grid_row::<S>(&build_rows[i].row, current.as_deref(), &on_choose, inks)
+                },
             )
-            .on_visible_rows(move |s: &mut S, range| on_shown(s, shown_section(&shown_rows, range.start)))
+            .on_visible_rows(move |s: &mut S, range| {
+                on_shown(s, shown_section(&shown_rows, range.start))
+            })
     };
     let mut viewport = col()
         .key(list_key.clone())
         .w(width)
         .h(height)
-        .scroll(ScrollSpec { stick_bottom: false })
+        .scroll(ScrollSpec {
+            stick_bottom: false,
+        })
         .child(list);
     if !props.scrolled {
         let target = initial_row(&rows, props.current.as_deref()).map(|i| rows[i].key.clone());
@@ -216,16 +226,15 @@ pub fn icon_grid<S: 'static>(props: GridProps<S>) -> El {
                 button = button.tooltip(title.clone());
             }
             let list_key = list_key.clone();
-            bar = bar.child(button.build(
-                &theme,
-                &lit,
-                move |_: &mut S, _| {},
-                None,
-            ).on_press_tx(move |_: &mut S, tx: &mut Tx| {
-                if let Some(header) = &header {
-                    tx.scroll_key_to(format!("{list_key}/{header}"), 0.0);
-                }
-            }));
+            bar = bar.child(
+                button
+                    .build(&theme, &lit, move |_: &mut S, _| {}, None)
+                    .on_press_tx(move |_: &mut S, tx: &mut Tx| {
+                        if let Some(header) = &header {
+                            tx.scroll_key_to(format!("{list_key}/{header}"), 0.0);
+                        }
+                    }),
+            );
         }
         grid = grid.child(bar);
     }
@@ -233,7 +242,12 @@ pub fn icon_grid<S: 'static>(props: GridProps<S>) -> El {
 }
 
 /// A title row or a row of cells (`renderItem`, `IconGrid.tsx:84-95`).
-fn grid_row<S: 'static>(row_: &GridRow, current: Option<&str>, on_choose: &Rc<dyn Fn(&mut S, String)>, inks: Inks) -> El {
+fn grid_row<S: 'static>(
+    row_: &GridRow,
+    current: Option<&str>,
+    on_choose: &Rc<dyn Fn(&mut S, String)>,
+    inks: Inks,
+) -> El {
     match row_ {
         GridRow::Title(title) => {
             let style = rune::TextStyle {
@@ -246,19 +260,31 @@ fn grid_row<S: 'static>(row_: &GridRow, current: Option<&str>, on_choose: &Rc<dy
                 .child(text(title.clone()).font(style).color(inks.title))
         }
         GridRow::Icons(icons) => icons.iter().fold(row().h(CELL), |line, icon| {
-            line.child(cell::<S>(icon, same_icon(Some(&icon.icon), current), on_choose.clone(), inks))
+            line.child(cell::<S>(
+                icon,
+                same_icon(Some(&icon.icon), current),
+                on_choose.clone(),
+                inks,
+            ))
         }),
     }
 }
 
 /// `Cell` (`IconGrid.tsx:121-159`): a tile-radius cell with the hover fill under the pointer and when selected, a
 /// symbol at 15 points in the icon colour or an emoji at 20 points, and the press dip.
-fn cell<S: 'static>(icon: &GridIcon, selected: bool, on_choose: Rc<dyn Fn(&mut S, String)>, inks: Inks) -> El {
+fn cell<S: 'static>(
+    icon: &GridIcon,
+    selected: bool,
+    on_choose: Rc<dyn Fn(&mut S, String)>,
+    inks: Inks,
+) -> El {
     let face = match icon_symbol(Some(&icon.icon)) {
-        Some(name) => el()
-            .size(SYMBOL_BOX, SYMBOL_BOX)
-            .center()
-            .child(symbol(name, SYMBOL, WeightName::Regular, inks.icon)),
+        Some(name) => el().size(SYMBOL_BOX, SYMBOL_BOX).center().child(symbol(
+            name,
+            SYMBOL,
+            WeightName::Regular,
+            inks.icon,
+        )),
         None => {
             let style = rune::TextStyle {
                 size: EMOJI,
@@ -282,7 +308,8 @@ fn cell<S: 'static>(icon: &GridIcon, selected: bool, on_choose: Rc<dyn Fn(&mut S
         plate.hover(inks.hover)
     };
     let value = icon.icon.clone();
-    press_scale(plate, true, button_motion::ICON_PRESS_SCALE).on_press(move |s: &mut S| on_choose(s, value.clone()))
+    press_scale(plate, true, button_motion::ICON_PRESS_SCALE)
+        .on_press(move |s: &mut S| on_choose(s, value.clone()))
 }
 
 #[cfg(test)]

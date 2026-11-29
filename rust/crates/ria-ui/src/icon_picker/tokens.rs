@@ -6,8 +6,8 @@
 
 use rune::Color;
 
-use crate::ui::theme::tokens::{from_srgb, hairline, ink, shadow, space, with_alpha};
 use crate::ui::theme::ShadowLevel;
+use crate::ui::theme::tokens::{from_srgb, hairline, ink, shadow, space, with_alpha};
 
 /// `ICON_PICKER.columns`: the cells of one grid row.
 pub const COLUMNS: usize = 9;
