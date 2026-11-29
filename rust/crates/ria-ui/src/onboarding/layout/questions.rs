@@ -619,7 +619,6 @@ fn habit<S: Host>(
 
 /// `TabsStep` (LayoutSteps.tsx:175-294).
 fn tabs_page<S: Host>(id: QuestionId, values: &Settings) -> Page {
-    let tidy = values.clean_up_inactive_tabs_after_minutes.map(|n| n.0);
     match id {
         QuestionId::NewTabPosition => {
             let top = values.tab_layout == SettingsTabLayout::Top;
@@ -660,54 +659,7 @@ fn tabs_page<S: Host>(id: QuestionId, values: &Settings) -> Page {
             }
         }
         QuestionId::Tidy => {
-            let list = choice_list::<S>(
-                "onboarding-tidy",
-                &choices(&TIDY_CHOICES),
-                Some(usize::from(tidy.is_some())),
-                move |_, i| {
-                    change(move |s| {
-                        s.clean_up_inactive_tabs_after_minutes =
-                            (i == 1).then(|| Number(tidy.unwrap_or(TIDY_AFTER[0].0)))
-                    })
-                },
-            );
-            let row = tidy.map(|minutes| {
-                let mut options: Vec<(f64, String)> = TIDY_AFTER
-                    .iter()
-                    .map(|(m, t)| (*m, (*t).to_owned()))
-                    .collect();
-                if !options.iter().any(|(m, _)| *m == minutes) {
-                    options.push((minutes, tidy_label(minutes)));
-                }
-                let value = options.iter().position(|(m, _)| *m == minutes).unwrap_or(0);
-                let values: Vec<f64> = options.iter().map(|(m, _)| *m).collect();
-                option_row::<S>(
-                    "onboarding-tidy-after",
-                    "Tidy after",
-                    value,
-                    options
-                        .into_iter()
-                        .map(|(_, title)| RowOption { title, image: None })
-                        .collect(),
-                    move |_, i| {
-                        let minutes = values[i];
-                        change(move |s| {
-                            s.clean_up_inactive_tabs_after_minutes = Some(Number(minutes))
-                        })
-                    },
-                )
-            });
-            Page {
-                id,
-                title: "What about old tabs?".into(),
-                subtitle: "Tabs you opened and forgot.",
-                tag: None,
-                picked: vec![match tidy {
-                    None => "Old tabs stay until you close them".to_owned(),
-                    Some(m) => format!("Old tabs tidy up after {}", tidy_label(m)),
-                }],
-                body: col().gap(space::M).child(list).children(row),
-            }
+            tidy_page::<S>(values.clean_up_inactive_tabs_after_minutes.map(|n| n.0))
         }
         QuestionId::Quit => {
             let restore = values.restore_session;
@@ -749,56 +701,7 @@ fn tabs_page<S: Host>(id: QuestionId, values: &Settings) -> Page {
                 ),
             }
         }
-        QuestionId::TabsMore => {
-            let peek = PEEK_WITH
-                .iter()
-                .position(|(m, _)| *m == values.peek_modifier)
-                .unwrap_or(0);
-            let peek_row = option_row::<S>(
-                "onboarding-peek",
-                "Peek a link with",
-                peek,
-                PEEK_WITH
-                    .iter()
-                    .map(|(_, title)| RowOption {
-                        title: (*title).to_owned(),
-                        image: None,
-                    })
-                    .collect(),
-                |_, i| change(move |s| s.peek_modifier = PEEK_WITH[i].0),
-            );
-            Page {
-                id,
-                title: "A few more tab habits".into(),
-                subtitle: "Small things Arc and Dia do differently.",
-                tag: None,
-                picked: Vec::new(),
-                body: col()
-                    .gap(space::M)
-                    .child(habit::<S>(
-                        "top-apps",
-                        "Top Apps grow with the sidebar",
-                        "Up to four across, as in Arc",
-                        values.balanced_top_apps,
-                        |s, on| s.balanced_top_apps = on,
-                    ))
-                    .child(peek_row)
-                    .child(habit::<S>(
-                        "undo-reopens",
-                        "⌘Z reopens closed tabs",
-                        "Outside text fields, as in Arc",
-                        values.undo_reopens_closed_tab,
-                        |s, on| s.undo_reopens_closed_tab = on,
-                    ))
-                    .child(habit::<S>(
-                        "cmd-click-group",
-                        "⌘-click on a link makes a tab group",
-                        "Keeps related tabs together",
-                        values.cmd_click_creates_tab_group,
-                        |s, on| s.cmd_click_creates_tab_group = on,
-                    )),
-            }
-        }
+        QuestionId::TabsMore => tabs_more_page::<S>(values),
         _ => {
             let bar = values.new_tab_opens == SettingsNewTabOpens::CommandBar;
             Page {
@@ -830,5 +733,109 @@ fn tabs_page<S: Host>(id: QuestionId, values: &Settings) -> Page {
                 ),
             }
         }
+    }
+}
+
+/// The "What about old tabs?" page of `TabsStep` (LayoutSteps.tsx:201-226).
+fn tidy_page<S: Host>(tidy: Option<f64>) -> Page {
+    let id = QuestionId::Tidy;
+    let list = choice_list::<S>(
+        "onboarding-tidy",
+        &choices(&TIDY_CHOICES),
+        Some(usize::from(tidy.is_some())),
+        move |_, i| {
+            change(move |s| {
+                s.clean_up_inactive_tabs_after_minutes =
+                    (i == 1).then(|| Number(tidy.unwrap_or(TIDY_AFTER[0].0)))
+            })
+        },
+    );
+    let row = tidy.map(|minutes| {
+        let mut options: Vec<(f64, String)> = TIDY_AFTER
+            .iter()
+            .map(|(m, t)| (*m, (*t).to_owned()))
+            .collect();
+        if !options.iter().any(|(m, _)| *m == minutes) {
+            options.push((minutes, tidy_label(minutes)));
+        }
+        let value = options.iter().position(|(m, _)| *m == minutes).unwrap_or(0);
+        let values: Vec<f64> = options.iter().map(|(m, _)| *m).collect();
+        option_row::<S>(
+            "onboarding-tidy-after",
+            "Tidy after",
+            value,
+            options
+                .into_iter()
+                .map(|(_, title)| RowOption { title, image: None })
+                .collect(),
+            move |_, i| {
+                let minutes = values[i];
+                change(move |s| s.clean_up_inactive_tabs_after_minutes = Some(Number(minutes)))
+            },
+        )
+    });
+    Page {
+        id,
+        title: "What about old tabs?".into(),
+        subtitle: "Tabs you opened and forgot.",
+        tag: None,
+        picked: vec![match tidy {
+            None => "Old tabs stay until you close them".to_owned(),
+            Some(m) => format!("Old tabs tidy up after {}", tidy_label(m)),
+        }],
+        body: col().gap(space::M).child(list).children(row),
+    }
+}
+
+/// The "A few more tab habits" page of `TabsStep` (LayoutSteps.tsx:258-281).
+fn tabs_more_page<S: Host>(values: &Settings) -> Page {
+    let id = QuestionId::TabsMore;
+    let peek = PEEK_WITH
+        .iter()
+        .position(|(m, _)| *m == values.peek_modifier)
+        .unwrap_or(0);
+    let peek_row = option_row::<S>(
+        "onboarding-peek",
+        "Peek a link with",
+        peek,
+        PEEK_WITH
+            .iter()
+            .map(|(_, title)| RowOption {
+                title: (*title).to_owned(),
+                image: None,
+            })
+            .collect(),
+        |_, i| change(move |s| s.peek_modifier = PEEK_WITH[i].0),
+    );
+    Page {
+        id,
+        title: "A few more tab habits".into(),
+        subtitle: "Small things Arc and Dia do differently.",
+        tag: None,
+        picked: Vec::new(),
+        body: col()
+            .gap(space::M)
+            .child(habit::<S>(
+                "top-apps",
+                "Top Apps grow with the sidebar",
+                "Up to four across, as in Arc",
+                values.balanced_top_apps,
+                |s, on| s.balanced_top_apps = on,
+            ))
+            .child(peek_row)
+            .child(habit::<S>(
+                "undo-reopens",
+                "⌘Z reopens closed tabs",
+                "Outside text fields, as in Arc",
+                values.undo_reopens_closed_tab,
+                |s, on| s.undo_reopens_closed_tab = on,
+            ))
+            .child(habit::<S>(
+                "cmd-click-group",
+                "⌘-click on a link makes a tab group",
+                "Keeps related tabs together",
+                values.cmd_click_creates_tab_group,
+                |s, on| s.cmd_click_creates_tab_group = on,
+            )),
     }
 }
