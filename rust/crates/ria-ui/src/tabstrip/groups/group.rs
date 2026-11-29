@@ -112,6 +112,65 @@ pub fn strip_group_icon(
     )
 }
 
+/// The glide of a group: its width and how open it is, 1 expanded and 0 collapsed. A frozen frame `t` draws
+/// the glide from the other state at progress `t`.
+fn glide(
+    chip: f32,
+    widths: &[f32],
+    expanded: bool,
+    shown: Option<usize>,
+    frozen: Option<f32>,
+) -> (f32, f32) {
+    let target = group_layout(chip, widths, GAP, expanded, shown).width;
+    let open = if expanded { 1.0 } else { 0.0 };
+    match frozen {
+        Some(t) => {
+            let from = group_layout(chip, widths, GAP, !expanded, shown).width;
+            (
+                toggle_frame(from, target, t),
+                toggle_frame(1.0 - open, open, t),
+            )
+        }
+        None => (target, open),
+    }
+}
+
+/// Where each member draws in a group `width` points wide and `open` open (`StripGroup.tsx:140-165`).
+fn member_places(
+    chip: f32,
+    widths: &[f32],
+    shown: Option<usize>,
+    expanded: bool,
+    (width, open): (f32, f32),
+    moving: bool,
+) -> Vec<MemberPlace> {
+    let start = chip + MEMBERS_INSET;
+    let offsets = group_layout(chip, widths, GAP, expanded, shown).offsets;
+    let frames = revealed_members(start, &offsets, widths, width);
+    let stays = expanded && !moving;
+    frames
+        .iter()
+        .enumerate()
+        .map(|(i, frame)| {
+            let is_shown = Some(i) == shown;
+            let full = is_shown && !moving;
+            MemberPlace {
+                index: i,
+                left: if is_shown {
+                    start + offsets[i] * open
+                } else {
+                    frame.left
+                },
+                width: frame.content,
+                visible: if full { frame.content } else { frame.shown },
+                opacity: if is_shown || stays { 1.0 } else { open },
+                interactive: member_interactive(is_shown, expanded, moving),
+                shown: is_shown,
+            }
+        })
+        .collect()
+}
+
 /// One group of the strip.
 pub fn strip_group<S: Host>(
     store: &impl GroupStore,
@@ -133,22 +192,9 @@ pub fn strip_group<S: Host>(
     let chip_width = group_chip_width(Some(chip_frame()), natural, store.cap(&id));
     let chip = chip_width.unwrap_or(0.0) + overflow_count_room(overflow);
     let frozen = ui.frame.as_ref().filter(|(g, _)| *g == id).map(|(_, t)| *t);
-    let target = group_layout(chip, &widths, GAP, expanded, shown);
-    let (width, open) = match frozen {
-        Some(t) => {
-            let from = group_layout(chip, &widths, GAP, !expanded, shown);
-            let open = if expanded { [0.0, 1.0] } else { [1.0, 0.0] };
-            (
-                toggle_frame(from.width, target.width, t),
-                toggle_frame(open[0], open[1], t),
-            )
-        }
-        None => (target.width, if expanded { 1.0 } else { 0.0 }),
-    };
+    let (width, open) = glide(chip, &widths, expanded, shown, frozen);
     let moving = frozen.is_some();
-    let revealed = expanded || moving;
-    let start = chip + MEMBERS_INSET;
-    let frames = revealed_members(start, &target.offsets, &widths, width);
+    let places = member_places(chip, &widths, shown, expanded, (width, open), moving);
     let hovered = ui.hover.as_deref() == Some(id.as_str());
     let divider = strip_colors(theme.dark).group_divider;
 
@@ -169,31 +215,8 @@ pub fn strip_group<S: Host>(
                 .inert(),
         );
     }
-    for (i, member) in members.iter().enumerate() {
-        let is_shown = Some(i) == shown;
-        let offset = target.offsets[i];
-        let place = MemberPlace {
-            index: i,
-            left: if is_shown {
-                start + offset * open
-            } else {
-                start + offset
-            },
-            width: widths[i],
-            visible: if is_shown && !moving {
-                widths[i]
-            } else {
-                frames[i].shown
-            },
-            opacity: if is_shown || (expanded && !moving) {
-                1.0
-            } else {
-                open
-            },
-            interactive: member_interactive(is_shown, expanded, moving),
-            shown: is_shown,
-        };
-        body = body.child(group_member::<S>(store, ui, &id, member, &widths, &place));
+    for (member, place) in members.iter().zip(&places) {
+        body = body.child(group_member::<S>(store, ui, &id, member, &widths, place));
     }
     if !members.is_empty() {
         body = body.child(close_row::<S>(
@@ -211,8 +234,13 @@ pub fn strip_group<S: Host>(
         natural,
         store.cap(&id),
     ));
-    let reduced = reduce_motion() != Some(false);
-    if reduced || moving {
+    glide_motion(body, moving)
+}
+
+/// The glide of the box over `TOGGLE_MS`, which its children inherit; one step under Reduce Motion or for a
+/// frozen frame.
+fn glide_motion(body: El, frozen: bool) -> El {
+    if frozen || reduce_motion() != Some(false) {
         body.instant_changes()
     } else {
         body.motion(timing_spring(TOGGLE_MS))
@@ -396,5 +424,19 @@ mod tests {
     #[test]
     fn the_chip_frame_is_the_icon_and_its_padding_to_the_half_point() {
         assert_eq!(chip_frame(), 28.5);
+    }
+
+    #[test]
+    fn a_group_frozen_in_its_collapse_cuts_and_fades_its_members() {
+        let widths = [100.0, 100.0];
+        let (width, open) = glide(60.0, &widths, false, None, Some(0.2));
+        assert!(width > 60.0 && width < 300.75);
+        assert!(open > 0.0 && open < 1.0);
+        let places = member_places(60.0, &widths, None, false, (width, open), true);
+        assert!(places[0].visible > 0.0 && places[0].visible < 100.0);
+        assert_eq!(places[1].visible, 0.0);
+        assert!(places.iter().all(|p| p.opacity == open && !p.interactive));
+        let (width, open) = glide(60.0, &widths, false, None, None);
+        assert_eq!((width, open), (60.0, 0.0));
     }
 }

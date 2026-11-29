@@ -300,7 +300,7 @@ pub fn placeholder_groups(case: Option<&str>) -> PlaceholderGroups {
             g.collapsed = true;
         }
         store.active = "pr".into();
-        store.ui.frame = Some(("trip".into(), 0.5));
+        store.ui.frame = Some(("trip".into(), 0.3));
     }
     store
 }
