@@ -19,7 +19,8 @@ pub const DEFAULT_ICON: &str = "rectangle.split.3x1";
 /// The toast of the window, while one shows.
 pub fn view<S: Host>(source: &dyn SplitSource) -> Option<El> {
     let shown = source.toast(WINDOW)?;
-    let mut toast = Toast::new(shown.title).icon(shown.icon.unwrap_or_else(|| DEFAULT_ICON.to_owned()));
+    let mut toast =
+        Toast::new(shown.title).icon(shown.icon.unwrap_or_else(|| DEFAULT_ICON.to_owned()));
     if let Some(message) = shown.message {
         toast = toast.message(message);
     }

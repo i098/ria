@@ -137,43 +137,29 @@ fn rect(horizontal: bool, main: (f32, f32), across: (f32, f32)) -> Rect {
 /// `splitGeometry` (`geometry.ts:25-59`).
 pub fn split_geometry(split: &SplitView, width: f32, height: f32, gap: f32) -> SplitGeometry {
     let horizontal = split.orientation == Orientation::Horizontal;
-    let main = cut(
-        if horizontal { width } else { height },
-        &split.sizes(),
-        gap,
-    );
+    let (along, across) = if horizontal {
+        (width, height)
+    } else {
+        (height, width)
+    };
+    let main = cut(along, &split.sizes(), gap);
     let mut out = SplitGeometry::default();
     for (i, slot) in split.slots.iter().enumerate() {
         match slot {
-            Slot::Pane { tab, .. } => out.panes.push((tab.clone(), slot_rect)),
+            Slot::Pane { tab, .. } => out
+                .panes
+                .push((tab.clone(), rect(horizontal, main[i], (0.0, across)))),
             Slot::Stack {
                 stack, stack_sizes, ..
-            } => {
-                let across = if horizontal {
-                    slot_rect.height
-                } else {
-                    slot_rect.width
-                };
-                let inner = cut(across, stack_sizes, gap);
-                for (id, (s, z)) in stack.iter().zip(&inner) {
-                    let rect = if horizontal {
-                        Rect { y: *s, height: *z, ..slot_rect }
-                    } else {
-                        Rect { x: *s, width: *z, ..slot_rect }
-                    };
-                    out.panes.push((id.clone(), rect));
-                }
-                let d = inner[0].1;
-                out.dividers.push(Divider {
-                    kind: DividerKind::Stack,
-                    vertical: !horizontal,
-                    rect: if horizontal {
-                        Rect::new(slot_rect.x, d, slot_rect.width, gap)
-                    } else {
-                        Rect::new(d, slot_rect.y, gap, slot_rect.height)
-                    },
-                });
-            }
+            } => stacked(
+                horizontal,
+                main[i],
+                across,
+                stack,
+                stack_sizes,
+                gap,
+                &mut out,
+            ),
         }
         if i + 1 < split.slots.len() {
             let edge = (main[i].0 + main[i].1, gap);
@@ -181,15 +167,33 @@ pub fn split_geometry(split: &SplitView, width: f32, height: f32, gap: f32) -> S
             out.dividers.push(Divider {
                 kind: DividerKind::Root(i),
                 vertical: horizontal,
-                rect: if horizontal {
-                    Rect::new(start + size, 0.0, gap, height)
-                } else {
-                    Rect::new(0.0, start + size, width, gap)
-                },
+                rect,
             });
         }
     }
     out
+}
+
+/// The two panes of a stacked slot, cut across the main axis of the split, and the divider between them.
+fn stacked(
+    horizontal: bool,
+    main: (f32, f32),
+    across: f32,
+    tabs: &[String; 2],
+    sizes: &[f32; 2],
+    gap: f32,
+    out: &mut SplitGeometry,
+) {
+    let inner = cut(across, sizes, gap);
+    for (id, pane) in tabs.iter().zip(&inner) {
+        out.panes.push((id.clone(), rect(horizontal, main, *pane)));
+    }
+    let divider = rect(horizontal, main, (inner[0].1, gap));
+    out.dividers.push(Divider {
+        kind: DividerKind::Stack,
+        vertical: !horizontal,
+        rect: divider,
+    });
 }
 
 /// `resize` (`geometry.ts:61-71`): move the edge between part `index` and the next by `delta` points of `extent`,
@@ -214,7 +218,13 @@ pub fn even_pair(sizes: &[f32], index: usize) -> Vec<f32> {
     sizes
         .iter()
         .enumerate()
-        .map(|(i, size)| if i == index || i == index + 1 { half } else { *size })
+        .map(|(i, size)| {
+            if i == index || i == index + 1 {
+                half
+            } else {
+                *size
+            }
+        })
         .collect()
 }
 
@@ -368,8 +378,16 @@ fn tabs() -> Vec<SplitTab> {
         tab("tab-empty", "New Tab", ""),
         tab("tab-2", "Rune", "https://github.com/anomalyco/rune"),
         tab("tab-3", "Hacker News", "https://news.ycombinator.com"),
-        tab("tab-design", "Design notes", "https://notes.example.com/design"),
-        tab("tab-4", "Rust Documentation", "https://doc.rust-lang.org/std/"),
+        tab(
+            "tab-design",
+            "Design notes",
+            "https://notes.example.com/design",
+        ),
+        tab(
+            "tab-4",
+            "Rust Documentation",
+            "https://doc.rust-lang.org/std/",
+        ),
         tab(
             "tab-5",
             "A very long title of a page that a narrow pane must cut short",
@@ -552,7 +570,13 @@ impl SplitSource for PlaceholderSplits {
             .position(|slot| matches!(slot, Slot::Pane { tab, .. } if *tab == self.active))
             .map_or(view.slots.len(), |i| i + 1);
         let even = 1.0 / (view.slots.len() + 1) as f32;
-        view.slots.insert(at, Slot::Pane { size: even, tab: id.clone() });
+        view.slots.insert(
+            at,
+            Slot::Pane {
+                size: even,
+                tab: id.clone(),
+            },
+        );
         for slot in &mut view.slots {
             match slot {
                 Slot::Pane { size, .. } | Slot::Stack { size, .. } => *size = even,
@@ -604,7 +628,10 @@ mod tests {
 
     fn close(a: &[f32], b: &[f32]) {
         assert_eq!(a.len(), b.len());
-        assert!(a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-4), "{a:?} != {b:?}");
+        assert!(
+            a.iter().zip(b).all(|(x, y)| (x - y).abs() < 1e-4),
+            "{a:?} != {b:?}"
+        );
     }
 
     #[test]
@@ -667,7 +694,10 @@ mod tests {
         let mut s = PlaceholderSplits::new(SplitCase::Two);
         assert_eq!(s.active_tab(WINDOW).as_deref(), Some("tab-empty"));
         // The suggestions skip the panes and the tabs with no page.
-        assert_eq!(s.suggestions("tab-empty"), ["tab-2", "tab-3", "tab-design", "tab-4", "tab-5"]);
+        assert_eq!(
+            s.suggestions("tab-empty"),
+            ["tab-2", "tab-3", "tab-design", "tab-4", "tab-5"]
+        );
         s.update_sizes("split-1", vec![0.7, 0.3]);
         assert_eq!(s.split(WINDOW).unwrap().sizes(), [0.7, 0.3]);
         s.replace_pane("tab-empty", "tab-2");

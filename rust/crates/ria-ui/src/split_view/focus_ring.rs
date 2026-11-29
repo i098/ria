@@ -38,15 +38,34 @@ pub fn window_corners(rect: Rect, origin: [f32; 2], window: [f32; 2], radius: f3
     let right = touches(origin[0] + rect.x + rect.width, window[0]);
     let bottom = touches(origin[1] + rect.y + rect.height, window[1]);
     let at = |a: bool, b: bool| if a && b { radius } else { 0.0 };
-    [at(left, top), at(right, top), at(right, bottom), at(left, bottom)]
+    [
+        at(left, top),
+        at(right, top),
+        at(right, bottom),
+        at(left, bottom),
+    ]
 }
 
 /// The ring of the active pane `rect` (`SplitChrome.tsx:37-45`). With a card frame the ring takes half the split gap
 /// and rounds at the card radius plus its outset; without one it rounds only at the window's own corners.
-pub fn ring(rect: Rect, frame: &PageFrame, origin: [f32; 2], window: [f32; 2], window_radius: f32) -> Ring {
+pub fn ring(
+    rect: Rect,
+    frame: &PageFrame,
+    origin: [f32; 2],
+    window: [f32; 2],
+    window_radius: f32,
+) -> Ring {
     let framed = frame.inset > 0.0;
-    let room = if framed { frame.split_gap as f32 / 2.0 } else { 0.0 };
-    let width = if framed { FOCUS_RING_WIDTH.min(room) } else { FOCUS_RING_WIDTH };
+    let room = if framed {
+        frame.split_gap as f32 / 2.0
+    } else {
+        0.0
+    };
+    let width = if framed {
+        FOCUS_RING_WIDTH.min(room)
+    } else {
+        FOCUS_RING_WIDTH
+    };
     let outset = (FOCUS_RING_WIDTH + FOCUS_RING_GAP).min(room);
     let radius = frame.radius as f32;
     let corners = if framed {
@@ -55,7 +74,12 @@ pub fn ring(rect: Rect, frame: &PageFrame, origin: [f32; 2], window: [f32; 2], w
         window_corners(rect, origin, window, window_radius)
     };
     Ring {
-        rect: Rect::new(rect.x - outset, rect.y - outset, rect.width + outset * 2.0, rect.height + outset * 2.0),
+        rect: Rect::new(
+            rect.x - outset,
+            rect.y - outset,
+            rect.width + outset * 2.0,
+            rect.height + outset * 2.0,
+        ),
         width,
         corners,
     }
@@ -86,7 +110,13 @@ mod tests {
     #[test]
     fn a_framed_ring_sits_in_half_the_gap() {
         let frame = page_frame_of(9.0, 16.0, None);
-        let r = ring(Rect::new(0.0, 0.0, 500.0, 600.0), &frame, [9.0, 93.0], [1027.0, 702.0], 16.0);
+        let r = ring(
+            Rect::new(0.0, 0.0, 500.0, 600.0),
+            &frame,
+            [9.0, 93.0],
+            [1027.0, 702.0],
+            16.0,
+        );
         assert_eq!(r.width, 2.0);
         assert_eq!(r.rect, Rect::new(-3.0, -3.0, 506.0, 606.0));
         assert_eq!(r.corners, [frame.radius as f32 + 3.0; 4]);
@@ -95,7 +125,13 @@ mod tests {
     #[test]
     fn a_frameless_ring_rounds_only_at_window_corners() {
         let frame = page_frame_of(0.0, 16.0, None);
-        let r = ring(Rect::new(0.0, 0.0, 500.0, 600.0), &frame, [0.0, 84.0], [1000.0, 684.0], 16.0);
+        let r = ring(
+            Rect::new(0.0, 0.0, 500.0, 600.0),
+            &frame,
+            [0.0, 84.0],
+            [1000.0, 684.0],
+            16.0,
+        );
         assert_eq!(r.width, 2.0);
         assert_eq!(r.rect, Rect::new(0.0, 0.0, 500.0, 600.0));
         assert_eq!(r.corners, [0.0, 0.0, 0.0, 16.0]);

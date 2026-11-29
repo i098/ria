@@ -97,23 +97,39 @@ pub fn zone_rect(pane: Rect, side: Side, at: Stage, pointer_x: f32) -> Rect {
     let home = zone_rect(pane, side, Stage::Grown, 0.0);
     let centre = home.x + home.width / 2.0;
     let lean = centre + (pointer_x - centre) * LEAN;
-    let x = (lean - width / 2.0).min(pane.x + pane.width - inset - width).max(pane.x + inset);
+    let x = (lean - width / 2.0)
+        .min(pane.x + pane.width - inset - width)
+        .max(pane.x + inset);
     Rect::new(x, y, width, height)
 }
 
 /// `zoneHit` (`splitDrop.ts:30-43`): the zone that the drag card at the pointer overlaps. The current target wins;
 /// else the zone whose centre is nearest the pointer across.
 pub fn zone_hit(panes: &[(String, Rect)], x: f32, y: f32, current: Option<&Zone>) -> Option<Zone> {
-    let card = Rect::new(x - PREVIEW.0 / 2.0, y - PREVIEW.1 / 2.0, PREVIEW.0, PREVIEW.1);
+    let card = Rect::new(
+        x - PREVIEW.0 / 2.0,
+        y - PREVIEW.1 / 2.0,
+        PREVIEW.0,
+        PREVIEW.1,
+    );
     let mut best: Option<(Zone, f32)> = None;
     for (tab, pane) in panes {
         for side in Side::BOTH {
             let keep = current.is_some_and(|zone| zone.tab == *tab && zone.side == side);
-            let r = zone_rect(*pane, side, if keep { Stage::Active } else { Stage::Grown }, x);
+            let r = zone_rect(
+                *pane,
+                side,
+                if keep { Stage::Active } else { Stage::Grown },
+                x,
+            );
             if !card.overlaps(&r) {
                 continue;
             }
-            let distance = if keep { -1.0 } else { (r.x + r.width / 2.0 - x).abs() };
+            let distance = if keep {
+                -1.0
+            } else {
+                (r.x + r.width / 2.0 - x).abs()
+            };
             if best.as_ref().is_none_or(|(_, d)| distance < *d) {
                 best = Some((
                     Zone {
@@ -176,16 +192,31 @@ mod tests {
         ];
         // Over the middle of b's right zone.
         let hit = zone_hit(&panes, 1100.0, 300.0, None).unwrap();
-        assert_eq!(hit, Zone { tab: "b".into(), side: Side::Right });
+        assert_eq!(
+            hit,
+            Zone {
+                tab: "b".into(),
+                side: Side::Right
+            }
+        );
         // Far from every zone, in the middle of a: the card overlaps nothing.
         assert_eq!(zone_hit(&panes, 300.0, 300.0, None), None);
         // Off the top: no overlap.
         assert_eq!(zone_hit(&panes, 1100.0, -200.0, None), None);
         // Between a's right zone and b's left zone, the card overlaps both; the nearer centre wins.
         let between = zone_hit(&panes, 590.0, 300.0, None).unwrap();
-        assert_eq!(between, Zone { tab: "a".into(), side: Side::Right });
+        assert_eq!(
+            between,
+            Zone {
+                tab: "a".into(),
+                side: Side::Right
+            }
+        );
         // The current target wins while the card still overlaps it.
-        let kept = Zone { tab: "b".into(), side: Side::Left };
+        let kept = Zone {
+            tab: "b".into(),
+            side: Side::Left,
+        };
         assert_eq!(zone_hit(&panes, 590.0, 300.0, Some(&kept)), Some(kept));
     }
 }

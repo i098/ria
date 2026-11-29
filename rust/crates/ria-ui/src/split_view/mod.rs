@@ -26,11 +26,12 @@ pub mod tokens;
 use std::time::{Duration, Instant};
 
 use ria_state::shared::window_layout::{CARD_INSET, PageFrame, page_frame_of};
-use rune::{El, KeyEvent, Key, TextEdit, Tx, col, el};
+use rune::{El, Key, KeyEvent, TextEdit, Tx, col, el};
 
 use self::geometry::Rect;
 use self::placeholder::{
-    DividerKind, PlaceholderSplits, SplitSource, SplitView, WINDOW, even_pair, resize, split_geometry,
+    DividerKind, PlaceholderSplits, SplitSource, SplitView, WINDOW, even_pair, resize,
+    split_geometry,
 };
 use crate::host::{Host, STRIP_HEIGHT, TOOLBAR_HEIGHT};
 use crate::ui::primitives::Text;
@@ -90,7 +91,8 @@ impl SplitState {
 
     /// The pane of `tab` types: it is the field's pane, or it is focused and Escape did not close it.
     pub fn typing(&self, tab: &str, focused: bool) -> bool {
-        self.empty.typing.as_deref() == Some(tab) || (focused && self.empty.left.as_deref() != Some(tab))
+        self.empty.typing.as_deref() == Some(tab)
+            || (focused && self.empty.left.as_deref() != Some(tab))
     }
 
     /// The pointer came onto the handle of `divider`, or left it. A handle clears the hover only when the hover
@@ -106,11 +108,22 @@ impl SplitState {
     /// A divider drag, from `Phase::Down` to `Phase::Up` (`SplitChrome.tsx:94-131`). `delta` is the pointer travel
     /// across the divider since the press, `extent` the size of the split area along it, and `clicks` the click of
     /// the run: a second click that never dragged evens the pair out.
-    pub fn drag_divider(&mut self, divider: placeholder::Divider, extent: f32, phase: rune::Phase, delta: f32, clicks: u32) {
+    pub fn drag_divider(
+        &mut self,
+        divider: placeholder::Divider,
+        extent: f32,
+        phase: rune::Phase,
+        delta: f32,
+        clicks: u32,
+    ) {
         let Some(split) = self.source().split(WINDOW) else {
             return;
         };
-        let gap = if divider.vertical { divider.rect.width } else { divider.rect.height };
+        let gap = if divider.vertical {
+            divider.rect.width
+        } else {
+            divider.rect.height
+        };
         match phase {
             rune::Phase::Down => {
                 self.divider.start = (split.sizes(), split.stack_sizes());
@@ -124,12 +137,14 @@ impl SplitState {
                 let (sizes, stack) = self.divider.start.clone();
                 match divider.kind {
                     DividerKind::Root(index) => {
-                        self.source_mut().update_sizes(&split.id, resize(&sizes, index, delta, extent, gap));
+                        self.source_mut()
+                            .update_sizes(&split.id, resize(&sizes, index, delta, extent, gap));
                     }
                     DividerKind::Stack => {
                         if let Some(stack) = stack {
                             let next = resize(&stack, 0, delta, extent, gap);
-                            self.source_mut().update_stack(&split.id, [next[0], next[1]]);
+                            self.source_mut()
+                                .update_stack(&split.id, [next[0], next[1]]);
                         }
                     }
                 }
@@ -146,8 +161,12 @@ impl SplitState {
     /// `evenOut` (`SplitChrome.tsx:123-130`).
     fn even_out(&mut self, split: &SplitView, kind: DividerKind) {
         match kind {
-            DividerKind::Root(index) => self.source_mut().update_sizes(&split.id, even_pair(&split.sizes(), index)),
-            DividerKind::Stack if split.stack_sizes().is_some() => self.source_mut().update_stack(&split.id, [0.5, 0.5]),
+            DividerKind::Root(index) => self
+                .source_mut()
+                .update_sizes(&split.id, even_pair(&split.sizes(), index)),
+            DividerKind::Stack if split.stack_sizes().is_some() => {
+                self.source_mut().update_stack(&split.id, [0.5, 0.5])
+            }
             DividerKind::Stack => {}
         }
     }
@@ -266,10 +285,21 @@ pub fn view<S: Host>(state: &S, cx: &mut rune::Cx<S>) -> El {
 
     let mut root = el()
         .key(AREA)
-        .pin(Some(inset), Some(STRIP_HEIGHT + TOOLBAR_HEIGHT + inset), Some(inset), Some(inset))
+        .pin(
+            Some(inset),
+            Some(STRIP_HEIGHT + TOOLBAR_HEIGHT + inset),
+            Some(inset),
+            Some(inset),
+        )
         .on_key(|s: &mut S, key, tx| chord(key).is_some_and(|c| command(s, c, tx)))
         .children(geometry.panes.iter().map(|(tab, rect)| {
-            pane::<S>(split_ui, tab, *rect, frame.radius as f32, active.as_deref() == Some(tab.as_str()))
+            pane::<S>(
+                split_ui,
+                tab,
+                *rect,
+                frame.radius as f32,
+                active.as_deref() == Some(tab.as_str()),
+            )
         }));
     if !fullscreen {
         root = root
@@ -282,7 +312,12 @@ pub fn view<S: Host>(state: &S, cx: &mut rune::Cx<S>) -> El {
             .children(drop_zones::view::<S>(split_ui, area));
     }
     let toast = toast::view::<S>(source);
-    col().key("split-view").w_full().h_full().child(root).children(toast)
+    col()
+        .key("split-view")
+        .w_full()
+        .h_full()
+        .child(root)
+        .children(toast)
 }
 
 /// One pane: the empty state for a tab with no page, else the tab's title and address in place of its page.
@@ -309,7 +344,13 @@ fn pane<S: Host>(split: &SplitState, tab: &str, rect: Rect, radius: f32, focused
             .gap(crate::ui::theme::space::XS)
             .px(crate::ui::theme::space::XL)
             .child(Text::new(info.title).size(TypeSize::Title).lines(1).build())
-            .child(Text::new(info.url).size(TypeSize::Small).tone(|r| r.text_tertiary).lines(1).build()),
+            .child(
+                Text::new(info.url)
+                    .size(TypeSize::Small)
+                    .tone(|r| r.text_tertiary)
+                    .lines(1)
+                    .build(),
+            ),
     )
 }
 
@@ -321,15 +362,34 @@ mod tests {
     use rune::Mods;
 
     fn key(key: Key, ctrl: bool, shift: bool) -> KeyEvent {
-        KeyEvent { key, mods: Mods { ctrl, shift, ..Mods::default() } }
+        KeyEvent {
+            key,
+            mods: Mods {
+                ctrl,
+                shift,
+                ..Mods::default()
+            },
+        }
     }
 
     #[test]
     fn chords_need_control_and_shift() {
-        assert_eq!(chord(&key(Key::Text("+".into()), true, true)), Some(Command::OpenPane));
-        assert_eq!(chord(&key(Key::Command('='), true, true)), Some(Command::OpenPane));
-        assert_eq!(chord(&key(Key::Text("}".into()), true, true)), Some(Command::FocusNext));
-        assert_eq!(chord(&key(Key::Text("[".into()), true, true)), Some(Command::FocusPrevious));
+        assert_eq!(
+            chord(&key(Key::Text("+".into()), true, true)),
+            Some(Command::OpenPane)
+        );
+        assert_eq!(
+            chord(&key(Key::Command('='), true, true)),
+            Some(Command::OpenPane)
+        );
+        assert_eq!(
+            chord(&key(Key::Text("}".into()), true, true)),
+            Some(Command::FocusNext)
+        );
+        assert_eq!(
+            chord(&key(Key::Text("[".into()), true, true)),
+            Some(Command::FocusPrevious)
+        );
         assert_eq!(chord(&key(Key::Text("=".into()), true, false)), None);
         assert_eq!(chord(&key(Key::Text("=".into()), false, true)), None);
     }
@@ -372,14 +432,20 @@ mod tests {
 
     #[test]
     fn a_stack_double_click_resets_the_stack() {
-        let mut s = SplitState { data: PlaceholderSplits::new(SplitCase::Stacked), ..SplitState::default() };
+        let mut s = SplitState {
+            data: PlaceholderSplits::new(SplitCase::Stacked),
+            ..SplitState::default()
+        };
         s.source_mut().update_stack("split-1", [0.2, 0.8]);
         let split = s.source().split(WINDOW).unwrap();
         let d = split_geometry(&split, 1009.0, 609.0, 9.0).dividers[1];
         assert_eq!(d.kind, DividerKind::Stack);
         s.drag_divider(d, 1009.0, rune::Phase::Down, 0.0, 2);
         s.drag_divider(d, 1009.0, rune::Phase::Up, 0.0, 2);
-        assert_eq!(s.source().split(WINDOW).unwrap().stack_sizes(), Some([0.5, 0.5]));
+        assert_eq!(
+            s.source().split(WINDOW).unwrap().stack_sizes(),
+            Some([0.5, 0.5])
+        );
     }
 
     #[test]
@@ -407,7 +473,13 @@ mod tests {
     #[test]
     fn ending_a_drag_clears_its_target() {
         let mut s = SplitState::default();
-        s.data.drag = Some(TabDrag { target: Some(Zone { tab: "tab-1".into(), side: geometry::Side::Left }), ..placeholder::placeholder_drag(1000.0, 600.0) });
+        s.data.drag = Some(TabDrag {
+            target: Some(Zone {
+                tab: "tab-1".into(),
+                side: geometry::Side::Left,
+            }),
+            ..placeholder::placeholder_drag(1000.0, 600.0)
+        });
         s.data.on_page = true;
         s.drag_ended();
         assert_eq!(s.source().drag_state(), None);

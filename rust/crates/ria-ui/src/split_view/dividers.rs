@@ -74,24 +74,19 @@ fn handle<S: Host>(split: &SplitState, divider: Divider, area: [f32; 2]) -> El {
         .absolute(left, top)
         .size(width, height)
         .center()
-        .cursor(if vertical { Cursor::ResizeColumn } else { Cursor::ResizeRow })
-        .label(if vertical {
-            "Split divider, vertical"
-        } else {
-            "Split divider, horizontal"
-        })
-        .on_hover_change(move |s: &mut S, on, _: &mut Tx| {
-            let ui = &mut s.ui_mut().split.divider;
-            if on {
-                ui.hovered = Some(kind);
-            } else if ui.hovered == Some(kind) {
-                ui.hovered = None;
-            }
-        })
+        .cursor(cursor)
+        .label(label)
+        .on_hover_change(move |s: &mut S, on, _: &mut Tx| s.ui_mut().split.hover(kind, on))
         .on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| {
             let delta = if vertical { d.dx } else { d.dy };
-            let phase = if d.cancelled() { rune::Phase::Up } else { d.phase };
-            s.ui_mut().split.drag_divider(divider, extent, phase, delta, d.clicks);
+            let phase = if d.cancelled() {
+                rune::Phase::Up
+            } else {
+                d.phase
+            };
+            s.ui_mut()
+                .split
+                .drag_divider(divider, extent, phase, delta, d.clicks);
             tx.instant();
         })
         .child(
@@ -110,9 +105,17 @@ mod tests {
 
     #[test]
     fn the_hit_area_grows_on_the_leading_edge() {
-        let v = Divider { kind: DividerKind::Root(0), rect: Rect::new(500.0, 0.0, 9.0, 600.0), vertical: true };
+        let v = Divider {
+            kind: DividerKind::Root(0),
+            rect: Rect::new(500.0, 0.0, 9.0, 600.0),
+            vertical: true,
+        };
         assert_eq!(hit_area(&v), [498.0, 0.0, 13.0, 600.0]);
-        let h = Divider { kind: DividerKind::Stack, rect: Rect::new(509.0, 300.0, 500.0, 9.0), vertical: false };
+        let h = Divider {
+            kind: DividerKind::Stack,
+            rect: Rect::new(509.0, 300.0, 500.0, 9.0),
+            vertical: false,
+        };
         assert_eq!(hit_area(&h), [509.0, 298.0, 500.0, 13.0]);
     }
 

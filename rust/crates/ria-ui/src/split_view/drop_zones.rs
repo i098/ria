@@ -18,6 +18,8 @@ use super::SplitState;
 use super::geometry::{Rect, Side, Stage, Zone, zone_hit, zone_rect};
 use super::placeholder::{WINDOW, split_geometry};
 use super::tokens::{
+    ZONE_DASH_INSET, split_colors, zone_accent_alpha, zone_dash_radius, zone_glow, zone_radius,
+    zone_slide, zone_spring,
 };
 use crate::host::Host;
 use crate::ui::floating::over_page;
@@ -52,16 +54,30 @@ pub fn targets(split: &SplitState, area: [f32; 2]) -> Option<Targets> {
             .find(|(tab, _)| *tab == drag.tab)
             .map(|(_, rect)| vec![(fallback, *rect)])
             .unwrap_or_default(),
-        None => panes.iter().filter(|(tab, _)| *tab != drag.tab).cloned().collect(),
+        None => panes
+            .iter()
+            .filter(|(tab, _)| *tab != drag.tab)
+            .cloned()
+            .collect(),
     };
     let over_page = drag.x >= 0.0 && panes.iter().any(|(_, r)| r.holds(drag.x, drag.y));
-    let shown = !drag.foreign && !full && !drag.outside && !candidates.is_empty() && drag.lifted.unwrap_or(over_page);
+    let shown = !drag.foreign
+        && !full
+        && !drag.outside
+        && !candidates.is_empty()
+        && drag.lifted.unwrap_or(over_page);
     let hit = if shown && split.zones_grown() && over_page {
         zone_hit(&candidates, drag.x, drag.y, drag.target.as_ref())
     } else {
         None
     };
-    Some(Targets { candidates, shown, over_page, hit, pointer_x: drag.x })
+    Some(Targets {
+        candidates,
+        shown,
+        over_page,
+        hit,
+        pointer_x: drag.x,
+    })
 }
 
 /// The zones of the drag and the layer that follows its pointer, in a split area `area` wide and high.
@@ -75,7 +91,9 @@ pub fn view<S: Host>(split: &SplitState, area: [f32; 2]) -> Vec<El> {
     if t.shown {
         for (tab, pane) in &t.candidates {
             for side in Side::BOTH {
-                let active = target.as_ref().is_some_and(|z| z.tab == *tab && z.side == side);
+                let active = target
+                    .as_ref()
+                    .is_some_and(|z| z.tab == *tab && z.side == side);
                 let stage = if active {
                     Stage::Active
                 } else if grown {
@@ -90,7 +108,9 @@ pub fn view<S: Host>(split: &SplitState, area: [f32; 2]) -> Vec<El> {
     out.push(
         el().key("split-drag-layer")
             .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
-            .on_pointer_move_local(move |s: &mut S, p, tx| s.ui_mut().split.drag_moved(p.x, p.y, area, tx))
+            .on_pointer_move_local(move |s: &mut S, p, tx| {
+                s.ui_mut().split.drag_moved(p.x, p.y, area, tx)
+            })
             .on_press(|s: &mut S| s.ui_mut().split.drag_ended()),
     );
     out
@@ -115,9 +135,14 @@ fn zone(tab: &str, pane: Rect, side: Side, stage: Stage, pointer_x: f32) -> El {
         Side::Left => -(rect.x - pane.x + rect.width),
         Side::Right => pane.x + pane.width - rect.x,
     };
-    let tint = if active { theme.accent } else { colors.zone_rest };
+    let tint = if active {
+        theme.accent
+    } else {
+        colors.zone_rest
+    };
     let label = zone_label(side);
-    col().key(format!("zone-{tab}-{side:?}"))
+    col()
+        .key(format!("zone-{tab}-{side:?}"))
         .absolute(rect.x, rect.y)
         .size(rect.width, rect.height)
         .animate_layout()
@@ -138,21 +163,43 @@ fn zone(tab: &str, pane: Rect, side: Side, stage: Stage, pointer_x: f32) -> El {
         )
         .child(over_page(zone_radius()))
         .child(
-            el().pin(Some(ZONE_DASH_INSET), Some(ZONE_DASH_INSET), Some(ZONE_DASH_INSET), Some(ZONE_DASH_INSET))
-                .radius(zone_dash_radius())
-                .border(if active { 2.33 } else { 2.0 }, if active { theme.accent } else { colors.zone_dash })
-                .border_dash(6.0, 4.0),
+            el().pin(
+                Some(ZONE_DASH_INSET),
+                Some(ZONE_DASH_INSET),
+                Some(ZONE_DASH_INSET),
+                Some(ZONE_DASH_INSET),
+            )
+            .radius(zone_dash_radius())
+            .border(
+                if active { 2.33 } else { 2.0 },
+                if active {
+                    theme.accent
+                } else {
+                    colors.zone_dash
+                },
+            )
+            .border_dash(6.0, 4.0),
         )
         // The symbol table has only the right-half glyph; the left zone turns it half a turn.
         .child({
-            let glyph = symbol("rectangle.righthalf.inset.filled", 18.0, WeightName::Regular, tint);
+            let glyph = symbol(
+                "rectangle.righthalf.inset.filled",
+                18.0,
+                WeightName::Regular,
+                tint,
+            );
             match side {
                 Side::Left => glyph.rotate(std::f32::consts::PI),
                 Side::Right => glyph,
             }
         })
         .child(el().h(space::L))
-        .child(Text::new(label).weight(WeightName::Semibold).color(tint).build())
+        .child(
+            Text::new(label)
+                .weight(WeightName::Semibold)
+                .color(tint)
+                .build(),
+        )
         .inert()
 }
 
@@ -164,16 +211,29 @@ mod tests {
     const AREA: [f32; 2] = [1009.0, 600.0];
 
     fn with_drag(case: SplitCase, drag: TabDrag) -> SplitState {
-        let mut s = SplitState { data: PlaceholderSplits::new(case), ..SplitState::default() };
+        let mut s = SplitState {
+            data: PlaceholderSplits::new(case),
+            ..SplitState::default()
+        };
         s.data.drag = Some(drag);
         s
     }
 
     #[test]
     fn zones_show_for_every_pane_but_the_dragged_one() {
-        let t = targets(&with_drag(SplitCase::Two, placeholder_drag(AREA[0], AREA[1])), AREA).unwrap();
+        let t = targets(
+            &with_drag(SplitCase::Two, placeholder_drag(AREA[0], AREA[1])),
+            AREA,
+        )
+        .unwrap();
         assert!(t.shown && t.over_page);
-        assert_eq!(t.candidates.iter().map(|(tab, _)| tab.as_str()).collect::<Vec<_>>(), ["tab-1", "tab-empty"]);
+        assert_eq!(
+            t.candidates
+                .iter()
+                .map(|(tab, _)| tab.as_str())
+                .collect::<Vec<_>>(),
+            ["tab-1", "tab-empty"]
+        );
         // Before the zones grow, nothing is hit.
         assert_eq!(t.hit, None);
     }
@@ -181,11 +241,29 @@ mod tests {
     #[test]
     fn a_full_split_a_foreign_tab_or_an_outside_drag_shows_no_zones() {
         let drag = placeholder_drag(AREA[0], AREA[1]);
-        assert!(!targets(&with_drag(SplitCase::Full, drag.clone()), AREA).unwrap().shown);
-        let foreign = TabDrag { foreign: true, ..drag.clone() };
-        assert!(!targets(&with_drag(SplitCase::Two, foreign), AREA).unwrap().shown);
-        let outside = TabDrag { outside: true, ..drag };
-        assert!(!targets(&with_drag(SplitCase::Two, outside), AREA).unwrap().shown);
+        assert!(
+            !targets(&with_drag(SplitCase::Full, drag.clone()), AREA)
+                .unwrap()
+                .shown
+        );
+        let foreign = TabDrag {
+            foreign: true,
+            ..drag.clone()
+        };
+        assert!(
+            !targets(&with_drag(SplitCase::Two, foreign), AREA)
+                .unwrap()
+                .shown
+        );
+        let outside = TabDrag {
+            outside: true,
+            ..drag
+        };
+        assert!(
+            !targets(&with_drag(SplitCase::Two, outside), AREA)
+                .unwrap()
+                .shown
+        );
     }
 
     #[test]
@@ -193,15 +271,30 @@ mod tests {
         let mut s = with_drag(SplitCase::Two, placeholder_drag(AREA[0], AREA[1]));
         s.zones_since = Some(std::time::Instant::now() - std::time::Duration::from_secs(1));
         let t = targets(&s, AREA).unwrap();
-        assert_eq!(t.hit, Some(Zone { tab: "tab-empty".into(), side: Side::Right }));
+        assert_eq!(
+            t.hit,
+            Some(Zone {
+                tab: "tab-empty".into(),
+                side: Side::Right
+            })
+        );
     }
 
     #[test]
     fn a_lone_pane_offers_the_fallback_tab() {
-        let mut s = with_drag(SplitCase::Two, TabDrag { tab: "tab-1".into(), ..placeholder_drag(AREA[0], AREA[1]) });
+        let mut s = with_drag(
+            SplitCase::Two,
+            TabDrag {
+                tab: "tab-1".into(),
+                ..placeholder_drag(AREA[0], AREA[1])
+            },
+        );
         if let Some(split) = s.data.split.as_mut() {
             split.slots.truncate(1);
-            split.slots[0] = super::super::placeholder::Slot::Pane { size: 1.0, tab: "tab-1".into() };
+            split.slots[0] = super::super::placeholder::Slot::Pane {
+                size: 1.0,
+                tab: "tab-1".into(),
+            };
         }
         let t = targets(&s, AREA).unwrap();
         assert_eq!(t.candidates.len(), 1);
