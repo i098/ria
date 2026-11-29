@@ -6,22 +6,18 @@
 //! or switch, so the curves, springs, press scale, hover fill and hover slot can be judged by
 //! eye. It has no Ardia counterpart; it shows what `motion.ts`, `Squish.tsx`, `HoverFill.tsx`
 //! and `HoverSlot.tsx` do.
-//!
-//! The colors come from `rune::tok::theme` until the Ria theme (`crate::ui::theme`) replaces
-//! it. The gallery draws the dark theme.
+//! The colors and the type come from `crate::ui::theme`; the gallery draws the theme in scope.
 
 use std::cell::{Cell, RefCell};
 use std::rc::Rc;
 
-use rune::tok::{self, type_};
+use crate::ui::theme::{Theme, TypeSize, font, use_theme};
 use rune::{Color, El, Phase, col, el, row, text};
 
 use super::hover::{hover_fill, hover_swap};
 use super::hover_slot::{Align, HOVER_SLOT_WIDTH, Reserve, Slot, SlotState, Width, slot};
 use super::press::{Press, PressScale, SquishKind, button_motion, press_scale, squish};
 use super::source::{PressMotion, bounce_on, press_motion, reduce_motion, set_press_motion};
-
-const DARK: bool = true;
 
 /// What the gallery keeps between view runs: a view re-runs on every commit.
 struct Handles {
@@ -55,10 +51,10 @@ thread_local! {
 /// The motion section: press feedback, hover fill, hover swap and hover slots.
 pub fn gallery() -> El {
     HANDLES.with(|h| {
-        let theme = tok::theme(DARK);
+        let theme = use_theme();
         col()
             .gap(14.0)
-            .child(heading("Motion", theme.text))
+            .child(heading("Motion", theme.text_primary))
             .child(mode_switch(&theme))
             .child(section(
                 "Press: the dip and the spring back",
@@ -79,19 +75,19 @@ pub fn gallery() -> El {
 }
 
 fn heading(label: &str, color: Color) -> El {
-    text(label).font(type_::LABEL).color(color)
+    text(label).font(font(TypeSize::Caption)).color(color)
 }
 
 fn section(title: &str, color: Color, body: El) -> El {
     col()
         .gap(8.0)
-        .child(text(title).font(type_::LABEL).color(color))
+        .child(text(title).font(font(TypeSize::Caption)).color(color))
         .child(body)
 }
 
 /// A plate that flips Still and Bounce on release; `press_motion` and Reduce Motion read out
 /// next to it.
-fn mode_switch(theme: &tok::Theme) -> El {
+fn mode_switch(theme: &Theme) -> El {
     let label = format!(
         "Press motion: {}   Reduce Motion: {}",
         if press_motion() == PressMotion::Bounce {
@@ -105,23 +101,28 @@ fn mode_switch(theme: &tok::Theme) -> El {
             None => "unknown",
         },
     );
-    let plate = plate(theme.control_off, 130.0, 28.0, "Switch motion", theme.text).on_drag_any(
-        |drag, tx| {
-            if drag.phase == Phase::Up && !drag.cancelled() {
-                set_press_motion(if press_motion() == PressMotion::Bounce {
-                    PressMotion::Still
-                } else {
-                    PressMotion::Bounce
-                });
-                tx.animated();
-            }
-        },
-    );
-    row()
-        .gap(12.0)
-        .items_center()
-        .child(plate)
-        .child(text(label).font(type_::LABEL).color(theme.text_secondary))
+    let plate = plate(
+        theme.url_pill,
+        130.0,
+        28.0,
+        "Switch motion",
+        theme.text_primary,
+    )
+    .on_drag_any(|drag, tx| {
+        if drag.phase == Phase::Up && !drag.cancelled() {
+            set_press_motion(if press_motion() == PressMotion::Bounce {
+                PressMotion::Still
+            } else {
+                PressMotion::Bounce
+            });
+            tx.animated();
+        }
+    });
+    row().gap(12.0).items_center().child(plate).child(
+        text(label)
+            .font(font(TypeSize::Caption))
+            .color(theme.text_secondary),
+    )
 }
 
 fn plate(fill: Color, w: f32, h: f32, label: &str, color: Color) -> El {
@@ -130,13 +131,13 @@ fn plate(fill: Color, w: f32, h: f32, label: &str, color: Color) -> El {
         .radius(8.0)
         .fill(fill)
         .center()
-        .child(text(label).font(type_::LABEL).color(color))
+        .child(text(label).font(font(TypeSize::Caption)).color(color))
 }
 
-fn press_row(h: &Handles, theme: &tok::Theme) -> El {
+fn press_row(h: &Handles, theme: &Theme) -> El {
     let squished = |press: &Press, kind: SquishKind, label: &str, w: f32, ht: f32| {
         squish(
-            plate(theme.card, w, ht, label, theme.text).border(1.0, theme.card_border),
+            plate(theme.card, w, ht, label, theme.text_primary).border(1.0, theme.card_edge),
             Some(kind),
             press,
         )
@@ -145,11 +146,11 @@ fn press_row(h: &Handles, theme: &tok::Theme) -> El {
         .gap(12.0)
         .items_center()
         .child(press_scale(
-            plate(theme.control_off, 28.0, 28.0, "A", theme.text),
+            plate(theme.url_pill, 28.0, 28.0, "A", theme.text_primary),
             &h.icon,
         ))
         .child(press_scale(
-            plate(theme.control_off, 110.0, 28.0, "Control", theme.text),
+            plate(theme.url_pill, 110.0, 28.0, "Control", theme.text_primary),
             &h.control,
         ))
         .child(squished(&h.row, SquishKind::Row, "Row", 150.0, 30.0))
@@ -160,7 +161,7 @@ fn press_row(h: &Handles, theme: &tok::Theme) -> El {
             } else {
                 "still: rows and tiles stay"
             })
-            .font(type_::LABEL)
+            .font(font(TypeSize::Caption))
             .color(theme.text_secondary),
         )
 }
@@ -173,22 +174,29 @@ fn hover_cell(el: El, cell: &Rc<Cell<bool>>) -> El {
     })
 }
 
-fn fill_row(h: &Handles, theme: &tok::Theme) -> El {
+fn fill_row(h: &Handles, theme: &Theme) -> El {
     let fill = hover_cell(
-        plate(theme.control_off, 130.0, 32.0, "Hover fill", theme.text).child(
+        plate(
+            theme.url_pill,
+            130.0,
+            32.0,
+            "Hover fill",
+            theme.text_primary,
+        )
+        .child(
             hover_fill()
                 .shown(h.fill_hovered.get())
-                .color(theme.hover)
+                .color(theme.row_hover)
                 .radius(8.0)
                 .build(),
         ),
         &h.fill_hovered,
     );
     let swap = hover_cell(
-        plate(theme.card, 130.0, 32.0, "Hover swap", theme.text).child(
+        plate(theme.card, 130.0, 32.0, "Hover swap", theme.text_primary).child(
             hover_swap(Some(theme.card))
                 .shown(h.swap_hovered.get())
-                .color(theme.press)
+                .color(theme.tab_pressed)
                 .radius(8.0)
                 .build(),
         ),
@@ -202,12 +210,15 @@ fn slot_row(
     hovered: &Rc<Cell<bool>>,
     state: &Slot,
     reserve: Reserve,
-    theme: &tok::Theme,
+    theme: &Theme,
 ) -> El {
     state.borrow_mut().hovered = hovered.get();
-    let close = plate(theme.press, 18.0, 18.0, "x", theme.text);
-    let at_rest = (reserve == Reserve::Always)
-        .then(|| text("o").font(type_::LABEL).color(theme.text_secondary));
+    let close = plate(theme.tab_pressed, 18.0, 18.0, "x", theme.text_primary);
+    let at_rest = (reserve == Reserve::Always).then(|| {
+        text("o")
+            .font(font(TypeSize::Caption))
+            .color(theme.text_secondary)
+    });
     let frame = slot(
         state,
         Width::Fixed(HOVER_SLOT_WIDTH),
@@ -223,12 +234,17 @@ fn slot_row(
         .radius(6.0)
         .fill(theme.card)
         .items_center()
-        .child(text(label).font(type_::LABEL).color(theme.text).grow(1.0))
+        .child(
+            text(label)
+                .font(font(TypeSize::Caption))
+                .color(theme.text_primary)
+                .grow(1.0),
+        )
         .children(frame);
     hover_cell(tab, hovered)
 }
 
-fn slot_rows(h: &Handles, theme: &tok::Theme) -> El {
+fn slot_rows(h: &Handles, theme: &Theme) -> El {
     col()
         .gap(8.0)
         .child(slot_row(

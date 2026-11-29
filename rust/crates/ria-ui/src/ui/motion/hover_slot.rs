@@ -17,10 +17,11 @@
 use std::cell::RefCell;
 use std::rc::Rc;
 
+use crate::ui::theme::icon_button;
 use rune::{Anim, El, row};
 
 /// `HOVER_SLOT_WIDTH` (`HoverSlot.tsx:5`): Ardia's `iconButton.s.box`.
-pub const HOVER_SLOT_WIDTH: f32 = 22.0;
+pub const HOVER_SLOT_WIDTH: f32 = icon_button::S.box_;
 
 /// `reserve` (`HoverSlot.tsx:12-13`): whether the frame keeps the control's width at rest.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -55,6 +56,24 @@ pub struct SlotState {
 /// The handle a view keeps between runs.
 pub type Slot = Rc<RefCell<SlotState>>;
 
+/// The least width of the frame: the control's width while it is reserved or shown, else none.
+fn frame_width(state: &Slot, width: Width, reserve: Reserve, shown: bool) -> f32 {
+    if reserve != Reserve::Always && !shown {
+        return 0.0;
+    }
+    match width {
+        Width::Fixed(w) => w,
+        Width::Content => state.borrow().content_width,
+    }
+}
+
+fn justify(frame: El, align: Align) -> El {
+    match align {
+        Align::End => frame.justify_end(),
+        Align::Start => frame.justify_start(),
+    }
+}
+
 /// `HoverSlot` (`HoverSlot.tsx:16-47`). `None` is `return null` for a slot that reserves on
 /// hover, shows nothing at rest, and has nothing to hold.
 pub fn slot(
@@ -69,25 +88,13 @@ pub fn slot(
     if reserve == Reserve::Hover && !shown && rest.is_none() {
         return None;
     }
-    let min_w = match width {
-        Width::Fixed(w) => w,
-        Width::Content => state.borrow().content_width,
-    };
-    let min_w = if reserve == Reserve::Always || shown {
-        min_w
-    } else {
-        0.0
-    };
+    let min_w = frame_width(state, width, reserve, shown);
     let mut frame = row()
         .min_w(min_w)
         .self_stretch()
         .items_center()
         .trace_name(trace_name(reserve, align));
-    frame = if align == Align::End {
-        frame.justify_end()
-    } else {
-        frame.justify_start()
-    };
+    frame = justify(frame, align);
     if let Some(rest) = rest {
         frame = frame.child(rest_layer(shown, rest));
     }

@@ -146,9 +146,9 @@ fn squeeze(beside: &[&Opening], was: Frame, now: Frame) -> Option<f32> {
     let before = beside.iter().any(|o| {
         o.side == Align::Start && near(right(o.was), was[0]) && near(right(o.now), now[0])
     });
-    let after = beside.iter().any(|o| {
-        o.side == Align::End && near(o.was[0], right(was)) && near(o.now[0], right(now))
-    });
+    let after = beside
+        .iter()
+        .any(|o| o.side == Align::End && near(o.was[0], right(was)) && near(o.now[0], right(now)));
     let dw = -dx + dw;
     let fits = near(now[0] - was[0], dx) && near(now[2] - was[2], dw);
     ((before || after) && fits).then_some(dx)
