@@ -12,7 +12,8 @@
 
 use rune::El;
 
-use super::state::{StripUi, with_chips};
+use super::placeholder_chips::with_chips;
+use super::state::StripUi;
 
 /// The pointer entered (`inside`) or left the chip `id`. Off stage the strip takes no hover.
 pub fn follow_hover(ui: &mut StripUi, id: &str, inside: bool) {

@@ -14,7 +14,7 @@
 
 use rune::{Color, El, el};
 
-use super::{
+use super::tokens::{
     CHIP_HAIRLINE, FLARE, ITEM_HEIGHT, ITEM_TOP, RIM_HEIGHT, RIM_WIDTH, TAB_TOP, TOP_STRIP_HEIGHT,
     band_spring, tab_radius,
 };

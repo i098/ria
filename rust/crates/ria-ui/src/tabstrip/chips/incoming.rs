@@ -12,7 +12,7 @@
 
 use rune::{El, el};
 
-use super::{GAP, INCOMING_GAP_MS, TOP_STRIP_HEIGHT};
+use super::tokens::{GAP, INCOMING_GAP_MS, TOP_STRIP_HEIGHT};
 use crate::ui::floating::timing_spring;
 
 /// The gap at a slot: `width` wide when `open`, else nothing, with the chip gap folded away.

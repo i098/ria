@@ -19,13 +19,15 @@
 
 use rune::{El, PopupItem, PopupMenu, Tx, row};
 
-use super::state::{PlaceholderChips, with_chips};
-use super::{GAP, ITEM_HEIGHT, ITEM_TOP, NEW_TAB_ICON, reorder_spring, tab_radius};
+use super::placeholder_chips::with_chips;
+use super::state::PlaceholderChips;
+use super::tokens::{GAP, ITEM_HEIGHT, ITEM_TOP, NEW_TAB_ICON, reorder_spring, tab_radius};
 use crate::commands::catalog::Cmd;
 use crate::commands::shortcuts::with_shortcut;
 use crate::host::Host;
 use crate::route::Route;
-use crate::ui::controls::{ButtonHit, ClickModifiers, IconButton, IconPalette};
+use crate::ui::controls::button::IconButton;
+use crate::ui::controls::{ButtonHit, ClickModifiers, IconPalette};
 use crate::ui::theme::{RadiusName, Theme, icon_button, radius};
 
 const OVERFLOW_KEY: &str = "tab-strip-overflow";

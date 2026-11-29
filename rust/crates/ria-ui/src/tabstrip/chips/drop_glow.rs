@@ -12,7 +12,7 @@
 
 use rune::{Anim, Curve, El, el};
 
-use super::{DROP_GLOW_MS, DROP_RING_WIDTH};
+use super::tokens::{DROP_GLOW_MS, DROP_RING_WIDTH};
 use crate::ui::motion::{curve, reduce_motion};
 use crate::ui::theme::Theme;
 

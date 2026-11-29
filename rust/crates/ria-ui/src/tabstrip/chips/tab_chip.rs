@@ -37,9 +37,10 @@ use rune::{Anim, Color, Curve, Drag, El, Phase, Transition, Tx, el, row, text};
 
 use super::hover::hover_props;
 use super::hover_card::{card_hover, chip_pressed};
+use super::placeholder_chips::with_chips;
 use super::selected_tab::selected_tab;
-use super::state::{ChipDrag, ChipStore, StripUi, with_chips};
-use super::{
+use super::state::{ChipDrag, ChipStore, StripUi};
+use super::tokens::{
     AUDIO_BADGE, CHIP_LABEL_GAP, CHIP_PAD_LEFT, CHIP_PAD_RIGHT, CLOSE_MIN_CHIP, FAVICON,
     GROUP_TRAY_ALPHA, ITEM_HEIGHT, ITEM_TOP, LIFT_SLOP, TITLE_FADE_MAX, TITLE_FADE_MIN,
     TITLE_MIN_CHIP, TOGGLE_MS, TOP_STRIP_HEIGHT, tab_radius,
@@ -53,7 +54,8 @@ use crate::sidebar::kit::tokens::{
 };
 use crate::sidebar::rows::Muted;
 use crate::sidebar::rows::placeholder::CloseControl;
-use crate::ui::controls::{IconButton, IconSize};
+use crate::ui::controls::IconSize;
+use crate::ui::controls::button::IconButton;
 use crate::ui::floating::timing_spring;
 use crate::ui::motion::press::button_motion;
 use crate::ui::motion::{curve, hover_fill, reduce_motion};
@@ -199,7 +201,7 @@ fn drag_chip(id: &str, d: &Drag, tx: &mut Tx) {
                 let ids = c.ids();
                 let widths: Vec<f32> = ids.iter().map(|id| c.width(id)).collect();
                 if let Some(from) = ids.iter().position(|t| t == id) {
-                    c.move_to(id, drop_index(&widths, super::GAP, from, drag.dx));
+                    c.move_to(id, drop_index(&widths, super::tokens::GAP, from, drag.dx));
                 }
             }
         }
@@ -295,17 +297,19 @@ pub fn tab_chip<S: 'static>(on_tint: &Rc<Theme>, f: &ChipFacts) -> El {
     with_theme_override(theme.clone(), || chip_body::<S>(&theme, f))
 }
 
-fn chip_body<S: 'static>(theme: &Rc<Theme>, f: &ChipFacts) -> El {
-    let id = f.tab.id.as_str();
-    let width = f.width;
-    let dragged = f.drag.is_some();
-    let compact = !f.active && !f.tuck && width < TITLE_MIN_CHIP;
-    let fade = ((width - CHIP_PAD_LEFT - FAVICON - CHIP_LABEL_GAP - CHIP_PAD_RIGHT) / 3.0)
-        .clamp(TITLE_FADE_MIN, TITLE_FADE_MAX);
-    let closable = f.active || f.tuck || width >= CLOSE_MIN_CHIP;
+/// The colours of a chip: the site band of a selected chip, the ink of its text, the ink of its buttons, and the
+/// plate under its close button.
+struct ChipInk {
+    band: Option<Color>,
+    text: Color,
+    button: Color,
+    plate: Color,
+}
+
+fn chip_ink(theme: &Rc<Theme>, f: &ChipFacts) -> ChipInk {
     let palette = toolbar_palette(theme, f.site);
     let band = palette.background.filter(|_| f.active && !f.floating);
-    let ink = match band {
+    let text = match band {
         Some(_) => palette.text,
         None if f.active => theme.tab_selected_text,
         None => theme.text_tab,
@@ -319,11 +323,21 @@ fn chip_body<S: 'static>(theme: &Rc<Theme>, f: &ChipFacts) -> El {
             over(group_tray(f.group, &tokens), theme.window_tint[0]),
         ),
     };
-    let r = tab_radius();
-    let audio = f.playing || f.mute.is_some();
-    let closing = !compact && f.hovered && closable;
+    ChipInk {
+        band,
+        text,
+        button: if band.is_some() {
+            palette.icon
+        } else {
+            theme.text_tab
+        },
+        plate,
+    }
+}
 
-    let mut icon = el().size(FAVICON, FAVICON).inert().child(tab_icon(
+/// The favicon, with the audio badge of a compact chip at its corner.
+fn chip_icon(theme: &Theme, f: &ChipFacts, ink: &ChipInk, badge: bool) -> El {
+    let icon = el().size(FAVICON, FAVICON).inert().child(tab_icon(
         theme,
         &Favicons::themed(theme.dark),
         &TabIcon {
@@ -331,15 +345,54 @@ fn chip_body<S: 'static>(theme: &Rc<Theme>, f: &ChipFacts) -> El {
             url: f.tab.url.clone(),
             favicon: f.tab.favicon.clone(),
             icon: f.tab.custom_icon.clone(),
-            color: f.active.then_some(ink),
+            color: f.active.then_some(ink.text),
             profile_id: Some(f.tab.profile_id.clone()),
             ..TabIcon::default()
         },
     ));
-    if compact && audio {
-        icon = icon.child(audio_badge(f.mute, theme.text_tab, theme.window_tint[0]));
+    if badge {
+        icon.child(audio_badge(f.mute, theme.text_tab, theme.window_tint[0]))
+    } else {
+        icon
     }
+}
 
+/// The close button, or the minus of a grouped member, on the plate of the chip at its trailing edge.
+fn close_button<S: 'static>(theme: &Theme, f: &ChipFacts, ink: &ChipInk) -> El {
+    let id = f.tab.id.clone();
+    let lit = with_chips(|c| c.ui.lit(&format!("tab-chip-close-{id}")));
+    let (icon, tip) = if f.tuck {
+        ("minus", "Hide in Group".to_owned())
+    } else {
+        (f.close.icon, f.close.tooltip.clone())
+    };
+    let mut button = IconButton::new(icon).size(IconSize::Xs).tooltip(tip);
+    if ink.band.is_some() {
+        button = button.color(ink.button);
+    }
+    let tuck = f.tuck;
+    let button = button.build(
+        theme,
+        &lit,
+        move |_: &mut S, _| with_chips(|c| if tuck { c.tuck(&id) } else { c.close(&id) }),
+        None,
+    );
+    el().pin(None, Some(0.0), Some(CHIP_PAD_RIGHT), Some(0.0))
+        .center_y()
+        .child(
+            el().radius(radius(RadiusName::Control))
+                .fill(ink.plate)
+                .child(button),
+        )
+}
+
+/// `ItemRow`: the 32-point row of the chip, with its hover and press fills and its parts.
+fn chip_item<S: 'static>(theme: &Theme, f: &ChipFacts, ink: &ChipInk) -> El {
+    let width = f.width;
+    let compact = !f.active && !f.tuck && width < TITLE_MIN_CHIP;
+    let closing = !compact && f.hovered && (f.active || f.tuck || width >= CLOSE_MIN_CHIP);
+    let audio = f.playing || f.mute.is_some();
+    let r = tab_radius();
     let inset = compact.then(|| (width - FAVICON) / 2.0);
     let mut item = row()
         .pin(Some(0.0), Some(ITEM_TOP), Some(0.0), None)
@@ -350,113 +403,93 @@ fn chip_body<S: 'static>(theme: &Rc<Theme>, f: &ChipFacts) -> El {
         .radius(r)
         .child(
             hover_fill()
-                .shown((f.hovered || dragged) && !f.active)
+                .shown((f.hovered || f.drag.is_some()) && !f.active)
                 .color(theme.tab_hover)
                 .radius(r)
                 .build(),
         )
-        .child(icon);
+        .child(chip_icon(theme, f, ink, compact && audio));
     if !f.active {
         item = item.press(theme.tab_pressed);
     }
-    if !compact && audio {
-        let color = if band.is_some() {
-            palette.icon
-        } else {
-            theme.text_tab
-        };
-        item = item.child(mute_toggle::<S>(id, f.mute, color));
+    if compact {
+        return item;
     }
-    if !compact {
-        let mute_room = if audio { CHIP_LABEL_GAP + FAVICON } else { 0.0 };
-        let room = width - CHIP_PAD_LEFT - FAVICON - CHIP_LABEL_GAP - CHIP_PAD_RIGHT - mute_room;
-        item = item.child(title(f, ink, fade, room.max(0.0)));
+    if audio {
+        item = item.child(mute_toggle::<S>(&f.tab.id, f.mute, ink.button));
     }
-    if !compact && !closing {
-        item = item.children(unread_count(theme.dark, f.unread.as_ref(), Some(&hex(ink))));
-    }
+    let bare = width - CHIP_PAD_LEFT - FAVICON - CHIP_LABEL_GAP - CHIP_PAD_RIGHT;
+    let fade = (bare / 3.0).clamp(TITLE_FADE_MIN, TITLE_FADE_MAX);
+    let mute_room = if audio { CHIP_LABEL_GAP + FAVICON } else { 0.0 };
+    item = item.child(title(f, ink.text, fade, (bare - mute_room).max(0.0)));
     if closing {
-        let lit = with_chips(|c| c.ui.lit(&format!("tab-chip-close-{id}")));
-        let (icon, tip) = if f.tuck {
-            ("minus", "Hide in Group".to_owned())
-        } else {
-            (f.close.icon, f.close.tooltip.clone())
-        };
-        let mut button = IconButton::new(icon).size(IconSize::Xs).tooltip(tip);
-        if band.is_some() {
-            button = button.color(palette.icon);
-        }
-        let tuck = f.tuck;
-        let target = id.to_owned();
-        let button = button.build(
-            theme,
-            &lit,
-            move |_: &mut S, _| {
-                with_chips(|c| {
-                    if tuck {
-                        c.tuck(&target)
-                    } else {
-                        c.close(&target)
-                    }
-                })
-            },
-            None,
-        );
-        item = item.child(
-            el().pin(None, Some(0.0), Some(CHIP_PAD_RIGHT), Some(0.0))
-                .center_y()
-                .child(
-                    el().radius(radius(RadiusName::Control))
-                        .fill(plate)
-                        .child(button),
-                ),
-        );
+        item.child(close_button::<S>(theme, f, ink))
+    } else {
+        item.children(unread_count(
+            theme.dark,
+            f.unread.as_ref(),
+            Some(&hex(ink.text)),
+        ))
     }
+}
 
+/// The motion of a chip: the press scale, the cross fade, and the width ease or step.
+fn chip_motion(chip: El, f: &ChipFacts) -> El {
     let (scale, scale_anim) = with_chips(|c| {
         let press =
-            c.ui.press(&chip_key(id), button_motion::CONTROL_PRESS_SCALE);
+            c.ui.press(&chip_key(&f.tab.id), button_motion::CONTROL_PRESS_SCALE);
         let press = press.borrow();
         (press.scale(), press.anim())
     });
-    let instant = !f.animate_width || reduce_motion() != Some(false);
-    let fade_anim = if reduce_motion() != Some(false) {
+    let reduced = reduce_motion() != Some(false);
+    let fade = if reduced {
         Anim::INSTANT
     } else {
         Anim::new(Curve::tween(TOGGLE_MS / 1000.0, curve::ENTER.easing()))
     };
-    let select = id.to_owned();
-    let drag = id.to_owned();
+    let chip = chip
+        .scale(scale)
+        .scale_motion(scale_anim)
+        .opacity(if f.crossed { 0.0 } else { 1.0 })
+        .opacity_motion(fade);
+    let chip = if reduced || !f.animate_width {
+        chip.instant_changes()
+    } else {
+        chip.motion(timing_spring(TOGGLE_MS))
+    };
+    match f.drag {
+        Some(dx) => chip.offset(dx, 0.0).offset_motion(Anim::INSTANT).raise(),
+        None => chip,
+    }
+}
+
+fn chip_body<S: 'static>(theme: &Rc<Theme>, f: &ChipFacts) -> El {
+    let id = f.tab.id.as_str();
+    let ink = chip_ink(theme, f);
+    let dragged = f.drag.is_some();
     let mut chip = el()
         .key(chip_key(id))
-        .w(width)
+        .w(f.width)
         .h(TOP_STRIP_HEIGHT)
         .role("tab")
         .label(f.tab.title.clone())
         .checked(f.active);
     if f.active {
-        chip = chip.child(selected_tab(
-            theme,
-            width,
-            if dragged { None } else { band },
-            dragged,
-            f.floating,
-        ));
+        let band = if dragged { None } else { ink.band };
+        chip = chip.child(selected_tab(theme, f.width, band, dragged, f.floating));
     } else if dragged {
         chip = chip.child(
             el().absolute(0.0, ITEM_TOP)
-                .size(width, ITEM_HEIGHT)
-                .radius(r)
+                .size(f.width, ITEM_HEIGHT)
+                .radius(tab_radius())
                 .fill(theme.window_tint[0])
                 .inert(),
         );
     }
-    chip = chip
-        .child(item)
-        .scale(scale)
-        .scale_motion(scale_anim)
-        .opacity(if f.crossed { 0.0 } else { 1.0 })
-        .opacity_motion(fade_anim)
+    let select = id.to_owned();
+    let drag = id.to_owned();
+    let chip = chip
+        .child(chip_item::<S>(theme, f, &ink))
         .on_press(move |_: &mut S| {
             with_chips(|c| {
                 c.select(&select);
@@ -464,15 +497,7 @@ fn chip_body<S: 'static>(theme: &Rc<Theme>, f: &ChipFacts) -> El {
             })
         })
         .on_drag(move |_: &mut S, d: &mut Drag, tx: &mut Tx| drag_chip(&drag, d, tx));
-    chip = if instant {
-        chip.instant_changes()
-    } else {
-        chip.motion(timing_spring(TOGGLE_MS))
-    };
-    if let Some(dx) = f.drag {
-        chip = chip.offset(dx, 0.0).offset_motion(Anim::INSTANT).raise();
-    }
-    let chip = hover_props::<S>(chip, id);
+    let chip = hover_props::<S>(chip_motion(chip, f), id);
     card_hover::<S>(el().child(chip), id)
 }
 

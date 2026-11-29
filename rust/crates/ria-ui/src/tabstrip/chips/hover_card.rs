@@ -17,8 +17,9 @@ use std::time::Duration;
 
 use rune::{El, SpringPair, Transition, el};
 
-use super::state::{StripUi, with_chips};
-use super::{STRIP_CARD_GAP, STRIP_CARD_MARGIN, STRIP_CARD_WIDTH};
+use super::placeholder_chips::with_chips;
+use super::state::StripUi;
+use super::tokens::{STRIP_CARD_GAP, STRIP_CARD_MARGIN, STRIP_CARD_WIDTH};
 use crate::sidebar::hover_card::placeholder::CardTab;
 use crate::sidebar::hover_card::summary::summary;
 use crate::sidebar::kit::hover::HOVER_CARD_FADE_MS;

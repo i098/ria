@@ -12,7 +12,7 @@
 
 use rune::{El, Spring, SpringPair, Transition};
 
-use super::FADE_IN_MS;
+use super::tokens::FADE_IN_MS;
 use crate::ui::floating::timing_spring;
 
 /// The entrance of a part that fades in.

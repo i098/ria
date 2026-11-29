@@ -8,7 +8,6 @@
 //! [`PlaceholderChips`] without a change in a view. The strip interaction state (hover, card, drag, press) is
 //! [`StripUi`]: Ardia keeps it in `state/tabs/stripHover.ts` and `state/drag/tabDrag.ts`.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
 
 use ria_state::shared::unread::Unread;
@@ -199,7 +198,7 @@ impl PlaceholderChips {
                 profile_id: "default".into(),
                 ..CardTab::default()
             },
-            width: super::MAX_CHIP,
+            width: super::tokens::MAX_CHIP,
             ..ChipTab::default()
         });
         self.active = id;
@@ -267,62 +266,5 @@ impl ChipStore for PlaceholderChips {
     }
     fn tuckable(&self, id: &str) -> bool {
         self.group_colour(id).is_some()
-    }
-}
-
-thread_local! {
-    static CHIPS: RefCell<Option<PlaceholderChips>> = const { RefCell::new(None) };
-}
-
-/// Run `f` on the store of this thread; the first call fills it with the placeholder chips.
-pub fn with_chips<T>(f: impl FnOnce(&mut PlaceholderChips) -> T) -> T {
-    CHIPS.with(|chips| {
-        let mut chips = chips.borrow_mut();
-        f(chips.get_or_insert_with(super::placeholder_chips::placeholder_chips))
-    })
-}
-
-#[cfg(test)]
-mod tests {
-    use super::*;
-
-    fn store() -> PlaceholderChips {
-        super::super::placeholder_chips::placeholder_chips()
-    }
-
-    #[test]
-    fn closing_the_active_tab_activates_its_right_neighbour_and_restore_puts_it_back() {
-        let mut s = store();
-        let ids = s.ids();
-        let active = s.active.clone();
-        let at = ids.iter().position(|id| *id == active).unwrap();
-        s.close(&active);
-        assert_eq!(s.active, ids[at + 1]);
-        assert!(!s.ids().contains(&active));
-        s.restore(s.closed.len() - 1);
-        assert_eq!(s.ids(), ids);
-        assert_eq!(s.active, active);
-    }
-
-    #[test]
-    fn the_mute_toggle_unmutes_a_muted_tab_and_mutes_a_playing_one() {
-        let mut s = store();
-        let muted = s
-            .ids()
-            .into_iter()
-            .find(|id| s.mute_state(id).is_some())
-            .unwrap();
-        s.toggle_mute(&muted);
-        assert_eq!(s.mute_state(&muted), None);
-        s.toggle_mute(&muted);
-        assert_eq!(s.mute_state(&muted), Some(Muted::Tab));
-    }
-
-    #[test]
-    fn an_offstage_strip_reports_no_hover() {
-        let mut s = store();
-        s.ui.hover = Some(s.active.clone());
-        s.ui.on_stage = false;
-        assert_eq!(s.chip_hover(), None);
     }
 }
