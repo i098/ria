@@ -1,11 +1,14 @@
 // Ria original, no Ardia source.
-// scaffold stub: the issue of this screen replaces this file.
 
-use rune::{Cx, El, el};
+//! Peek (issue #306), Ardia's `components/peek/`: the overlay of the peeks of a window ([`overlay`]), its geometry
+//! ([`geometry`]), the top of its page ([`page_top`]), the mark on a tab with a peek open ([`mark`]) and the tokens
+//! ([`tokens`]). The shell draws [`view`] in the overlay layer for `Route::Peek`.
 
-use crate::host::Host;
+pub mod geometry;
+pub mod mark;
+pub mod overlay;
+pub mod page_top;
+pub mod tokens;
 
-/// The screen of this module. It draws nothing until its issue replaces the stub.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
-    el()
-}
+pub use mark::peek_mark;
+pub use overlay::view;
