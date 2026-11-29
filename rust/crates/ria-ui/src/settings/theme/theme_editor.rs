@@ -617,7 +617,11 @@ impl<S: 'static> ThemeEditor<S> {
         if let Some(full) = &self.full {
             controls = controls.child(self.appearance_row(full));
         }
-        row().gap(space::XL).child(self.stops()).child(controls)
+        row()
+            .w_full()
+            .gap(space::XL)
+            .child(self.stops())
+            .child(controls)
     }
 
     /// The noise texture popup (ThemeEditor.tsx:266-271): choosing one lifts no noise to 0.5.

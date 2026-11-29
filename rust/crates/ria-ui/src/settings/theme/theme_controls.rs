@@ -413,7 +413,8 @@ pub fn labelled(label: &str, child: El) -> El {
 fn amount_bar(value: f64) -> El {
     let theme = use_theme();
     let roles = &theme.roles;
-    el().h(4.0)
+    el().w_full()
+        .h(4.0)
         .radius(capsule(4.0))
         .fill(roles.switch_off)
         .child(
@@ -482,6 +483,7 @@ impl<S: 'static> Slider<S> {
             return labelled(&self.label, body);
         }
         row()
+            .w_full()
             .gap(space::ML)
             .items_center()
             .child(
