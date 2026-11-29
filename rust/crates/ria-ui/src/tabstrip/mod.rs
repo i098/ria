@@ -2,4 +2,5 @@
 //! The modules of the top tab strip.
 
 pub mod chips;
+pub mod pinned;
 pub mod surface;
