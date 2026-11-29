@@ -6,20 +6,18 @@
 //! to the tab's row.
 //!
 //! Changes from Ardia:
-//! - The card's shell is the media background on the panel radius. shortcut: Ardia's `HoverCard` (floating
-//!   layers, #226) is not on main yet; wrap the card in it when it lands.
+//! - The card is the kit's `hover_card` at the mini player's height.
 //! - The owner of the hover store dismisses the card: `on_back` runs after the tab is selected. `devRegister` is
 //!   not ported.
 
 use ria_state::sidebar::Anchor;
-use rune::{El, el};
+use rune::El;
 
 use super::fixture::{self, MediaTab};
 use super::mini_player::{MINI_PLAYER_HEIGHT, MINI_PLAYER_WIDTH, mini_player};
-use super::tokens::media_tokens;
 use crate::host::Host;
 use crate::sidebar::kit::hover::{HoverCardBox, HoverCardFrame, hover_card_origin};
-use crate::ui::theme::look::{RadiusName, radius};
+use crate::ui::floating::hover_card;
 
 /// `useShowsMiniPlayer` (`HoverPlayer.tsx:11-18`).
 pub fn shows_mini_player(tab_id: &str) -> bool {
@@ -42,10 +40,7 @@ pub fn hover_player<S: Host>(
         fixture::write(|p| p.back_to_tab(&id));
         on_back(s);
     })?;
-    let card = el()
-        .size(MINI_PLAYER_WIDTH, MINI_PLAYER_HEIGHT)
-        .radius(radius(RadiusName::Panel))
-        .fill(media_tokens().background);
+    let card = hover_card(MINI_PLAYER_WIDTH, None).h(MINI_PLAYER_HEIGHT);
     let card = match hover_card_origin(anchor, frame) {
         HoverCardBox::Left { left, top } => card.pin(Some(left), Some(top), None, None),
         HoverCardBox::Right { right, top } => card.pin(None, Some(top), Some(right), None),

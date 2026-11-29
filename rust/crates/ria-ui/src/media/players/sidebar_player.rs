@@ -11,8 +11,7 @@
 //!   waits `COLLAPSE_DELAY_MS` as an animation delay instead of a timer.
 //! - The slot takes the expanded height as soon as the player expands, and the panel's mask carries the motion,
 //!   so the list never stays under the player. Ardia keeps the row height until the expansion lands.
-//! - The panel is the plain fill of `Panel` (`ui/Panel.tsx:31-47`); its glass form waits for the floating
-//!   layers (#226).
+//! - The panel is the kit's `Panel`, or its glass fill when the look turns pane glass on (`SidebarPlayer.tsx:317-323`).
 //! - The player reads the seek drag from the session (`SessionLive::drag`), where Ardia lifts `onDragging`.
 
 use std::cell::RefCell;
@@ -31,13 +30,14 @@ use crate::host::Host;
 use crate::sidebar::kit::tokens::sidebar_tokens;
 use crate::ui::controls::button::{IconButton, Lit};
 use crate::ui::controls::{ClickModifiers, IconSize};
+use crate::ui::floating::{GlassFill, GlassState, GlassSurface, Panel, use_glass};
 use crate::ui::motion::motion::curve;
 use crate::ui::motion::press::{button_motion, press_scale};
 use crate::ui::motion::reduce_motion;
 use crate::ui::primitives::{dot, symbol};
 use crate::ui::theme::look::{RadiusName, TypeSize, WeightName, radius, text_style, weight};
 use crate::ui::theme::scope::use_theme;
-use crate::ui::theme::tokens::{hairline, space};
+use crate::ui::theme::tokens::space;
 
 const ROW_HEIGHT: f32 = 40.0;
 const ROW_INSET: f32 = space::S;
@@ -156,18 +156,30 @@ pub fn sidebar_player<S: Host>(
     let slot = if want { EXPANDED_HEIGHT } else { ROW_HEIGHT };
     let r = radius(RadiusName::Panel);
     let motion = stage(want, 0.0, 1.0);
-    let panel = el()
+    let fill = if want {
+        tokens.group_fill_emphasized
+    } else {
+        tokens.group_fill
+    };
+    let panel = if use_glass(GlassSurface::Panes) {
+        GlassFill::new(r)
+            .state(if want {
+                GlassState::Lit
+            } else {
+                GlassState::Rest
+            })
+            .build(&theme)
+    } else {
+        Panel::new(r)
+            .fill(fill)
+            .border(Some(tokens.group_stroke))
+            .build()
+    };
+    let panel = panel
         .pin(Some(0.0), Some(0.0), None, None)
         .size(width, EXPANDED_HEIGHT)
         .offset(0.0, if want { 0.0 } else { -GROWTH })
         .offset_motion(motion)
-        .fill(if want {
-            tokens.group_fill_emphasized
-        } else {
-            tokens.group_fill
-        })
-        .radius(r)
-        .border(hairline::PANEL, tokens.group_stroke)
         .inert();
     let mut controls = el()
         .pin(Some(0.0), Some(ROW_HEIGHT), None, None)
