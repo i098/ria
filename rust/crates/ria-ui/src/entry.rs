@@ -269,7 +269,11 @@ mod tests {
 
     #[test]
     fn a_chord_finds_its_entry() {
-        let route = |chord: &str| entry_for_chord(Chord::parse(chord).unwrap()).map(Entry::route);
+        let route = |chord: &str| {
+            entry_for_chord(Chord::parse(chord).unwrap())
+                .as_ref()
+                .map(Entry::route)
+        };
         assert_eq!(route("Cmd+,"), Some(Route::Settings));
         assert_eq!(route("Cmd+F"), Some(Route::Find));
         // The home default: Command-T and Command-L are tab actions, so they open the tab's page.

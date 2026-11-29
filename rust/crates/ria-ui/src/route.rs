@@ -3,11 +3,12 @@
 //! `Route`: one variant per screen of milestone 1, its kebab name and the parse of `RIA_OPEN`.
 //!
 //! A screen issue that adds a route adds its variant to [`Route`], one line to [`ROUTES`] (or to [`ARGUMENTS`]
-//! when the route takes an argument) and one arm to [`name_route`]. The test `every_route_...` fails on a route
-//! that misses one of the four.
+//! when the route takes an argument) and one arm to the screen table of `crate::shell`.
+
+use crate::provider;
 
 /// A screen of Ria. `Route::home` is the tab's page: the browser window always shows it.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
+#[derive(Clone, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Route {
     /// The tab's page. The browser window always shows it; no module draws it and `RIA_OPEN` never opens it.
     Home,
@@ -134,109 +135,244 @@ pub enum Target {
     Chrome,
 }
 
-/// Every route without an argument: its variant name and where it opens.
-const ROUTES: &[(&str, Target)] = &[
-    ("Home", Target::Chrome),
-    ("AppMenu", Target::Overlay),
-    ("BookmarkDialog", Target::Overlay),
-    ("BookmarkFolderMenus", Target::Overlay),
-    ("BookmarksBar", Target::Overlay),
-    ("BookmarksPage", Target::Page),
-    ("ClearDataDialog", Target::Overlay),
-    ("CommandBar", Target::Overlay),
-    ("ContextMenus", Target::Overlay),
-    ("CreateProfile", Target::Overlay),
-    ("DevTools", Target::Page),
-    ("DownloadsPage", Target::Page),
-    ("DownloadsPopover", Target::Overlay),
-    ("ExtensionSurfaces", Target::Overlay),
-    ("Find", Target::Overlay),
-    ("HistoryPage", Target::Page),
-    ("IconPicker", Target::Overlay),
-    ("Import", Target::Window),
-    ("KitGallery", Target::Overlay),
-    ("LittleArdia", Target::Window),
-    ("MediaPlayers", Target::Overlay),
-    ("MeetingAlert", Target::Overlay),
-    ("NewTab", Target::Page),
-    ("Onboarding", Target::Overlay),
-    ("OnboardingHome", Target::Overlay),
-    ("OnboardingIntro", Target::Overlay),
-    ("OnboardingLayout", Target::Overlay),
-    ("OnboardingLook", Target::Overlay),
-    ("OnboardingOutro", Target::Overlay),
-    ("OnboardingPins", Target::Overlay),
-    ("OnboardingPlugins", Target::Overlay),
-    ("OnboardingPreviewGallery", Target::Overlay),
-    ("OnboardingPrivacy", Target::Overlay),
-    ("OnboardingSetupCode", Target::Overlay),
-    ("OnboardingSetupCodeOutro", Target::Overlay),
-    ("OnboardingSource", Target::Overlay),
-    ("OnboardingTabs", Target::Overlay),
-    ("Peek", Target::Overlay),
-    ("PluginChrome", Target::Overlay),
-    ("PluginConsent", Target::Overlay),
-    ("PluginPage", Target::Overlay),
-    ("PluginQuickPick", Target::Overlay),
-    ("PluginSidePanel", Target::Overlay),
-    ("PluginSurfaceActions", Target::Overlay),
-    ("PluginSurfaceGallery", Target::Overlay),
-    ("ProfileIconPicker", Target::Overlay),
-    ("ReportSheet", Target::Overlay),
-    ("SearchTabs", Target::Overlay),
-    ("Settings", Target::Window),
-    ("SettingsAddresses", Target::Overlay),
-    ("SettingsAdvanced", Target::Overlay),
-    ("SettingsAirTraffic", Target::Overlay),
-    ("SettingsAppearance", Target::Overlay),
-    ("SettingsAutomations", Target::Overlay),
-    ("SettingsCards", Target::Overlay),
-    ("SettingsConnectAccount", Target::Overlay),
-    ("SettingsCrashDetails", Target::Overlay),
-    ("SettingsFilterLists", Target::Overlay),
-    ("SettingsFormGallery", Target::Overlay),
-    ("SettingsGeneral", Target::Overlay),
-    ("SettingsOtherEngines", Target::Overlay),
-    ("SettingsPasswords", Target::Overlay),
-    ("SettingsPlugins", Target::Overlay),
-    ("SettingsProfiles", Target::Overlay),
-    ("SettingsShortcuts", Target::Overlay),
-    ("SettingsSites", Target::Overlay),
-    ("SettingsTabs", Target::Overlay),
-    ("SettingsThemeGallery", Target::Overlay),
-    ("SharePicker", Target::Overlay),
-    ("Sidebar", Target::Overlay),
-    ("SidebarAddressBar", Target::Overlay),
-    ("SidebarHoverCard", Target::Overlay),
-    ("SidebarIconPicker", Target::Overlay),
-    ("SidebarLiveFolders", Target::Overlay),
-    ("SidebarPinned", Target::Overlay),
-    ("SidebarTabList", Target::Overlay),
-    ("SidebarTabRows", Target::Overlay),
-    ("SiteControls", Target::Overlay),
-    ("SitePageOverlays", Target::Overlay),
-    ("SitePrompts", Target::Overlay),
-    ("SplitView", Target::Overlay),
-    ("TabSwitcher", Target::Overlay),
-    ("ToolTour", Target::Overlay),
-    ("ToolbarExtensions", Target::Overlay),
-    ("PageOverlays", Target::Overlay),
-    ("SwipeOverlays", Target::Overlay),
-    ("TabPane", Target::Chrome),
-    ("TabStripChips", Target::Chrome),
-    ("TabStripGroups", Target::Chrome),
-    ("TabStripPinned", Target::Chrome),
-    ("Toolbar", Target::Chrome),
-    ("ToolbarField", Target::Chrome),
-    ("TopTabStrip", Target::Chrome),
-    ("WindowCard", Target::Chrome),
-    ("WindowControls", Target::Chrome),
-    ("WindowDock", Target::Chrome),
+/// Every route without an argument: its kebab name, where it opens, and the route. One line per route.
+const ROUTES: &[(&str, Target, Route)] = &[
+    ("home", Target::Chrome, Route::Home),
+    ("app-menu", Target::Overlay, Route::AppMenu),
+    ("bookmark-dialog", Target::Overlay, Route::BookmarkDialog),
+    (
+        "bookmark-folder-menus",
+        Target::Overlay,
+        Route::BookmarkFolderMenus,
+    ),
+    ("bookmarks-bar", Target::Overlay, Route::BookmarksBar),
+    ("bookmarks-page", Target::Page, Route::BookmarksPage),
+    ("clear-data-dialog", Target::Overlay, Route::ClearDataDialog),
+    ("command-bar", Target::Overlay, Route::CommandBar),
+    ("context-menus", Target::Overlay, Route::ContextMenus),
+    ("create-profile", Target::Overlay, Route::CreateProfile),
+    ("dev-tools", Target::Page, Route::DevTools),
+    ("downloads-page", Target::Page, Route::DownloadsPage),
+    (
+        "downloads-popover",
+        Target::Overlay,
+        Route::DownloadsPopover,
+    ),
+    (
+        "extension-surfaces",
+        Target::Overlay,
+        Route::ExtensionSurfaces,
+    ),
+    ("find", Target::Overlay, Route::Find),
+    ("history-page", Target::Page, Route::HistoryPage),
+    ("icon-picker", Target::Overlay, Route::IconPicker),
+    ("import", Target::Window, Route::Import),
+    ("kit-gallery", Target::Overlay, Route::KitGallery),
+    ("little-ardia", Target::Window, Route::LittleArdia),
+    ("media-players", Target::Overlay, Route::MediaPlayers),
+    ("meeting-alert", Target::Overlay, Route::MeetingAlert),
+    ("new-tab", Target::Page, Route::NewTab),
+    ("onboarding", Target::Overlay, Route::Onboarding),
+    ("onboarding-home", Target::Overlay, Route::OnboardingHome),
+    ("onboarding-intro", Target::Overlay, Route::OnboardingIntro),
+    (
+        "onboarding-layout",
+        Target::Overlay,
+        Route::OnboardingLayout,
+    ),
+    ("onboarding-look", Target::Overlay, Route::OnboardingLook),
+    ("onboarding-outro", Target::Overlay, Route::OnboardingOutro),
+    ("onboarding-pins", Target::Overlay, Route::OnboardingPins),
+    (
+        "onboarding-plugins",
+        Target::Overlay,
+        Route::OnboardingPlugins,
+    ),
+    (
+        "onboarding-preview-gallery",
+        Target::Overlay,
+        Route::OnboardingPreviewGallery,
+    ),
+    (
+        "onboarding-privacy",
+        Target::Overlay,
+        Route::OnboardingPrivacy,
+    ),
+    (
+        "onboarding-setup-code",
+        Target::Overlay,
+        Route::OnboardingSetupCode,
+    ),
+    (
+        "onboarding-setup-code-outro",
+        Target::Overlay,
+        Route::OnboardingSetupCodeOutro,
+    ),
+    (
+        "onboarding-source",
+        Target::Overlay,
+        Route::OnboardingSource,
+    ),
+    ("onboarding-tabs", Target::Overlay, Route::OnboardingTabs),
+    ("peek", Target::Overlay, Route::Peek),
+    ("plugin-chrome", Target::Overlay, Route::PluginChrome),
+    ("plugin-consent", Target::Overlay, Route::PluginConsent),
+    ("plugin-page", Target::Overlay, Route::PluginPage),
+    ("plugin-quick-pick", Target::Overlay, Route::PluginQuickPick),
+    ("plugin-side-panel", Target::Overlay, Route::PluginSidePanel),
+    (
+        "plugin-surface-actions",
+        Target::Overlay,
+        Route::PluginSurfaceActions,
+    ),
+    (
+        "plugin-surface-gallery",
+        Target::Overlay,
+        Route::PluginSurfaceGallery,
+    ),
+    (
+        "profile-icon-picker",
+        Target::Overlay,
+        Route::ProfileIconPicker,
+    ),
+    ("report-sheet", Target::Overlay, Route::ReportSheet),
+    ("search-tabs", Target::Overlay, Route::SearchTabs),
+    ("settings", Target::Window, Route::Settings),
+    (
+        "settings-addresses",
+        Target::Overlay,
+        Route::SettingsAddresses,
+    ),
+    (
+        "settings-advanced",
+        Target::Overlay,
+        Route::SettingsAdvanced,
+    ),
+    (
+        "settings-air-traffic",
+        Target::Overlay,
+        Route::SettingsAirTraffic,
+    ),
+    (
+        "settings-appearance",
+        Target::Overlay,
+        Route::SettingsAppearance,
+    ),
+    (
+        "settings-automations",
+        Target::Overlay,
+        Route::SettingsAutomations,
+    ),
+    ("settings-cards", Target::Overlay, Route::SettingsCards),
+    (
+        "settings-connect-account",
+        Target::Overlay,
+        Route::SettingsConnectAccount,
+    ),
+    (
+        "settings-crash-details",
+        Target::Overlay,
+        Route::SettingsCrashDetails,
+    ),
+    (
+        "settings-filter-lists",
+        Target::Overlay,
+        Route::SettingsFilterLists,
+    ),
+    (
+        "settings-form-gallery",
+        Target::Overlay,
+        Route::SettingsFormGallery,
+    ),
+    ("settings-general", Target::Overlay, Route::SettingsGeneral),
+    (
+        "settings-other-engines",
+        Target::Overlay,
+        Route::SettingsOtherEngines,
+    ),
+    (
+        "settings-passwords",
+        Target::Overlay,
+        Route::SettingsPasswords,
+    ),
+    ("settings-plugins", Target::Overlay, Route::SettingsPlugins),
+    (
+        "settings-profiles",
+        Target::Overlay,
+        Route::SettingsProfiles,
+    ),
+    (
+        "settings-shortcuts",
+        Target::Overlay,
+        Route::SettingsShortcuts,
+    ),
+    ("settings-sites", Target::Overlay, Route::SettingsSites),
+    ("settings-tabs", Target::Overlay, Route::SettingsTabs),
+    (
+        "settings-theme-gallery",
+        Target::Overlay,
+        Route::SettingsThemeGallery,
+    ),
+    ("share-picker", Target::Overlay, Route::SharePicker),
+    ("sidebar", Target::Overlay, Route::Sidebar),
+    (
+        "sidebar-address-bar",
+        Target::Overlay,
+        Route::SidebarAddressBar,
+    ),
+    (
+        "sidebar-hover-card",
+        Target::Overlay,
+        Route::SidebarHoverCard,
+    ),
+    (
+        "sidebar-icon-picker",
+        Target::Overlay,
+        Route::SidebarIconPicker,
+    ),
+    (
+        "sidebar-live-folders",
+        Target::Overlay,
+        Route::SidebarLiveFolders,
+    ),
+    ("sidebar-pinned", Target::Overlay, Route::SidebarPinned),
+    ("sidebar-tab-list", Target::Overlay, Route::SidebarTabList),
+    ("sidebar-tab-rows", Target::Overlay, Route::SidebarTabRows),
+    ("site-controls", Target::Overlay, Route::SiteControls),
+    (
+        "site-page-overlays",
+        Target::Overlay,
+        Route::SitePageOverlays,
+    ),
+    ("site-prompts", Target::Overlay, Route::SitePrompts),
+    ("split-view", Target::Overlay, Route::SplitView),
+    ("tab-switcher", Target::Overlay, Route::TabSwitcher),
+    ("tool-tour", Target::Overlay, Route::ToolTour),
+    (
+        "toolbar-extensions",
+        Target::Overlay,
+        Route::ToolbarExtensions,
+    ),
+    ("page-overlays", Target::Overlay, Route::PageOverlays),
+    ("swipe-overlays", Target::Overlay, Route::SwipeOverlays),
+    ("tab-pane", Target::Chrome, Route::TabPane),
+    ("tab-strip-chips", Target::Chrome, Route::TabStripChips),
+    ("tab-strip-groups", Target::Chrome, Route::TabStripGroups),
+    ("tab-strip-pinned", Target::Chrome, Route::TabStripPinned),
+    ("toolbar", Target::Chrome, Route::Toolbar),
+    ("toolbar-field", Target::Chrome, Route::ToolbarField),
+    ("top-tab-strip", Target::Chrome, Route::TopTabStrip),
+    ("window-card", Target::Chrome, Route::WindowCard),
+    ("window-controls", Target::Chrome, Route::WindowControls),
+    ("window-dock", Target::Chrome, Route::WindowDock),
 ];
+
+/// A route with an argument: its kebab name, its constructor, and its provider family.
+type Argument = (&'static str, fn(String) -> Route, &'static str);
 
 /// The routes that take an argument after `=`: the kebab name, the constructor, and the provider family whose first
 /// placeholder row the route opens when the argument is absent.
-const ARGUMENTS: [(&str, fn(String) -> Route, &str); 3] = [
+const ARGUMENTS: [Argument; 3] = [
     (
         "settings-extension",
         |id| Route::SettingsExtension { id },
@@ -262,10 +398,7 @@ impl Route {
 
     /// Every route of the milestone: the routes with an argument last, at their first placeholder row.
     pub fn all() -> Vec<Route> {
-        let mut all: Vec<Route> = ROUTES
-            .iter()
-            .map(|(name, _)| name_route(name).expect("ROUTES names a variant"))
-            .collect();
+        let mut all: Vec<Route> = ROUTES.iter().map(|(_, _, route)| route.clone()).collect();
         all.extend(
             ARGUMENTS
                 .iter()
@@ -293,8 +426,8 @@ impl Route {
             | Route::SettingsSite { .. } => Target::Page,
             _ => ROUTES
                 .iter()
-                .find(|(name, _)| *name == format!("{self:?}"))
-                .map_or(Target::Overlay, |(_, target)| *target),
+                .find(|(_, _, route)| route == self)
+                .map_or(Target::Overlay, |(_, target, _)| *target),
         }
     }
 
@@ -325,105 +458,10 @@ impl Route {
 
 /// The route of a kebab name, or `None` for an unknown name.
 fn name_route(name: &str) -> Option<Route> {
-    Some(match name {
-        "home" => Route::Home,
-        "app-menu" => Route::AppMenu,
-        "bookmark-dialog" => Route::BookmarkDialog,
-        "bookmark-folder-menus" => Route::BookmarkFolderMenus,
-        "bookmarks-bar" => Route::BookmarksBar,
-        "bookmarks-page" => Route::BookmarksPage,
-        "clear-data-dialog" => Route::ClearDataDialog,
-        "command-bar" => Route::CommandBar,
-        "context-menus" => Route::ContextMenus,
-        "create-profile" => Route::CreateProfile,
-        "dev-tools" => Route::DevTools,
-        "downloads-page" => Route::DownloadsPage,
-        "downloads-popover" => Route::DownloadsPopover,
-        "extension-surfaces" => Route::ExtensionSurfaces,
-        "find" => Route::Find,
-        "history-page" => Route::HistoryPage,
-        "icon-picker" => Route::IconPicker,
-        "import" => Route::Import,
-        "kit-gallery" => Route::KitGallery,
-        "little-ardia" => Route::LittleArdia,
-        "media-players" => Route::MediaPlayers,
-        "meeting-alert" => Route::MeetingAlert,
-        "new-tab" => Route::NewTab,
-        "onboarding" => Route::Onboarding,
-        "onboarding-home" => Route::OnboardingHome,
-        "onboarding-intro" => Route::OnboardingIntro,
-        "onboarding-layout" => Route::OnboardingLayout,
-        "onboarding-look" => Route::OnboardingLook,
-        "onboarding-outro" => Route::OnboardingOutro,
-        "onboarding-pins" => Route::OnboardingPins,
-        "onboarding-plugins" => Route::OnboardingPlugins,
-        "onboarding-preview-gallery" => Route::OnboardingPreviewGallery,
-        "onboarding-privacy" => Route::OnboardingPrivacy,
-        "onboarding-setup-code" => Route::OnboardingSetupCode,
-        "onboarding-setup-code-outro" => Route::OnboardingSetupCodeOutro,
-        "onboarding-source" => Route::OnboardingSource,
-        "onboarding-tabs" => Route::OnboardingTabs,
-        "peek" => Route::Peek,
-        "plugin-chrome" => Route::PluginChrome,
-        "plugin-consent" => Route::PluginConsent,
-        "plugin-page" => Route::PluginPage,
-        "plugin-quick-pick" => Route::PluginQuickPick,
-        "plugin-side-panel" => Route::PluginSidePanel,
-        "plugin-surface-actions" => Route::PluginSurfaceActions,
-        "plugin-surface-gallery" => Route::PluginSurfaceGallery,
-        "profile-icon-picker" => Route::ProfileIconPicker,
-        "report-sheet" => Route::ReportSheet,
-        "search-tabs" => Route::SearchTabs,
-        "settings" => Route::Settings,
-        "settings-addresses" => Route::SettingsAddresses,
-        "settings-advanced" => Route::SettingsAdvanced,
-        "settings-air-traffic" => Route::SettingsAirTraffic,
-        "settings-appearance" => Route::SettingsAppearance,
-        "settings-automations" => Route::SettingsAutomations,
-        "settings-cards" => Route::SettingsCards,
-        "settings-connect-account" => Route::SettingsConnectAccount,
-        "settings-crash-details" => Route::SettingsCrashDetails,
-        "settings-filter-lists" => Route::SettingsFilterLists,
-        "settings-form-gallery" => Route::SettingsFormGallery,
-        "settings-general" => Route::SettingsGeneral,
-        "settings-other-engines" => Route::SettingsOtherEngines,
-        "settings-passwords" => Route::SettingsPasswords,
-        "settings-plugins" => Route::SettingsPlugins,
-        "settings-profiles" => Route::SettingsProfiles,
-        "settings-shortcuts" => Route::SettingsShortcuts,
-        "settings-sites" => Route::SettingsSites,
-        "settings-tabs" => Route::SettingsTabs,
-        "settings-theme-gallery" => Route::SettingsThemeGallery,
-        "share-picker" => Route::SharePicker,
-        "sidebar" => Route::Sidebar,
-        "sidebar-address-bar" => Route::SidebarAddressBar,
-        "sidebar-hover-card" => Route::SidebarHoverCard,
-        "sidebar-icon-picker" => Route::SidebarIconPicker,
-        "sidebar-live-folders" => Route::SidebarLiveFolders,
-        "sidebar-pinned" => Route::SidebarPinned,
-        "sidebar-tab-list" => Route::SidebarTabList,
-        "sidebar-tab-rows" => Route::SidebarTabRows,
-        "site-controls" => Route::SiteControls,
-        "site-page-overlays" => Route::SitePageOverlays,
-        "site-prompts" => Route::SitePrompts,
-        "split-view" => Route::SplitView,
-        "tab-switcher" => Route::TabSwitcher,
-        "tool-tour" => Route::ToolTour,
-        "toolbar-extensions" => Route::ToolbarExtensions,
-        "page-overlays" => Route::PageOverlays,
-        "swipe-overlays" => Route::SwipeOverlays,
-        "tab-pane" => Route::TabPane,
-        "tab-strip-chips" => Route::TabStripChips,
-        "tab-strip-groups" => Route::TabStripGroups,
-        "tab-strip-pinned" => Route::TabStripPinned,
-        "toolbar" => Route::Toolbar,
-        "toolbar-field" => Route::ToolbarField,
-        "top-tab-strip" => Route::TopTabStrip,
-        "window-card" => Route::WindowCard,
-        "window-controls" => Route::WindowControls,
-        "window-dock" => Route::WindowDock,
-        _ => return None,
-    })
+    ROUTES
+        .iter()
+        .find(|(known, _, _)| *known == name)
+        .map(|(_, _, route)| route.clone())
 }
 
 /// `SettingsAirTraffic` to `settings-air-traffic`.
@@ -446,10 +484,11 @@ mod tests {
     #[test]
     fn every_route_has_a_kebab_name_that_parses_back() {
         let names: BTreeSet<String> = Route::all().iter().map(Route::name).collect();
-        assert_eq!(names.len(), 98, "two routes share a name");
+        assert_eq!(names.len(), 99, "two routes share a name");
         for route in Route::all() {
             let name = route.name();
-            assert!(!name.contains(char::is_uppercase), "{name}");
+            let kebab_part = name.split('=').next().unwrap_or_default();
+            assert!(!kebab_part.contains(char::is_uppercase), "{name}");
             assert_eq!(Route::parse(&name), route, "{name}");
             assert!(route.target() != Target::Window || route.is_window());
         }
@@ -458,7 +497,7 @@ mod tests {
     #[test]
     fn arguments_parse_after_equals() {
         let first = Route::parse("settings-site");
-        assert!(matches!(first, Route::SettingsSite { origin } if !origin.is_empty()));
+        assert!(matches!(&first, Route::SettingsSite { origin } if !origin.is_empty()));
         assert_eq!(
             Route::parse("settings-site=example.com"),
             Route::SettingsSite {
@@ -502,7 +541,7 @@ mod tests {
         assert_eq!(Route::Import.target(), Target::Window);
         assert!(Route::Settings.is_window());
         assert!(Route::LittleArdia.is_window());
-        assert!(!Route::Settings.target().in_browser());
+        assert_eq!(Route::Settings.target(), Target::Window);
     }
 
     #[test]

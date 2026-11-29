@@ -10,6 +10,7 @@ publish.workspace = true
 # No `ria-surface` here (ADR-S1): this crate must check on Linux.
 rune = { git = "https://github.com/anomalyco/rune", rev = "5b27303b0f5e7e100747d83f4eb7bf4925cd05f7" }
 ria-core = { path = "../ria-core" }
+# Unused until the first screen reads the store.
 ria-state = { path = "../ria-state" }
 
 [lints.clippy]

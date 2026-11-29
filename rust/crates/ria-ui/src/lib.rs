@@ -1,7 +1,7 @@
 // Ria original, no Ardia source.
 //! The shared UI of Ria: the routes, the entry table, the shell of the window and the tree of the screens.
 //!
-//! A screen module is one folder with a `view` over the state of its host, as [`shell`] documents. The crate
+//! A screen module is one folder with a `view` over the state of its host, as [`host`] documents. The crate
 //! owns no window and no engine: `ria-host-mac` gives it a Rune window, and the screen modules read their data
 //! through the placeholder providers of [`provider`] until their real sources land.
 
@@ -13,6 +13,7 @@ pub mod extensions;
 /// Issue #222 owns the favicons; the kit gallery stacks its `gallery`.
 pub mod favicon;
 pub mod find;
+pub mod host;
 pub mod icon_picker;
 pub mod import;
 pub mod little_ardia;

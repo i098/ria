@@ -2786,7 +2786,6 @@ dependencies = [
  "ria-core",
  "ria-engine",
  "ria-surface",
- "ria-ui",
  "rune",
  "serde_json",
  "zeroize",
