@@ -193,6 +193,7 @@ pub struct Ui {
     pub settings: crate::settings::window::SettingsUi, // Nav, search, sheet and effects of the Settings window (issue #257).
     pub air_traffic: crate::settings::air_traffic::AirTrafficUi, // The link routing rule sheet (issue #269).
     pub surface_kit: crate::plugins::surface_kit::fixture::SurfaceKitUi, // The placeholder plugin surfaces (issue #262).
+    pub history: crate::pages::history::HistoryUi, // The query, selection and confirmation of the History page (issue #266).
 }
 
 impl Ui {
