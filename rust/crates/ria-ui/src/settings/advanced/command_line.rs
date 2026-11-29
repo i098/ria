@@ -8,7 +8,6 @@
 //! Changes from Ardia:
 //! - The server, the command install and the plugin programs come from the placeholders of [`super::placeholder`].
 //! - A plugin's refused programs show in name order: a `HashMap` keeps no insertion order.
-//! - "Let programs control Ria" names Ria.
 //! - The registry error ends "Reinstall Ria.": Ardia also names its site, ardia.dev.
 
 use ria_state::app::State as InstallState;
@@ -27,7 +26,7 @@ use super::{knob, note, section};
 use crate::host::Host;
 use crate::route::Route;
 use crate::settings::form::{Row, group, setting_toggle};
-use crate::settings::index::SettingId;
+use crate::settings::index::{SettingId, setting};
 use crate::settings::plugins::plugin_list::can_relink;
 use crate::ui::controls::{Push, Switch};
 use crate::ui::theme::use_theme;
@@ -122,11 +121,13 @@ fn program_control_row<S: Host>(on: bool, server: Option<&ControlServer>) -> Opt
     if let Some(text) = server_note(on, server) {
         row = row.description(text);
     }
-    row.child(Switch::new(on).label("Let programs control Ria").build(
-        &use_theme(),
-        &knob("program-control"),
-        |_: &mut S, on| placeholder_control().set_program_control(on),
-    ))
+    row.child(
+        Switch::new(on)
+            .label(setting(SettingId::AdvancedProgramControl).title.clone())
+            .build(&use_theme(), &knob("program-control"), |_: &mut S, on| {
+                placeholder_control().set_program_control(on)
+            }),
+    )
     .build()
 }
 
