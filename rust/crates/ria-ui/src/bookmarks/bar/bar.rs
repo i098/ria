@@ -58,7 +58,6 @@ thread_local! {
 }
 
 /// What the bar shows: the bar, its layout placeholder, or nothing (`TabPane.tsx:150`, `BookmarksBar.tsx:21-25`).
-#[derive(Debug, PartialEq)]
 enum Shown {
     Bar,
     Placeholder,
@@ -215,7 +214,7 @@ fn chips<S: Host>(bar: &PlaceholderBar, laid: &Layout, offsets: &[f32]) -> El {
         .items_center();
     for (i, id) in laid.children.iter().take(laid.mounted).enumerate() {
         let offset = offsets.get(i).copied().unwrap_or(0.0);
-        if let Some(chip) = bar_item::<S>(bar, id, i >= laid.shown, offset) {
+        if let Some(chip) = bar_item::<S>(bar, id, i >= laid.shown, offset, track) {
             chips = chips.child(chip);
         }
     }
@@ -259,7 +258,7 @@ fn other<S: Host>(bar: &PlaceholderBar, other_id: &str) -> El {
     let mut button = BarButton::new(other_id);
     button.icon = Some(ChipIcon::Symbol("folder"));
     button.title = "Other Bookmarks".into();
-    button.active = bar.open_folder() == Some(other_id);
+    button.active = bar.open_folder().as_deref() == Some(other_id);
     button.drop_ring = bar.ui.spot == Some(DropSpot::Into(other_id.to_owned()));
     let divider = el().mx(space::S).child(
         Divider::new()
@@ -404,12 +403,12 @@ pub fn spot_at(bar: &PlaceholderBar, at: [f32; 2], dragged: Option<&str>) -> Opt
     let [ox, oy, width, height] = bar.ui.rect(BAR)?;
     let laid = Layout::of(bar)?;
     let local = at[0] - ox;
-    if at[0] < ox || at[0] > ox + width || at[1] < oy || at[1] > oy + height {
+    let inside = (ox..=ox + width).contains(&at[0]) && (oy..=oy + height).contains(&at[1]);
+    if !inside {
         return None;
     }
     let gap = bar_size().item_gap;
-    let spot =
-        other_hit(bar, &laid, local).unwrap_or_else(|| zone_hit(bar, &laid, local, dragged, gap));
+    let spot = other_hit(bar, local).unwrap_or_else(|| zone_hit(bar, &laid, local, dragged, gap));
     let dragged = dragged?;
     let parent = match &spot {
         DropSpot::Into(into) | DropSpot::Slot { parent: into, .. } => into.as_str(),
@@ -418,7 +417,7 @@ pub fn spot_at(bar: &PlaceholderBar, at: [f32; 2], dragged: Option<&str>) -> Opt
 }
 
 /// From the left edge of Other Bookmarks on, a drop goes into that folder (`BookmarksBar.tsx:135-138`).
-fn other_hit(bar: &PlaceholderBar, laid: &Layout, local: f32) -> Option<DropSpot> {
+fn other_hit(bar: &PlaceholderBar, local: f32) -> Option<DropSpot> {
     let other = bar.roots()?.other;
     let origin = bar.ui.rect(BAR)?[0];
     let other_x = bar.ui.rect(OTHER)?[0];
@@ -470,8 +469,8 @@ pub fn track(
 mod tests {
     use ria_state::settings::SettingsBookmarksBar;
 
-    use super::source::BarDrag;
     use super::*;
+    use crate::bookmarks::bar::source::BarDrag;
 
     /// A bar 420 wide at (0, 84). Its item row is 352 wide and holds `gh` (60), `work` (70), `yt` (40) and `docs`
     /// (190), so `docs` hides behind More bookmarks. Other Bookmarks starts at x 360.
@@ -539,40 +538,49 @@ mod tests {
     fn the_page_reserves_the_height_of_the_bar_only_when_the_bar_shows() {
         // `TabPane.tsx:150`: the bar is in the column of the tab pane, so the page starts below it.
         with_source(|bar| {
-            bar.tab_url = Some("https://ardia.example".into());
-            for (mode, placeholder, reserved, case) in [
+            for (mode, tab_url, placeholder, reserved, case) in [
                 (
                     SettingsBookmarksBar::Always,
+                    Some("https://ardia.example"),
                     false,
                     bookmarks_bar_height(),
-                    "always",
+                    "always, on a site",
+                ),
+                (
+                    SettingsBookmarksBar::Always,
+                    None,
+                    false,
+                    0.0,
+                    "always, without a tab",
                 ),
                 (
                     SettingsBookmarksBar::NewTab,
+                    Some("https://ardia.example"),
                     false,
                     0.0,
                     "new tab only, on a site",
                 ),
-                (SettingsBookmarksBar::Never, false, 0.0, "never"),
+                (
+                    SettingsBookmarksBar::NewTab,
+                    Some(""),
+                    false,
+                    bookmarks_bar_height(),
+                    "new tab only, on a new tab",
+                ),
+                (SettingsBookmarksBar::Never, Some(""), false, 0.0, "never"),
                 (
                     SettingsBookmarksBar::Never,
+                    Some(""),
                     true,
                     bookmarks_bar_height(),
                     "never, layout placeholder",
                 ),
             ] {
                 bar.mode = mode;
+                bar.tab_url = tab_url.map(str::to_owned);
                 bar.placeholder = placeholder;
                 assert_eq!(shown(bar).height(), reserved, "{case}");
             }
-            bar.mode = SettingsBookmarksBar::NewTab;
-            bar.placeholder = false;
-            bar.tab_url = None;
-            assert_eq!(
-                shown(bar).height(),
-                bookmarks_bar_height(),
-                "new tab only, on a new tab"
-            );
         });
     }
 

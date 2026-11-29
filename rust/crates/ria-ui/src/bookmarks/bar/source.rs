@@ -125,8 +125,8 @@ pub trait BookmarkBarSource {
     fn actions(&self) -> &[BookmarkBarAction];
 }
 
-/// The bookmarks bar shows for Always, for On New Tab Only when the tab has no URL, and never for Never
-/// (`bookmarksBarShown`, `BookmarksBar.tsx:41-44`).
+/// The bookmarks bar shows for Always, and for On New Tab Only when the URL of the tab is empty. It is hidden for
+/// Never and without a tab (`bookmarksBarShown`, `BookmarksBar.tsx:41-44`).
 pub fn bookmarks_bar_shown(mode: SettingsBookmarksBar, tab_url: Option<&str>) -> bool {
     match (mode, tab_url) {
         (_, None) | (SettingsBookmarksBar::Never, _) => false,
@@ -306,7 +306,7 @@ pub fn children_of<'a>(b: &'a Bookmarks, id: &str) -> &'a [String] {
 
 /// `isWithin` (`bookmarks.ts`): `id` is `of` or below it. A drop never puts a node into itself or into its own
 /// subtree.
-pub fn is_within(b: &Bookmarks, mut id: &str, of: &str) -> bool {
+pub fn is_within<'a>(b: &'a Bookmarks, mut id: &'a str, of: &str) -> bool {
     loop {
         if id == of {
             return true;

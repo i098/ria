@@ -33,8 +33,8 @@ use super::chip_frame::chip_frame;
 use super::motion::{eased, slide};
 use super::size::bar_size;
 use super::source::{
-    BarDrag, BookmarkBarAction, DropSpot, MenuTarget, PlaceholderBar, move_target, open_mode_for,
-    spring_open, with_source,
+    BarDrag, BookmarkBarAction, BookmarkBarSource, DropSpot, MenuTarget, PlaceholderBar,
+    move_target, open_mode_for, spring_open, with_source,
 };
 use super::tokens::{BarText, bookmarks_bar};
 use crate::favicon::{FaviconProps, PlaceholderFavicons, favicon};
@@ -47,6 +47,10 @@ use crate::ui::theme::use_theme;
 
 /// The profile of the fixture window (`useBookmarkProfileId`).
 const PROFILE: &str = "default";
+
+/// The drop zone of the bar (`barDrag.ts` `track`). The bar gives it to its chips, as `BookmarksBar` gives
+/// `onDragMove` to `BarItem`.
+pub type Track = fn(&mut PlaceholderBar, [f32; 2], Option<&str>, f64) -> Option<String>;
 
 /// The icon of a chip: a site favicon or a symbol (`ChipIcon` props).
 #[derive(Clone, Debug, PartialEq)]
@@ -320,7 +324,13 @@ pub fn node_parts(node: &BookmarkNode) -> (&str, Option<&str>, Option<&str>) {
 
 /// `BarItem` (`BarItem.tsx:56-116`): a chip for one node of the bar, slid by `offset`. A hidden chip draws nothing
 /// and takes no input; the dragged chip leaves its place empty.
-pub fn bar_item<S: Host>(bar: &PlaceholderBar, id: &str, hidden: bool, offset: f32) -> Option<El> {
+pub fn bar_item<S: Host>(
+    bar: &PlaceholderBar,
+    id: &str,
+    hidden: bool,
+    offset: f32,
+    track: Track,
+) -> Option<El> {
     let node = bar.bookmarks.nodes.get(id)?;
     let (title, url, image) = node_parts(node);
     let folder = url.is_none();
@@ -353,7 +363,7 @@ pub fn bar_item<S: Host>(bar: &PlaceholderBar, id: &str, hidden: bool, offset: f
         .on_secondary_press(move |s: &mut S, _, _| {
             context_menu(s, MenuTarget::Node(menu_id.clone()))
         })
-        .on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| drag_chip(s, &drag_id, d, tx));
+        .on_drag(move |s: &mut S, d: &mut Drag, tx: &mut Tx| drag_chip(s, &drag_id, d, tx, track));
     if let Some(url) = middle_url {
         chip =
             chip.on_middle_press(move |s: &mut S, tx: &mut Tx| open_link(s, &url, tx.mods(), true));
@@ -383,7 +393,7 @@ pub fn bar_item<S: Host>(bar: &PlaceholderBar, id: &str, hidden: bool, offset: f
 
 /// The drag of a chip (`useBookmarkDragResponder`): start past the threshold, follow the pointer through the drop
 /// zone of the bar, and open a folder after the spring delay.
-fn drag_chip<S: Host>(s: &mut S, id: &str, d: &mut Drag, tx: &mut Tx) {
+fn drag_chip<S: Host>(s: &mut S, id: &str, d: &mut Drag, tx: &mut Tx, track: Track) {
     let now = tx.clock();
     let at = d.window_point();
     let (mut sprung, mut dropped) = (None, false);
@@ -406,11 +416,11 @@ fn drag_chip<S: Host>(s: &mut S, id: &str, d: &mut Drag, tx: &mut Tx) {
             if let Some(drag) = &mut bar.ui.drag {
                 drag.at = at;
             }
-            sprung = super::bar::track(bar, at, Some(id), now);
+            sprung = track(bar, at, Some(id), now);
             // The delay runs while the pointer rests: Rune sends this move again when it is over.
             tx.drag_repeat_after(Duration::from_secs_f64(spring_open()));
         }
-        Phase::Up => dropped = drop_chip(bar, id, at, now, d.cancelled()),
+        Phase::Up => dropped = drop_chip(bar, id, at, now, d.cancelled(), track),
     });
     if let Some(folder) = sprung {
         open_folder(s, &folder, 0, &folder, FolderOpen::Sprung);
@@ -422,14 +432,21 @@ fn drag_chip<S: Host>(s: &mut S, id: &str, d: &mut Drag, tx: &mut Tx) {
 
 /// `endBookmarkDrag(commit)` (`barDrag.ts:111-125`): the drop moves the bookmark and closes the folder menus. A
 /// cancelled gesture moves nothing. Returns whether the pointer released on a drop spot.
-fn drop_chip(bar: &mut PlaceholderBar, id: &str, at: [f32; 2], now: f64, cancelled: bool) -> bool {
+fn drop_chip(
+    bar: &mut PlaceholderBar,
+    id: &str,
+    at: [f32; 2],
+    now: f64,
+    cancelled: bool,
+    track: Track,
+) -> bool {
     // The release of a chip that does not drag ends nothing.
     if !bar.ui.drag.as_ref().is_some_and(|drag| drag.id == id) {
         return false;
     }
     let commit = !cancelled;
     if commit {
-        super::bar::track(bar, at, Some(id), now);
+        track(bar, at, Some(id), now);
         let moved = bar
             .ui
             .spot
