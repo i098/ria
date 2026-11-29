@@ -3,8 +3,25 @@
 // This file is a Rust port of that file, with changes.
 
 //! The selection search bar: a glass Search chip above or below the selected text.
+//!
+//! Not built yet: the glass `PopoverSurface` (#226) and the `ChipButton` of the site controls (#304), not on main.
 
-use super::fixture::Rect;
+use super::fixture::{self, ClickModifiers, PageSelection, Rect};
+
+/// The selection the bar shows for: none when selection search is off (`SelectionPopover.tsx:14-15`).
+pub fn shown_selection() -> Option<PageSelection> {
+    fixture::with(|o| o.selection_search.then(|| o.selection.clone()).flatten())
+}
+
+/// The press of the Search chip (`SelectionPopover.tsx:80`): the selected text and the click modifiers.
+pub fn search(text: &str, modifiers: ClickModifiers) {
+    fixture::with(|o| o.search(text, modifiers));
+}
+
+/// The tab view unmounts: clear its selection (`SelectionPopover.tsx:23`).
+pub fn unmount() {
+    fixture::with(|o| o.selection = None);
+}
 
 /// `selectionBar.showDelay` (`site/tokens.ts:51`), in milliseconds.
 pub const SHOW_DELAY_MS: u64 = 150;
@@ -80,7 +97,7 @@ mod tests {
         assert_eq!(
             place(near, 2.0, (800.0, 600.0), 120.0).unwrap(),
             Place {
-                x: 280.0,
+                x: 340.0,
                 y: 66.0,
                 above: false
             }

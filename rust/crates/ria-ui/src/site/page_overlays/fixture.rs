@@ -7,6 +7,8 @@
 //! `state/site/hiddenElements`, `state/site/selection`, `state/tabs/pageState` and `state/settings` replace
 //! [`site_page_overlays_fixture`] when their stores land. State changes and action results stay in this struct.
 
+use std::cell::RefCell;
+
 /// One hidden element rule (`HiddenElement`, `hiddenElements.ts`).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct HiddenElement {
@@ -32,14 +34,16 @@ pub struct PageSelection {
     pub text: String,
     pub rect: Rect,
 }
+pub use crate::ui::controls::ClickModifiers;
 
-/// The click modifiers of the search action (`ClickModifiers`, `selection.ts:49`).
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub struct ClickModifiers {
-    pub meta: bool,
-    pub shift: bool,
-    pub alt: bool,
-    pub middle: bool,
+thread_local! {
+    /// The placeholder provider: the one fixture page, changed in place by the overlay actions.
+    static OVERLAYS: RefCell<PageOverlays> = RefCell::new(site_page_overlays_fixture());
+}
+
+/// Read or change the placeholder provider.
+pub fn with<R>(f: impl FnOnce(&mut PageOverlays) -> R) -> R {
+    OVERLAYS.with(|o| f(&mut o.borrow_mut()))
 }
 
 /// The data of the page overlays and the results of their actions.
