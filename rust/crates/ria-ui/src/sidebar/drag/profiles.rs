@@ -57,7 +57,11 @@ pub struct HeldTimer<K> {
 
 impl<K: Clone + PartialEq> HeldTimer<K> {
     pub fn new(ms: f64) -> HeldTimer<K> {
-        HeldTimer { held: None, due: None, ms }
+        HeldTimer {
+            held: None,
+            due: None,
+            ms,
+        }
     }
 
     /// `hold`: holds `key` from `now`; the same key keeps its deadline, another key starts over.
@@ -123,6 +127,9 @@ impl ProfileTargets {
 
     /// `under`: the icon under the pointer.
     pub fn under(&self, x: f32, y: f32) -> Option<String> {
-        self.frames.iter().find(|(_, f)| inside(*f, x, y, 0.0)).map(|(id, _)| id.clone())
+        self.frames
+            .iter()
+            .find(|(_, f)| inside(*f, x, y, 0.0))
+            .map(|(id, _)| id.clone())
     }
 }

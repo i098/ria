@@ -18,8 +18,8 @@ use ria_state::sidebar::{SplitHalfMark, SplitHalfMarkSide};
 
 use super::controller::DragController;
 use super::model::{
-    DragDrop, DragHome, DragStore, DragWorld, Frame, Ghost, HopBy, Item, Kind, Keys, NO_DROP, Part, Pointed, Section,
-    TailPlace, apart, pin_slot_pitch, tail_key,
+    DragDrop, DragHome, DragStore, DragWorld, Frame, Ghost, HopBy, Item, Keys, Kind, NO_DROP, Part,
+    Pointed, Section, TailPlace, apart, pin_slot_pitch, tail_key,
 };
 use super::pin_zone::{Area, TILE_GAP, over_pins, pin_grid, pin_slot};
 use super::profiles::Edge;
@@ -67,8 +67,16 @@ pub const SPLIT_RIGHT: u8 = 8;
 impl DragMarks {
     /// `markOf` (`dragMarks.ts:42-43`): the bits of one key.
     pub fn mark_of(&self, key: &str) -> u8 {
-        let source = if self.sources.contains(key) { SOURCE } else { 0 };
-        let landing = if self.landing.as_deref() == Some(key) { LANDING } else { 0 };
+        let source = if self.sources.contains(key) {
+            SOURCE
+        } else {
+            0
+        };
+        let landing = if self.landing.as_deref() == Some(key) {
+            LANDING
+        } else {
+            0
+        };
         let split = match &self.split {
             Some(s) if s.key == key && s.side == SplitHalfMarkSide::Left => SPLIT_LEFT,
             Some(s) if s.key == key => SPLIT_RIGHT,
@@ -180,7 +188,10 @@ pub fn new_drag_session(sources: Vec<Rc<Item>>, pointer: (f32, f32), scroll_y: f
 impl DragSession {
     /// `regionFrames.get(name)`.
     pub fn region(&self, name: &str) -> Option<Frame> {
-        self.region_frames.iter().find(|(n, _)| n == name).and_then(|(_, f)| *f)
+        self.region_frames
+            .iter()
+            .find(|(n, _)| n == name)
+            .and_then(|(_, f)| *f)
     }
 
     /// `regionFrames.set(name, frame)`.
@@ -205,7 +216,9 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
     /// `crossed`: the drag shows another profile than its home.
     pub(super) fn crossed(&self) -> bool {
         let d = self.drag();
-        d.home.as_ref().is_some_and(|h| d.shown.as_deref() != Some(h.profile_id.as_str()))
+        d.home
+            .as_ref()
+            .is_some_and(|h| d.shown.as_deref() != Some(h.profile_id.as_str()))
     }
 
     /// `still`: an item that does not scroll.
@@ -220,9 +233,14 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             return Some(f);
         }
         let d = self.drag();
-        let below = d.grid_base.is_some_and(|g| self.tiles_fixed || f.y >= g.y + g.h);
+        let below = d
+            .grid_base
+            .is_some_and(|g| self.tiles_fixed || f.y >= g.y + g.h);
         let grow = if below { d.grid_growth } else { 0.0 };
-        Some(Frame { y: f.y - (self.scroll_y - d.start_scroll_y) + grow, ..f })
+        Some(Frame {
+            y: f.y - (self.scroll_y - d.start_scroll_y) + grow,
+            ..f
+        })
     }
 
     /// `pinFloor`: the top of what is under the tiles.
@@ -232,10 +250,15 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         let pinned_area = self.at(d.region("pinnedGroups"), false);
         let rows = live
             .iter()
-            .filter(|i| !i.is_tail() && matches!(i.section(), Section::PinnedRows | Section::PinnedGroups))
+            .filter(|i| {
+                !i.is_tail() && matches!(i.section(), Section::PinnedRows | Section::PinnedGroups)
+            })
             .filter_map(|i| self.at(i.frame.get(), false).map(|f| f.y));
         let top = rows
-            .chain([list.map_or(tiles.y + tiles.h + TILE_GAP, |l| l.y), pinned_area.map_or(f32::INFINITY, |p| p.y)])
+            .chain([
+                list.map_or(tiles.y + tiles.h + TILE_GAP, |l| l.y),
+                pinned_area.map_or(f32::INFINITY, |p| p.y),
+            ])
             .fold(f32::INFINITY, f32::min);
         if self.tiles_fixed {
             top.max(tiles.y + tiles.h + d.grid_growth + SCROLL_EDGE.gap + SCROLL_EDGE.line)
@@ -247,7 +270,14 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
     /// `overPinnedRows`.
     pub(super) fn over_pinned_rows(&self, y: f32) -> bool {
         let list = self.at(self.drag().region("list"), false);
-        list.is_some_and(|l| over_pins(y, l.y, self.row_pinning(), super::pin_zone::PIN_ZONE_HYSTERESIS))
+        list.is_some_and(|l| {
+            over_pins(
+                y,
+                l.y,
+                self.row_pinning(),
+                super::pin_zone::PIN_ZONE_HYSTERESIS,
+            )
+        })
     }
 
     /// `inGrid`.
@@ -257,12 +287,18 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
 
     /// `pinning`: the drop pins the tabs as tiles.
     pub(super) fn pinning(&self) -> bool {
-        self.drag().drop.tabs().is_some_and(|p| p.pinned && p.row != Some(true))
+        self.drag()
+            .drop
+            .tabs()
+            .is_some_and(|p| p.pinned && p.row != Some(true))
     }
 
     /// `rowPinning`: the drop pins the tabs as rows.
     pub(super) fn row_pinning(&self) -> bool {
-        self.drag().drop.tabs().is_some_and(|p| p.pinned && p.row == Some(true))
+        self.drag()
+            .drop
+            .tabs()
+            .is_some_and(|p| p.pinned && p.row == Some(true))
     }
 
     /// `shown`: where an item shows with the room that the drag opened and closed.
@@ -301,18 +337,32 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
                 }
             }
         }
-        Frame { y: f.y + dy, h: f.h + dh, ..f }
+        Frame {
+            y: f.y + dy,
+            h: f.h + dh,
+            ..f
+        }
     }
 
     /// `splitTarget`: the middle half of a row, strictly between 25% and 75% of its height, by its x half.
     pub(super) fn split_target(&self, live: &[Rc<Item>], x: f32, y: f32) -> Option<SplitHalfMark> {
         live.iter()
-            .filter(|i| matches!(i.kind(), Kind::Row | Kind::Split) && i.section() != Section::Folder)
+            .filter(|i| {
+                matches!(i.kind(), Kind::Row | Kind::Split) && i.section() != Section::Folder
+            })
             .find_map(|i| {
                 let f = self.shown(i);
-                let hit = x >= f.x && x <= f.x + f.w && y > f.y + f.h * 0.25 && y < f.y + f.h * 0.75;
-                let side = if x < f.x + f.w / 2.0 { SplitHalfMarkSide::Left } else { SplitHalfMarkSide::Right };
-                hit.then(|| SplitHalfMark { key: i.key.clone(), side })
+                let hit =
+                    x >= f.x && x <= f.x + f.w && y > f.y + f.h * 0.25 && y < f.y + f.h * 0.75;
+                let side = if x < f.x + f.w / 2.0 {
+                    SplitHalfMarkSide::Left
+                } else {
+                    SplitHalfMarkSide::Right
+                };
+                hit.then(|| SplitHalfMark {
+                    key: i.key.clone(),
+                    side,
+                })
             })
     }
 
@@ -338,14 +388,22 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             return None;
         }
         let balanced = self.store.settings().balanced_top_apps;
-        let area = Area { x: tiles.x, y: tiles.y, w: tiles.w };
+        let area = Area {
+            x: tiles.x,
+            y: tiles.y,
+            w: tiles.w,
+        };
         let slot = pin_slot(area, total, layout::pinned_height(), x, y, balanced);
         let found = if !marks.pins {
             Some(home.unwrap_or(cells.len()))
-        } else if marks.pin_before.as_deref() == Some(tail_key(TailPlace::Section(Section::Tiles)).as_str()) {
+        } else if marks.pin_before.as_deref()
+            == Some(tail_key(TailPlace::Section(Section::Tiles)).as_str())
+        {
             Some(cells.len())
         } else {
-            cells.iter().position(|c| Some(&c.key) == marks.pin_before.as_ref())
+            cells
+                .iter()
+                .position(|c| Some(&c.key) == marks.pin_before.as_ref())
         };
         let gap = found.unwrap_or(cells.len());
         let index = if slot < gap {
@@ -356,12 +414,22 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             None
         };
         let Some((index, cell)) = index.and_then(|i| cells.get(i).map(|c| (i, c.clone()))) else {
-            return Some(Pointed { cell: None, index: gap, gap, part: Part::Gap });
+            return Some(Pointed {
+                cell: None,
+                index: gap,
+                gap,
+                part: Part::Gap,
+            });
         };
         let grid = pin_grid(total, tiles.w, balanced);
-        let mid = tiles.x + (slot % grid.columns) as f32 * (grid.width + TILE_GAP) + grid.width / 2.0;
+        let mid =
+            tiles.x + (slot % grid.columns) as f32 * (grid.width + TILE_GAP) + grid.width / 2.0;
         let top = tiles.y + (slot / grid.columns) as f32 * pin_slot_pitch();
-        let reach = if self.drag().hold.ready.as_deref() == Some(cell.key.as_str()) { 0.45 } else { 0.3 };
+        let reach = if self.drag().hold.ready.as_deref() == Some(cell.key.as_str()) {
+            0.45
+        } else {
+            0.3
+        };
         let tile = layout::pinned_height();
         let centre = folders
             && (x - mid).abs() < grid.width * reach
@@ -373,7 +441,12 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         } else {
             Part::After
         };
-        Some(Pointed { cell: Some(cell), index, gap, part })
+        Some(Pointed {
+            cell: Some(cell),
+            index,
+            gap,
+            part,
+        })
     }
 
     /// `markPane` (`dragTargeting.ts:246-251`): the slot of the pane preview on a split half.
@@ -386,8 +459,16 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
                 SplitHalfMarkSide::Left => SidebarSide::Left,
                 SplitHalfMarkSide::Right => SidebarSide::Right,
             };
-            let panes = if target.is_split() { target.tab_ids().len() } else { 1 };
-            let at = PaneRow { x: row.x - self.root_frame.x, y: row.y - self.root_frame.y, w: row.w };
+            let panes = if target.is_split() {
+                target.tab_ids().len()
+            } else {
+                1
+            };
+            let at = PaneRow {
+                x: row.x - self.root_frame.x,
+                y: row.y - self.root_frame.y,
+                w: row.w,
+            };
             preview_pane_slot(at, panes, side)
         });
         self.marks.pane = slot;

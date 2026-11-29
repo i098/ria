@@ -22,8 +22,8 @@ use ria_state::sidebar::SplitHalfMark;
 use super::controller::DragController;
 use super::geometry::Shape;
 use super::model::{
-    DragDrop, DragStore, DragWorld, EntryKind, FOLDER_HOLD_MS, Item, Kind, Part, SPLIT_REST_SLOP, Section,
-    SpringConfig, boxed, entry_key, folder_of, inside, pinned_block, room_spring,
+    DragDrop, DragStore, DragWorld, EntryKind, FOLDER_HOLD_MS, Item, Kind, Part, SPLIT_REST_SLOP,
+    Section, SpringConfig, boxed, entry_key, folder_of, inside, pinned_block, room_spring,
 };
 use super::pin_zone::{PIN_ZONE_HYSTERESIS, over_pins, pin_grid, pin_grid_height};
 use super::zones::{Kept, Pointing, aim_at};
@@ -68,12 +68,21 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
     }
 
     /// `gapBeside` (`dragTargeting.ts:53-61`): the gap is at the key or right after it.
-    pub(super) fn gap_beside(&self, key: &str, live: &[Rc<Item>], by_y: &dyn Fn(&Item, &Item) -> Ordering) -> bool {
-        let Some(gap_key) = self.drag().gap_key.as_deref() else { return false };
+    pub(super) fn gap_beside(
+        &self,
+        key: &str,
+        live: &[Rc<Item>],
+        by_y: &dyn Fn(&Item, &Item) -> Ordering,
+    ) -> bool {
+        let Some(gap_key) = self.drag().gap_key.as_deref() else {
+            return false;
+        };
         if gap_key == key {
             return true;
         }
-        let Some(row) = self.items.get(key) else { return false };
+        let Some(row) = self.items.get(key) else {
+            return false;
+        };
         let mut siblings: Vec<&Rc<Item>> = live
             .iter()
             .filter(|i| {
@@ -84,7 +93,8 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             .collect();
         siblings.sort_by(|a, b| by_y(a, b));
         let at = siblings.iter().position(|i| Rc::ptr_eq(i, &row));
-        at.and_then(|a| siblings.get(a + 1)).is_some_and(|n| n.key == gap_key)
+        at.and_then(|a| siblings.get(a + 1))
+            .is_some_and(|n| n.key == gap_key)
     }
 
     /// `stopRoom`: holds every value of the room where it is.
@@ -110,7 +120,14 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         let items = self.items.values();
         for i in &items {
             if !self.in_grid(i) {
-                moves.push((&i.gap, if opening.as_deref() == Some(i.key.as_str()) { pitch } else { 0.0 }));
+                moves.push((
+                    &i.gap,
+                    if opening.as_deref() == Some(i.key.as_str()) {
+                        pitch
+                    } else {
+                        0.0
+                    },
+                ));
             }
         }
         if !crossed {
@@ -164,7 +181,10 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
 
     /// `byY`: the order of two items top to bottom, then left to right.
     fn by_y(&self, a: &Item, b: &Item) -> Ordering {
-        let (fa, fb) = (a.frame.get().unwrap_or_default(), b.frame.get().unwrap_or_default());
+        let (fa, fb) = (
+            a.frame.get().unwrap_or_default(),
+            b.frame.get().unwrap_or_default(),
+        );
         let ya = self.at(Some(fa), self.still(a)).map_or(0.0, |f| f.y);
         let yb = self.at(Some(fb), self.still(b)).map_or(0.0, |f| f.y);
         ya.total_cmp(&yb).then(fa.x.total_cmp(&fb.x))
@@ -201,7 +221,9 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
                 dragged.push(id);
             }
         }
-        let first_tab = |i: Option<&Item>| i.and_then(|i| i.tab_ids().into_iter().find(|id| !dragged.contains(id)));
+        let first_tab = |i: Option<&Item>| {
+            i.and_then(|i| i.tab_ids().into_iter().find(|id| !dragged.contains(id)))
+        };
         let kind = source.kind();
         let tabs_drag = matches!(kind, Kind::Row | Kind::Tile { .. });
         let crossed = self.crossed();
@@ -233,13 +255,21 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         };
         let mut blocks: Vec<Rc<Item>> = live.iter().filter(|i| pinned_block(i)).cloned().collect();
         blocks.sort_by(|a, b| self.by_y(a, b));
-        let mut moved_sources: Vec<&Rc<Item>> = d.sources.iter().filter(|s| s.frame.get().is_some()).collect();
+        let mut moved_sources: Vec<&Rc<Item>> = d
+            .sources
+            .iter()
+            .filter(|s| s.frame.get().is_some())
+            .collect();
         moved_sources.sort_by(|a, b| self.by_y(a, b));
         let moved: Vec<String> = moved_sources
             .iter()
             .flat_map(|s| match s.kind() {
                 Kind::Group { .. } | Kind::Live { .. } | Kind::Split => vec![s.key.clone()],
-                _ => s.tab_ids().iter().map(|id| entry_key(EntryKind::Tab, id)).collect(),
+                _ => s
+                    .tab_ids()
+                    .iter()
+                    .map(|id| entry_key(EntryKind::Tab, id))
+                    .collect(),
             })
             .collect();
         let drag_source = DragSource {
@@ -267,18 +297,31 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         let over_tiles = !away
             && tabs_drag
             && tiles.is_some_and(|t| match grid_base {
-                Some(_) => over_pins(y, self.pin_floor(&live, t), self.pinning(), PIN_ZONE_HYSTERESIS),
+                Some(_) => over_pins(
+                    y,
+                    self.pin_floor(&live, t),
+                    self.pinning(),
+                    PIN_ZONE_HYSTERESIS,
+                ),
                 None => inside(t, x, y, 6.0),
             });
         if let Some(g) = grid_base {
             let grown = cells.len() + if over_tiles { count } else { 0 };
             let height = pin_grid_height(grown, g.w, layout::pinned_height(), balanced);
-            let room = if self.tiles_fixed { self.tiles_room } else { f32::INFINITY };
+            let room = if self.tiles_fixed {
+                self.tiles_room
+            } else {
+                f32::INFINITY
+            };
             self.drag_mut().grid_growth = height.min(room) - g.h;
         }
         let d = self.drag();
         let list = self.at(d.region("list"), false);
-        let panel_frame = if self.store.folder_panel_open() { d.region("folder") } else { None };
+        let panel_frame = if self.store.folder_panel_open() {
+            d.region("folder")
+        } else {
+            None
+        };
         let in_panel = !away
             && !self.marks.folder_away
             && tabs_drag
@@ -287,20 +330,35 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         let folder_away = source.section() == Section::Folder && !in_panel;
         let can_folder = tabs_drag && external == 0 && !crossed && folder.is_none();
         let home = (source.section() == Section::Tiles && source.frame.get().is_some() && !crossed)
-            .then(|| cells.iter().filter(|c| self.by_y(c, &source) == Ordering::Less).count());
+            .then(|| {
+                cells
+                    .iter()
+                    .filter(|c| self.by_y(c, &source) == Ordering::Less)
+                    .count()
+            });
         let spot = match tiles {
-            Some(t) if !away && tabs_drag && over_tiles => self.pointed(t, &cells, count, home, x, y, can_folder),
+            Some(t) if !away && tabs_drag && over_tiles => {
+                self.pointed(t, &cells, count, home, x, y, can_folder)
+            }
             _ => None,
         };
-        let target = spot.as_ref().filter(|s| s.part == Part::Centre).and_then(|s| s.cell.clone());
+        let target = spot
+            .as_ref()
+            .filter(|s| s.part == Part::Centre)
+            .and_then(|s| s.cell.clone());
         match &target {
             Some(t) => self.hold_over(t),
             None => self.clear_hold(),
         }
 
         let d = self.drag();
-        let kept = Kept { gap_key: d.gap_key.clone(), pitch: d.pitch };
-        let held = target.clone().filter(|t| d.hold.ready.as_deref() == Some(t.key.as_str()));
+        let kept = Kept {
+            gap_key: d.gap_key.clone(),
+            pitch: d.pitch,
+        };
+        let held = target
+            .clone()
+            .filter(|t| d.hold.ready.as_deref() == Some(t.key.as_str()));
         let drop_was_split = matches!(d.drop.drop, Drop::Split { .. });
         let split_hold = d.split_hold.clone();
         let hold_ms = self.split_hold_ms;
@@ -316,8 +374,13 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             }
             *offered.borrow_mut() = Some(hit.clone());
             let kept = split_hold.key.as_deref() == Some(hit.key.as_str())
-                && (split_hold.ready || (x - split_hold.at.0).hypot(y - split_hold.at.1) <= SPLIT_REST_SLOP);
-            let ready = if kept { split_hold.ready } else { hold_ms <= 0.0 };
+                && (split_hold.ready
+                    || (x - split_hold.at.0).hypot(y - split_hold.at.1) <= SPLIT_REST_SLOP);
+            let ready = if kept {
+                split_hold.ready
+            } else {
+                hold_ms <= 0.0
+            };
             ready.then_some(hit)
         };
         let cy = |i: &Item| self.cy(i);
@@ -325,8 +388,12 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         let shown = |i: &Item| self.shown(i);
         let at = |f| self.at(f, false);
         let over_rows = || self.over_pinned_rows(y);
-        let lead_tab =
-            |key: &str| self.items.get(key).and_then(|i| i.tab_ids().into_iter().next()).unwrap_or_default();
+        let lead_tab = |key: &str| {
+            self.items
+                .get(key)
+                .and_then(|i| i.tab_ids().into_iter().next())
+                .unwrap_or_default()
+        };
         let aim = aim_at(&Pointing {
             x,
             y,
@@ -359,8 +426,13 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             lead_tab: &lead_tab,
         });
         let offered = offered.into_inner();
-        let waiting = offered.as_ref().filter(|_| aim.split.is_none()).map(|o| o.key.clone());
-        let beside = waiting.as_ref().is_some_and(|w| !drop_was_split && self.gap_beside(w, &live, &by_y));
+        let waiting = offered
+            .as_ref()
+            .filter(|_| aim.split.is_none())
+            .map(|o| o.key.clone());
+        let beside = waiting
+            .as_ref()
+            .is_some_and(|w| !drop_was_split && self.gap_beside(w, &live, &by_y));
         match &offered {
             Some(o) => {
                 self.split_armed(&o.key);
@@ -379,7 +451,11 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         let gap_key = if dropped { aim.gap_key.clone() } else { None };
         let pitch = aim.pitch.unwrap_or(row_pitch);
         let into = if dropped { aim.into.clone() } else { None };
-        let split = if matches!(drop.drop, Drop::Split { .. }) { aim.split.clone() } else { None };
+        let split = if matches!(drop.drop, Drop::Split { .. }) {
+            aim.split.clone()
+        } else {
+            None
+        };
 
         let list_row = live
             .iter()
@@ -388,7 +464,10 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             .or(list);
         let row = list_row
             .filter(|_| source.is_tile() && folder.is_none() && !over_tiles && dropped)
-            .map(|l| Shape { w: l.w, h: layout::row_height() });
+            .map(|l| Shape {
+                w: l.w,
+                h: layout::row_height(),
+            });
         self.marks.folder_away = folder_away;
         self.marks.row = row;
         let s = self.drag();
@@ -401,10 +480,12 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         }
         let pins = drop.tabs().is_some_and(|p| p.pinned && p.row != Some(true));
         let held = matches!(drop.drop, Drop::Folder { .. }) && !in_panel;
-        let tile = tiles.filter(|_| (pins || held) && source.is_row()).map(|t| Shape {
-            w: pin_grid(cells.len() + count, t.w, balanced).width,
-            h: layout::pinned_height(),
-        });
+        let tile = tiles
+            .filter(|_| (pins || held) && source.is_row())
+            .map(|t| Shape {
+                w: pin_grid(cells.len() + count, t.w, balanced).width,
+                h: layout::pinned_height(),
+            });
         let s = self.drag_mut();
         s.drop_key = Some(drop.clone());
         s.drop = drop;

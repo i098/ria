@@ -25,7 +25,8 @@ use super::controller::DragController;
 use super::geometry::Shape;
 use super::gesture::{DragGesture, DragGestureTarget};
 use super::model::{
-    DragStore, Frame, Ghost, ItemLook, ItemSpec, Kind, LayoutFrames, cell_key, drag_item_style, resting_tail,
+    DragStore, Frame, Ghost, ItemLook, ItemSpec, Kind, LayoutFrames, cell_key, drag_item_style,
+    resting_tail,
 };
 use super::profiles::Edge;
 use crate::sidebar::kit::geometry::PaneSlot;
@@ -60,13 +61,20 @@ impl<St: DragStore> DragGestureTarget for Pressed<'_, St> {
     }
 
     fn end(&mut self, commit: bool) {
-        if commit { self.controller.end(true) } else { self.controller.interrupt() }
+        if commit {
+            self.controller.end(true)
+        } else {
+            self.controller.interrupt()
+        }
     }
 }
 
 impl<St: DragStore> DragProvider<St> {
     pub fn new(store: St) -> DragProvider<St> {
-        DragProvider { controller: DragController::new(store, LayoutFrames::default()), gestures: BTreeMap::new() }
+        DragProvider {
+            controller: DragController::new(store, LayoutFrames::default()),
+            gestures: BTreeMap::new(),
+        }
     }
 
     /// The ghost that the sidebar draws over its rows (`children(ghost, controller)`).
@@ -101,8 +109,17 @@ impl<St: DragStore> DragProvider<St> {
     /// One phase of the press on `key`. A tail never drags (`dragGesture(spec.kind !== "tail")`).
     pub fn on_drag(&mut self, key: &str, tail: bool, d: &Drag, clock: f64) {
         self.controller.advance(clock * 1000.0);
-        let gesture = self.gestures.entry(key.to_owned()).or_insert_with(|| DragGesture::new(!tail));
-        gesture.on_drag(&mut Pressed { controller: &mut self.controller, key }, d);
+        let gesture = self
+            .gestures
+            .entry(key.to_owned())
+            .or_insert_with(|| DragGesture::new(!tail));
+        gesture.on_drag(
+            &mut Pressed {
+                controller: &mut self.controller,
+                key,
+            },
+            d,
+        );
         if matches!(d.phase, rune::Phase::Up) {
             self.gestures.remove(key);
         }
@@ -211,7 +228,11 @@ impl<St: DragStore> DragProvider<St> {
     /// `usePinnedCount` (`DragProvider.tsx:78-79`): the tiles that show, with the dropped ones.
     pub fn pinned_count(&self, cells: &[String]) -> usize {
         let m = &self.controller.marks;
-        cells.iter().filter(|c| !m.sources.contains(&cell_key(c))).count() + m.pin_count
+        cells
+            .iter()
+            .filter(|c| !m.sources.contains(&cell_key(c)))
+            .count()
+            + m.pin_count
     }
 
     /// `useFolderTarget`.
@@ -252,7 +273,12 @@ impl<St: DragStore> DragProvider<St> {
     /// `useCollapsingSlot` (`DragProvider.tsx:101-106`): a dragged row pulls the slot under it up by its gap.
     pub fn collapsing_slot(&self, key: &str, gap: f32) -> Option<f32> {
         let c = &self.controller;
-        let item = c.marks.sources.contains(key).then(|| c.items.get(key)).flatten()?;
+        let item = c
+            .marks
+            .sources
+            .contains(key)
+            .then(|| c.items.get(key))
+            .flatten()?;
         (!item.is_tile()).then_some(-gap)
     }
 
@@ -299,7 +325,14 @@ fn wake<S: DragHost>(state: &S, tx: &mut Tx) {
 /// `useDragItem` (`DragProvider.tsx:108-155`): `child` as a drag item under `key`. It reports its frame, takes a
 /// press as a drag, and shuts, hides or pads as the marks say. `in_fold` is `FoldEntryContext`, and `clipped` is
 /// the clip of a sliding entry (`EntryMotion.tsx`).
-pub fn drag_item<S: DragHost>(state: &S, key: &str, spec: ItemSpec, child: El, clipped: bool, in_fold: bool) -> El {
+pub fn drag_item<S: DragHost>(
+    state: &S,
+    key: &str,
+    spec: ItemSpec,
+    child: El,
+    clipped: bool,
+    in_fold: bool,
+) -> El {
     let provider = state.drag();
     let c = &provider.controller;
     let tail = matches!(spec.kind, Kind::Tail);
@@ -321,7 +354,10 @@ pub fn drag_item<S: DragHost>(state: &S, key: &str, spec: ItemSpec, child: El, c
     let layout_key = key.to_owned();
     let press_key = key.to_owned();
     child
-        .on_drawn_layout(move |s: &mut S, r| s.drag_mut().report_item(&layout_key, spec.clone(), frame_of(r)))
+        .on_drawn_layout(move |s: &mut S, r| {
+            s.drag_mut()
+                .report_item(&layout_key, spec.clone(), frame_of(r))
+        })
         .on_drag(move |s: &mut S, d: &mut Drag, tx| {
             s.drag_mut().on_drag(&press_key, tail, d, tx.clock());
             wake(s, tx);

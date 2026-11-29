@@ -26,9 +26,9 @@ use ria_state::pins::TabPlacement;
 use super::geometry::{DragMarks, DragSession, new_drag_session};
 use super::items::ItemMap;
 use super::model::{
-    Applied, DragNote, DragStore, DragWorld, EDGE, EntryKind, Frame, Ghost, HopBy, Item, ItemSpec, Kind, NO_DROP,
-    SCROLL_TICK_MS, SECTIONS, Section, SplitAdopted, Value, boxed, entry_key, slide, slide_to, tab_cell, tail_key,
-    TailPlace,
+    Applied, DragNote, DragStore, DragWorld, EDGE, EntryKind, Frame, Ghost, HopBy, Item, ItemSpec,
+    Kind, NO_DROP, SCROLL_TICK_MS, SECTIONS, Section, SplitAdopted, TailPlace, Value, boxed,
+    entry_key, slide, slide_to, tab_cell, tail_key,
 };
 use super::profiles::{EDGE_HOLD_MS, Edge, HeldTimer, ProfileTargets, edge_at, edge_step};
 use crate::ui::theme::layout;
@@ -123,21 +123,32 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
     fn split_shift(&self, target_key: Option<&str>) -> f32 {
         let target = target_key.and_then(|k| self.items.get(k));
         let source = self.drag().sources.first();
-        let (Some(target), Some(source)) = (target, source) else { return 0.0 };
-        let (Some(tf), Some(sf)) = (target.frame.get(), source.frame.get()) else { return 0.0 };
+        let (Some(target), Some(source)) = (target, source) else {
+            return 0.0;
+        };
+        let (Some(tf), Some(sf)) = (target.frame.get(), source.frame.get()) else {
+            return 0.0;
+        };
         if self.crossed() {
             return 0.0;
         }
         let shown = self.shown(&target).y;
         let natural = self.at(Some(tf), self.still(&target)).map_or(0.0, |f| f.y);
-        let leaving =
-            if sf.y < tf.y && source.section() != Section::Folder { sf.h + layout::row_gap() } else { 0.0 };
+        let leaving = if sf.y < tf.y && source.section() != Section::Folder {
+            sf.h + layout::row_gap()
+        } else {
+            0.0
+        };
         shown - (natural - leaving)
     }
 
     /// `settleSplit` (`dragController.ts:45-53`): the split row settles from its shift to 0.
     fn settle_split(&mut self, tab_id: &str, from: f32) {
-        let id = if from != 0.0 { self.store.split_id_of(tab_id) } else { None };
+        let id = if from != 0.0 {
+            self.store.split_id_of(tab_id)
+        } else {
+            None
+        };
         let Some(id) = id else { return };
         let key = entry_key(EntryKind::Split, &id);
         match self.items.get(&key) {
@@ -170,11 +181,15 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
 
     /// `begin` (`dragController.ts:59-103`).
     pub fn begin(&mut self, key: &str, x: f32, y: f32) {
-        let Some(item) = self.items.get(key) else { return };
+        let Some(item) = self.items.get(key) else {
+            return;
+        };
         if item.is_tail() {
             return;
         }
-        let lead = tab_cell(&item).then(|| item.tab_ids().into_iter().next()).flatten();
+        let lead = tab_cell(&item)
+            .then(|| item.tab_ids().into_iter().next())
+            .flatten();
         let moving = lead.map(|l| self.store.tabs_moving(&l)).unwrap_or_default();
         let sources: Vec<Rc<Item>> = if moving.len() > 1 {
             self.items
@@ -189,24 +204,38 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         let mut session = new_drag_session(sources, (x, y), self.scroll_y);
         self.store.note(DragNote::Began);
         session.shown = self.profile.clone();
-        let crossing = session.sources.iter().all(|i| tab_cell(i) && i.section() != Section::Folder);
+        let crossing = session
+            .sources
+            .iter()
+            .all(|i| tab_cell(i) && i.section() != Section::Folder);
         let tabs = Self::unique_tabs(&session.sources);
-        session.home = if crossing { self.store.drag_home(&tabs) } else { None };
+        session.home = if crossing {
+            self.store.drag_home(&tabs)
+        } else {
+            None
+        };
         self.token += 1;
         self.store.suppress_hover(true);
         session.escapable = true;
         self.store.capture_escape(true);
         if tab_cell(&item) {
-            let single = (session.sources.len() == 1).then(|| item.tab_ids().into_iter().next()).flatten();
+            let single = (session.sources.len() == 1)
+                .then(|| item.tab_ids().into_iter().next())
+                .flatten();
             self.store.begin_tab_drag(single.as_deref(), &tabs);
         }
         self.session = Some(session);
         self.set_active();
         self.measure_all();
-        let frame = item.frame.get().unwrap_or(Frame::new(x, y, UNMEASURED.0, UNMEASURED.1));
+        let frame = item
+            .frame
+            .get()
+            .unwrap_or(Frame::new(x, y, UNMEASURED.0, UNMEASURED.1));
         let grab = (x - frame.x, y - frame.y);
         let height = if boxed(&item) {
-            frame.h.min(item.header_frame.get().map_or(UNMEASURED.1, |h| h.h))
+            frame
+                .h
+                .min(item.header_frame.get().map_or(UNMEASURED.1, |h| h.h))
         } else {
             frame.h
         };
@@ -224,7 +253,8 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         s.grab = grab;
         s.ghost = Some(ghost.clone());
         for src in s.sources.iter().filter(|s| !s.is_tile()) {
-            src.size.set(src.frame.get().map_or(0.0, |f| f.h) + layout::row_gap());
+            src.size
+                .set(src.frame.get().map_or(0.0, |f| f.h) + layout::row_gap());
         }
         let keys = s.sources.iter().map(|s| s.key.clone()).collect();
         self.marks.landing = None;
@@ -266,7 +296,11 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
     /// `finishExternal` (`dragController.ts:121-129`): the placement of a committed external drop.
     pub fn finish_external(&mut self, commit: bool) -> Option<TabPlacement> {
         let session = self.session.as_ref().filter(|s| s.external > 0)?;
-        let drop = if session.measured { session.drop.clone() } else { NO_DROP };
+        let drop = if session.measured {
+            session.drop.clone()
+        } else {
+            NO_DROP
+        };
         self.reset();
         self.token = 0;
         self.marks.landing = None;
@@ -279,7 +313,9 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
     /// `tilesLaidOut` (`dragController.ts:131-137`): the tiles moved; measure them again.
     pub fn tiles_laid_out(&mut self) {
         let frame = self.world.region("tiles");
-        let Some(s) = self.session.as_mut() else { return };
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
         s.set_region("tiles", frame);
         self.retarget();
     }
@@ -298,14 +334,22 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             i.header_frame.set(header);
         }
         let regions: Vec<_> = REGIONS.iter().map(|n| (*n, self.world.region(n))).collect();
-        let profiles = self.drag().home.is_some().then(|| self.world.profile_targets());
+        let profiles = self
+            .drag()
+            .home
+            .is_some()
+            .then(|| self.world.profile_targets());
         let s = self.drag_mut();
         s.viewport = viewport;
         s.start_scroll_y = scroll_y;
         for (name, frame) in regions {
             s.set_region(name, frame);
         }
-        s.grid_base = if items.iter().any(|i| i.is_tile()) { s.region("tiles") } else { None };
+        s.grid_base = if items.iter().any(|i| i.is_tile()) {
+            s.region("tiles")
+        } else {
+            None
+        };
         s.grid_growth = 0.0;
         if let Some(frames) = profiles {
             self.profiles.use_frames(frames);
@@ -315,7 +359,9 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
     /// `profileShown` (`dragController.ts:162-173`): the sidebar shows another profile.
     pub fn profile_shown(&mut self, profile_id: &str) {
         self.profile = Some(profile_id.to_owned());
-        let Some(s) = self.session.as_mut() else { return };
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
         if s.shown.as_deref() == Some(profile_id) {
             return;
         }
@@ -327,7 +373,11 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             return self.abandon();
         }
         if s.home.is_some() {
-            let by = s.hopping.as_ref().filter(|(id, _)| id == profile_id).map(|(_, by)| *by);
+            let by = s
+                .hopping
+                .as_ref()
+                .filter(|(id, _)| id == profile_id)
+                .map(|(_, by)| *by);
             self.store.note(DragNote::ProfileSwitch(by));
         }
         self.drag_mut().hopping = None;
@@ -361,7 +411,10 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         s.drop = NO_DROP;
         s.over_profile = None;
         s.region_frames.clear();
-        s.closed_in_frames = s.home.as_ref().is_some_and(|h| s.shown.as_deref() == Some(h.profile_id.as_str()));
+        s.closed_in_frames = s
+            .home
+            .as_ref()
+            .is_some_and(|h| s.shown.as_deref() == Some(h.profile_id.as_str()));
         s.measures += 1;
         self.marks.clear_targets();
         self.measure_all();
@@ -373,17 +426,25 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
 
     /// `aimProfile` (`dragController.ts:200-212`): hold over another profile icon.
     fn aim_profile(&mut self, x: f32, y: f32) {
-        let over = if self.drag().home.is_some() { self.profiles.under(x, y) } else { None };
+        let over = if self.drag().home.is_some() {
+            self.profiles.under(x, y)
+        } else {
+            None
+        };
         let shown = self.drag().shown.clone();
         self.drag_mut().over_profile = over.clone();
         self.marks.over_profiles = over.is_some();
-        self.profiles.timer.hold(over.filter(|o| Some(o) != shown.as_ref()), self.now);
+        self.profiles
+            .timer
+            .hold(over.filter(|o| Some(o) != shown.as_ref()), self.now);
         self.marks.profile_hold = self.profiles.timer.held().cloned();
     }
 
     /// The profile icon was held (`aimProfile`'s `onHeld`).
     fn hop_icon(&mut self, id: String) {
-        let Some(s) = self.session.as_mut() else { return };
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
         let Some(home) = s.home.clone() else { return };
         if s.shown.as_deref() == Some(id.as_str()) {
             return;
@@ -397,7 +458,11 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
     fn aim_edge(&mut self, x: f32, y: f32) {
         let root = self.root_frame;
         let s = self.drag();
-        let side = if s.home.is_some() && s.over_profile.is_none() { edge_at(root, x, y) } else { None };
+        let side = if s.home.is_some() && s.over_profile.is_none() {
+            edge_at(root, x, y)
+        } else {
+            None
+        };
         let beside = match (&side, s.edge_spent || side.is_none(), &s.shown) {
             (Some(side), false, Some(shown)) => self.store.profile_beside(shown, edge_step(*side)),
             _ => None,
@@ -413,9 +478,15 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
 
     /// The edge band was held (`aimEdge`'s `onHeld`).
     fn hop_edge(&mut self, held: Edge) {
-        let Some(s) = self.session.as_ref() else { return };
-        let (Some(home), Some(shown)) = (s.home.clone(), s.shown.clone()) else { return };
-        let Some(next) = self.store.profile_beside(&shown, edge_step(held)) else { return };
+        let Some(s) = self.session.as_ref() else {
+            return;
+        };
+        let (Some(home), Some(shown)) = (s.home.clone(), s.shown.clone()) else {
+            return;
+        };
+        let Some(next) = self.store.profile_beside(&shown, edge_step(held)) else {
+            return;
+        };
         let s = self.drag_mut();
         s.edge_spent = true;
         s.hopping = Some((next.clone(), HopBy::Edge));
@@ -429,7 +500,9 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             s.pointer = (x, y);
         }
         self.store.update_tab_drag(x, y);
-        let Some(s) = self.session.as_ref() else { return };
+        let Some(s) = self.session.as_ref() else {
+            return;
+        };
         if !s.measured || (s.ghost.is_none() && s.external == 0) {
             return;
         }
@@ -465,8 +538,21 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             return;
         }
         let session = self.drag().clone();
-        let DragSession { sources, drop, ghost, measured, into, home, shown, over_profile, gap_key, .. } = &session;
-        let crossed = home.as_ref().is_some_and(|h| shown.as_deref() != Some(h.profile_id.as_str()));
+        let DragSession {
+            sources,
+            drop,
+            ghost,
+            measured,
+            into,
+            home,
+            shown,
+            over_profile,
+            gap_key,
+            ..
+        } = &session;
+        let crossed = home
+            .as_ref()
+            .is_some_and(|h| shown.as_deref() != Some(h.profile_id.as_str()));
         let to_icon = home
             .as_ref()
             .zip(over_profile.as_ref())
@@ -479,7 +565,10 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             self.store.cancel_tab_drag();
             false
         };
-        let left_panel = sources.first().is_some_and(|s| s.section() == Section::Folder) && self.marks.folder_away;
+        let left_panel = sources
+            .first()
+            .is_some_and(|s| s.section() == Section::Folder)
+            && self.marks.folder_away;
         let folded = self.marks.folded.clone();
         let source = &sources[0];
         let lands = !split_drop
@@ -491,7 +580,15 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             && source.section() != Section::Folder
             && into.is_none()
             && !matches!(drop.drop, Drop::Split { .. } | Drop::Folder { .. });
-        let spot = if lands { self.landing_spot(if commit { drop.drop.clone() } else { Drop::None }) } else { None };
+        let spot = if lands {
+            self.landing_spot(if commit {
+                drop.drop.clone()
+            } else {
+                Drop::None
+            })
+        } else {
+            None
+        };
         let dragged: Vec<String> = sources.iter().flat_map(|i| i.tab_ids()).collect();
         let dropped = commit && !split_drop && *measured && !sources.is_empty();
         let mut settled: Option<(String, f32)> = None;
@@ -527,7 +624,11 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             });
             if made.is_some() {
                 settled = Some((dragged[0].clone(), shift));
-                let name = if *side == ria_state::drag::SplitDropSide::Left { "split_left" } else { "split_right" };
+                let name = if *side == ria_state::drag::SplitDropSide::Left {
+                    "split_left"
+                } else {
+                    "split_right"
+                };
                 self.store.note(DragNote::Drop(name));
             }
             match made {
@@ -546,7 +647,10 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             if let Some(kind) = kind.filter(|_| !drop.is_none()) {
                 self.store.note(DragNote::Drop(kind));
             }
-            self.store.apply_drop(Applied::Tabs { tab_ids: dragged.clone(), drop: drop.clone() });
+            self.store.apply_drop(Applied::Tabs {
+                tab_ids: dragged.clone(),
+                drop: drop.clone(),
+            });
         }
         self.reset();
         if let Some((tab, shift)) = settled {
@@ -574,7 +678,10 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         let root = self.root_frame;
         ghost.position.0.spring_to(self.now, at.0 - root.x, slide());
         ghost.position.1.spring_to(self.now, at.1 - root.y, slide());
-        self.ghost = Some(Ghost { landing: true, ..ghost });
+        self.ghost = Some(Ghost {
+            landing: true,
+            ..ghost
+        });
         self.landing = Some(self.token);
     }
 
@@ -637,7 +744,11 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         {
             return None;
         }
-        let target = s.gap_key.as_deref().filter(|_| drop != Drop::None).and_then(|k| self.items.get(k));
+        let target = s
+            .gap_key
+            .as_deref()
+            .filter(|_| drop != Drop::None)
+            .and_then(|k| self.items.get(k));
         let reference = target.clone().unwrap_or_else(|| source.clone());
         let top = reference.frame.get()?.y;
         let now = self.now;
@@ -652,9 +763,12 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             .map(|i| i.gap.get(now))
             .sum();
         let parent = source.parent_group();
-        let group = parent.as_deref().and_then(|g| self.items.get(&entry_key(EntryKind::Group, g)));
+        let group = parent
+            .as_deref()
+            .and_then(|g| self.items.get(&entry_key(EntryKind::Group, g)));
         let inside_group = parent.as_deref().is_some_and(|g| {
-            reference.parent_group().as_deref() == Some(g) || reference.key == tail_key(TailPlace::Group(g))
+            reference.parent_group().as_deref() == Some(g)
+                || reference.key == tail_key(TailPlace::Group(g))
         });
         let emptied = group.as_ref().is_some_and(|g| {
             !inside_group
@@ -680,13 +794,26 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             Some(&reference)
         };
         if target.is_none() {
-            return self.at(source.frame.get(), self.still(source)).map(|h| (h.x, h.y));
+            return self
+                .at(source.frame.get(), self.still(source))
+                .map(|h| (h.x, h.y));
         }
         let f = self.world.item_frames(&reference.key).0?;
-        let gone = if emptied { group.and_then(|g| self.world.item_frames(&g.key).0) } else { None };
+        let gone = if emptied {
+            group.and_then(|g| self.world.item_frames(&g.key).0)
+        } else {
+            None
+        };
         let x = container.and_then(|c| c.frame.get()).map_or(f.x, |c| c.x);
-        let tail = if reference.is_tail() { layout::row_gap() } else { 0.0 };
-        Some((x, f.y - closing - gone.map_or(0.0, |g| g.h + layout::row_gap()) + tail))
+        let tail = if reference.is_tail() {
+            layout::row_gap()
+        } else {
+            0.0
+        };
+        Some((
+            x,
+            f.y - closing - gone.map_or(0.0, |g| g.h + layout::row_gap()) + tail,
+        ))
     }
 
     /// `autoScroll` (`dragController.ts:368-382`): the list scrolls in the 28 point band at the viewport's edge.
@@ -727,7 +854,10 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         let s = self.drag();
         let left = x - s.grab.0 - self.root_frame.x;
         match s.sources.first() {
-            Some(source) if boxed(source) => source.frame.get().map_or(left, |home| home.x - self.root_frame.x),
+            Some(source) if boxed(source) => source
+                .frame
+                .get()
+                .map_or(left, |home| home.x - self.root_frame.x),
             _ => left,
         }
     }
@@ -736,7 +866,13 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
     /// landing slide.
     pub fn advance(&mut self, now: f64) {
         self.now = now;
-        if self.room && self.items.values().iter().all(|i| !i.gap.moving(now) && !i.size.moving(now)) {
+        if self.room
+            && self
+                .items
+                .values()
+                .iter()
+                .all(|i| !i.gap.moving(now) && !i.size.moving(now))
+        {
             self.room = false;
             for i in self.items.values() {
                 i.gap.settle(now);
@@ -744,12 +880,17 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             }
         }
         if let Some(token) = self.landing
-            && self.ghost.as_ref().is_none_or(|g| !g.position.0.moving(now) && !g.position.1.moving(now))
+            && self
+                .ghost
+                .as_ref()
+                .is_none_or(|g| !g.position.0.moving(now) && !g.position.1.moving(now))
         {
             self.landing = None;
             self.landed_done(token);
         }
-        let Some(s) = self.session.as_mut() else { return };
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
         if s.hold.due.is_some_and(|due| due <= now) {
             s.hold.due = None;
             if !s.sources.is_empty() {
@@ -757,7 +898,9 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
                 self.retarget();
             }
         }
-        let Some(s) = self.session.as_mut() else { return };
+        let Some(s) = self.session.as_mut() else {
+            return;
+        };
         if s.split_hold.due.is_some_and(|due| due <= now) {
             s.split_hold.due = None;
             s.split_hold.ready = true;
@@ -771,7 +914,12 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
             self.marks.edge_hold = None;
             self.hop_edge(edge);
         }
-        while let Some((speed, due)) = self.session.as_ref().and_then(|s| s.scroll).filter(|(_, due)| *due <= now) {
+        while let Some((speed, due)) = self
+            .session
+            .as_ref()
+            .and_then(|s| s.scroll)
+            .filter(|(_, due)| *due <= now)
+        {
             if let Some(s) = self.session.as_mut() {
                 s.scroll = Some((speed, due + SCROLL_TICK_MS));
             }
@@ -786,7 +934,11 @@ impl<St: DragStore, W: DragWorld> DragController<St, W> {
         let frame = now + SCROLL_TICK_MS;
         let springs = self.room
             || self.landing.is_some()
-            || self.items.values().iter().any(|i| i.gap.moving(now) || i.size.moving(now));
+            || self
+                .items
+                .values()
+                .iter()
+                .any(|i| i.gap.moving(now) || i.size.moving(now));
         let s = self.session.as_ref();
         [
             springs.then_some(frame),

@@ -115,7 +115,11 @@ impl DragItems {
     }
 
     fn withdraw(&self, item: &Rc<Item>) {
-        if self.items.get(&item.key).is_some_and(|i| Rc::ptr_eq(&i, item)) {
+        if self
+            .items
+            .get(&item.key)
+            .is_some_and(|i| Rc::ptr_eq(&i, item))
+        {
             self.items.delete(&item.key);
         }
     }

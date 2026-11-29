@@ -19,8 +19,8 @@ pub mod items;
 pub mod model;
 pub mod pin_zone;
 pub mod profiles;
-pub mod targeting;
 pub mod provider;
+pub mod targeting;
 pub mod zones;
 
 #[cfg(test)]

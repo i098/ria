@@ -1,8 +1,9 @@
-// Ported from ardia apps/browser/src/components/sidebar/dragModel.ts and EntryMotion.tsx at 551d3c13c.
+// Ported from ardia apps/browser/src/components/sidebar/dragModel.ts at 551d3c13c.
 // Copyright 2026 Mantra Patel, Apache-2.0.
 // This file is a Rust port of that file, with changes.
 
-//! The model of a sidebar drag (`dragModel.ts`): the items that rows and tiles register, their live values, the
+//! The model of a sidebar drag (`dragModel.ts`, and the clip and shift of `EntryMotion.tsx`): the items that rows
+//! and tiles register, their live values, the
 //! ghost, the look of a row while it is dragged, the springs, and the placeholder store that a later store
 //! replaces (`DragStore`, `DragWorld`, `sample_*`).
 //!
@@ -72,9 +73,19 @@ pub enum Kind {
     Row,
     Split,
     Tail,
-    Tile { folder_id: Option<String> },
-    Group { group_id: String, collapsed: bool, folded_height: f32 },
-    Live { live_folder_id: String, collapsed: bool, folded_height: f32 },
+    Tile {
+        folder_id: Option<String>,
+    },
+    Group {
+        group_id: String,
+        collapsed: bool,
+        folded_height: f32,
+    },
+    Live {
+        live_folder_id: String,
+        collapsed: bool,
+        folded_height: f32,
+    },
 }
 
 /// What a row or a tile tells the drag about itself (`ItemSpec`, `dragModel.ts:17-22`).
@@ -147,7 +158,12 @@ impl Motion {
     /// or more is solved as critically damped.
     fn at(&self, ms: f64) -> (f32, f32) {
         let t = (ms.max(0.0) / 1000.0) as f32;
-        let SpringConfig { stiffness: k, damping: c, mass: m, .. } = self.spring;
+        let SpringConfig {
+            stiffness: k,
+            damping: c,
+            mass: m,
+            ..
+        } = self.spring;
         let w0 = (k / m).sqrt();
         let zeta = c / (2.0 * (k * m).sqrt());
         let d0 = self.from - self.to;
@@ -161,7 +177,10 @@ impl Motion {
             (self.to + x, v)
         } else {
             let decay = (-w0 * t).exp();
-            (self.to + decay * (d0 + w0 * d0 * t), -decay * w0 * w0 * d0 * t)
+            (
+                self.to + decay * (d0 + w0 * d0 * t),
+                -decay * w0 * w0 * d0 * t,
+            )
         }
     }
 
@@ -211,12 +230,22 @@ impl Value {
     /// `Animated.spring(value, { toValue, ...config }).start()`.
     pub fn spring_to(&self, now: f64, to: f32, spring: SpringConfig) {
         let from = self.stop(now);
-        self.motion.set(Some(Motion { from, to, start: now, spring }));
+        self.motion.set(Some(Motion {
+            from,
+            to,
+            start: now,
+            spring,
+        }));
     }
 
     /// Whether a spring is on the value at `now`.
     pub fn moving(&self, now: f64) -> bool {
         self.motion.get().is_some_and(|m| !m.rests(now - m.start))
+    }
+
+    /// Where the value comes to rest: the end of its spring, or the value it holds.
+    pub fn target(&self) -> f32 {
+        self.motion.get().map_or(self.base.get(), |m| m.to)
     }
 
     /// Ends a spring that came to rest by `now`, and says whether it did (`start(({ finished }) => ...)`).
@@ -301,7 +330,16 @@ impl Item {
 
     /// Whether a group or live folder item is collapsed.
     pub fn collapsed(&self) -> bool {
-        matches!(self.spec.borrow().kind, Kind::Group { collapsed: true, .. } | Kind::Live { collapsed: true, .. })
+        matches!(
+            self.spec.borrow().kind,
+            Kind::Group {
+                collapsed: true,
+                ..
+            } | Kind::Live {
+                collapsed: true,
+                ..
+            }
+        )
     }
 
     /// `foldedHeight()` of a group or live folder.
@@ -342,12 +380,17 @@ impl DragDrop {
 
 /// `blockKind` (`dragModel.ts:36`).
 pub fn block_kind(i: &Item) -> bool {
-    matches!(i.kind(), Kind::Row | Kind::Group { .. } | Kind::Live { .. } | Kind::Split)
+    matches!(
+        i.kind(),
+        Kind::Row | Kind::Group { .. } | Kind::Live { .. } | Kind::Split
+    )
 }
 
 /// `pinnedBlock` (`dragModel.ts:37`): a block at the top of the pinned area.
 pub fn pinned_block(i: &Item) -> bool {
-    matches!(i.section(), Section::PinnedRows | Section::PinnedGroups) && i.parent_group().is_none() && block_kind(i)
+    matches!(i.section(), Section::PinnedRows | Section::PinnedGroups)
+        && i.parent_group().is_none()
+        && block_kind(i)
 }
 
 /// `boxed` (`dragModel.ts:38`): a group or a live folder.
@@ -470,7 +513,13 @@ pub struct DragStyle {
 /// `dragItemStyle` (`dragModel.ts:55-68`): the source shuts to a closed slot, a landing row hides under its
 /// ghost, and a clipped entry pads by the row gap. A tail offset is `gap - rowGap`.
 pub fn drag_item_style(item: &Item, look: ItemLook, now: f64) -> DragStyle {
-    let ItemLook { source, landing, clipped, in_fold, row_gap } = look;
+    let ItemLook {
+        source,
+        landing,
+        clipped,
+        in_fold,
+        row_gap,
+    } = look;
     let horizontal = item.is_tile();
     let gap = item.gap.get(now);
     let tail_offset = gap - row_gap;
@@ -570,11 +619,24 @@ pub enum DragNote {
 #[derive(Clone, Debug, PartialEq)]
 pub enum Applied {
     /// `dropTabs(dragged, drop)` and `arrangeLive(drop.sequence)`.
-    Tabs { tab_ids: Vec<String>, drop: DragDrop },
+    Tabs {
+        tab_ids: Vec<String>,
+        drop: DragDrop,
+    },
     /// `dropTabOnRow(tabId, targetId, side)`.
-    Split { tab_id: String, target_id: String, side: SplitDropSide },
+    Split {
+        tab_id: String,
+        target_id: String,
+        side: SplitDropSide,
+    },
     /// `dropTabsInProfile(tabs, profile, drop, from, toIcon)`.
-    InProfile { tab_ids: Vec<String>, profile: String, drop: DragDrop, from: String, icon: bool },
+    InProfile {
+        tab_ids: Vec<String>,
+        profile: String,
+        drop: DragDrop,
+        from: String,
+        icon: bool,
+    },
 }
 
 /// What a split drop made (`dropTabOnRow`'s result).
@@ -666,7 +728,11 @@ pub struct LayoutFrames {
 
 impl DragWorld for LayoutFrames {
     fn source_items(&self, section: Section) -> Vec<(String, ItemSpec)> {
-        self.specs.iter().filter(|(_, s)| s.section == section).cloned().collect()
+        self.specs
+            .iter()
+            .filter(|(_, s)| s.section == section)
+            .cloned()
+            .collect()
     }
 
     fn profile_targets(&self) -> Vec<(String, Frame)> {
@@ -703,14 +769,24 @@ pub fn sample_section(section: Section) -> Vec<(String, ItemSpec)> {
         Section::Tiles => (1..=6)
             .map(|n| {
                 let id = format!("tile{n}");
-                (tab(&id), ItemSpec::new(Kind::Tile { folder_id: None }, Section::Tiles, &[&id]))
+                (
+                    tab(&id),
+                    ItemSpec::new(Kind::Tile { folder_id: None }, Section::Tiles, &[&id]),
+                )
             })
             .collect(),
-        Section::PinnedRows => vec![(tab("p1"), ItemSpec::new(Kind::Row, Section::PinnedRows, &["p1"]))],
+        Section::PinnedRows => vec![(
+            tab("p1"),
+            ItemSpec::new(Kind::Row, Section::PinnedRows, &["p1"]),
+        )],
         Section::PinnedGroups => vec![(
             entry_key(EntryKind::Live, "docs"),
             ItemSpec::new(
-                Kind::Live { live_folder_id: "docs".into(), collapsed: true, folded_height: folded },
+                Kind::Live {
+                    live_folder_id: "docs".into(),
+                    collapsed: true,
+                    folded_height: folded,
+                },
                 Section::PinnedGroups,
                 &[],
             ),
@@ -720,19 +796,44 @@ pub fn sample_section(section: Section) -> Vec<(String, ItemSpec)> {
             (
                 entry_key(EntryKind::Group, "G"),
                 ItemSpec::new(
-                    Kind::Group { group_id: "G".into(), collapsed: false, folded_height: folded },
+                    Kind::Group {
+                        group_id: "G".into(),
+                        collapsed: false,
+                        folded_height: folded,
+                    },
                     Section::List,
                     &["g1", "g2", "g3"],
                 ),
             ),
-            (tab("g1"), ItemSpec::new(Kind::Row, Section::List, &["g1"]).in_group("G")),
-            (tab("g2"), ItemSpec::new(Kind::Row, Section::List, &["g2"]).in_group("G")),
-            (tab("g3"), ItemSpec::new(Kind::Row, Section::List, &["g3"]).in_group("G")),
-            (tail_key(TailPlace::Group("G")), ItemSpec::new(Kind::Tail, Section::List, &[]).in_group("G")),
-            (entry_key(EntryKind::Split, "S"), ItemSpec::new(Kind::Split, Section::List, &["s1", "s2"])),
-            (tail_key(TailPlace::Section(Section::List)), ItemSpec::new(Kind::Tail, Section::List, &[])),
+            (
+                tab("g1"),
+                ItemSpec::new(Kind::Row, Section::List, &["g1"]).in_group("G"),
+            ),
+            (
+                tab("g2"),
+                ItemSpec::new(Kind::Row, Section::List, &["g2"]).in_group("G"),
+            ),
+            (
+                tab("g3"),
+                ItemSpec::new(Kind::Row, Section::List, &["g3"]).in_group("G"),
+            ),
+            (
+                tail_key(TailPlace::Group("G")),
+                ItemSpec::new(Kind::Tail, Section::List, &[]).in_group("G"),
+            ),
+            (
+                entry_key(EntryKind::Split, "S"),
+                ItemSpec::new(Kind::Split, Section::List, &["s1", "s2"]),
+            ),
+            (
+                tail_key(TailPlace::Section(Section::List)),
+                ItemSpec::new(Kind::Tail, Section::List, &[]),
+            ),
         ],
-        Section::Folder => vec![(tab("f1"), ItemSpec::new(Kind::Row, Section::Folder, &["f1"]))],
+        Section::Folder => vec![(
+            tab("f1"),
+            ItemSpec::new(Kind::Row, Section::Folder, &["f1"]),
+        )],
     }
 }
 
@@ -746,7 +847,13 @@ pub fn sample_settings() -> DragSettings {
 }
 
 /// The sections in the order that the sidebar draws them.
-pub const SECTIONS: [Section; 5] = [Section::Tiles, Section::PinnedRows, Section::PinnedGroups, Section::List, Section::Folder];
+pub const SECTIONS: [Section; 5] = [
+    Section::Tiles,
+    Section::PinnedRows,
+    Section::PinnedGroups,
+    Section::List,
+    Section::Folder,
+];
 
 /// `sample_frames(width, height)`: the frames of [`sample_section`] laid out in a sidebar of `width` by `height`,
 /// for layout tests without a window. Item frames are keyed by entry key, regions by `region:<name>` and headers
@@ -757,11 +864,17 @@ pub fn sample_frames(width: f32, height: f32) -> BTreeMap<String, Frame> {
     let tile = layout::pinned_height();
     let (x, w) = (6.0, width - 12.0);
     let mut frames = BTreeMap::new();
-    frames.insert("region:root".to_owned(), Frame::new(0.0, 0.0, width, height));
+    frames.insert(
+        "region:root".to_owned(),
+        Frame::new(0.0, 0.0, width, height),
+    );
     let balanced = sample_settings().balanced_top_apps;
     let grid = super::pin_zone::pin_grid(6, w, balanced);
     let tiles_h = super::pin_zone::pin_grid_height(6, w, tile, balanced);
-    frames.insert("region:tiles".to_owned(), Frame::new(x, layout::PINNED_TOP, w, tiles_h));
+    frames.insert(
+        "region:tiles".to_owned(),
+        Frame::new(x, layout::PINNED_TOP, w, tiles_h),
+    );
     for n in 0..6 {
         let (c, r) = (n % grid.columns, n / grid.columns);
         let f = Frame::new(
@@ -774,32 +887,75 @@ pub fn sample_frames(width: f32, height: f32) -> BTreeMap<String, Frame> {
     }
     let mut y = layout::PINNED_TOP + tiles_h + 12.0;
     let pinned_top = y;
-    let place = |frames: &mut BTreeMap<String, Frame>, key: String, indent: f32, h: f32, y: &mut f32| {
-        frames.insert(key, Frame::new(x + indent, *y, w - indent, h));
-        *y += h + gap;
-    };
-    place(&mut frames, entry_key(EntryKind::Tab, "p1"), 0.0, row, &mut y);
+    let place =
+        |frames: &mut BTreeMap<String, Frame>, key: String, indent: f32, h: f32, y: &mut f32| {
+            frames.insert(key, Frame::new(x + indent, *y, w - indent, h));
+            *y += h + gap;
+        };
+    place(
+        &mut frames,
+        entry_key(EntryKind::Tab, "p1"),
+        0.0,
+        row,
+        &mut y,
+    );
     let live = entry_key(EntryKind::Live, "docs");
     frames.insert(format!("header:{live}"), Frame::new(x, y, w, row));
     place(&mut frames, live, 0.0, row, &mut y);
-    frames.insert("region:pinnedGroups".to_owned(), Frame::new(x, pinned_top, w, y - pinned_top));
+    frames.insert(
+        "region:pinnedGroups".to_owned(),
+        Frame::new(x, pinned_top, w, y - pinned_top),
+    );
     y += 8.0;
     let list_top = y;
-    place(&mut frames, entry_key(EntryKind::Tab, "a"), 0.0, row, &mut y);
+    place(
+        &mut frames,
+        entry_key(EntryKind::Tab, "a"),
+        0.0,
+        row,
+        &mut y,
+    );
     let group = entry_key(EntryKind::Group, "G");
     let group_top = y;
     frames.insert(format!("header:{group}"), Frame::new(x, y, w, row));
     y += pitch;
     for id in ["g1", "g2", "g3"] {
-        place(&mut frames, entry_key(EntryKind::Tab, id), 16.0, row, &mut y);
+        place(
+            &mut frames,
+            entry_key(EntryKind::Tab, id),
+            16.0,
+            row,
+            &mut y,
+        );
     }
-    frames.insert(tail_key(TailPlace::Group("G")), Frame::new(x + 16.0, y - gap, w - 16.0, 0.0));
+    frames.insert(
+        tail_key(TailPlace::Group("G")),
+        Frame::new(x + 16.0, y - gap, w - 16.0, 0.0),
+    );
     frames.insert(group, Frame::new(x, group_top, w, y - group_top - gap));
-    place(&mut frames, entry_key(EntryKind::Split, "S"), 0.0, row, &mut y);
-    frames.insert(tail_key(TailPlace::Section(Section::List)), Frame::new(x, y - gap, w, 0.0));
-    frames.insert("region:list".to_owned(), Frame::new(x, list_top, w, height - list_top));
-    frames.insert(entry_key(EntryKind::Tab, "f1"), Frame::new(width + 8.0, 120.0, 200.0, row));
-    frames.insert("region:folder".to_owned(), Frame::new(width + 4.0, 100.0, 208.0, 120.0));
+    place(
+        &mut frames,
+        entry_key(EntryKind::Split, "S"),
+        0.0,
+        row,
+        &mut y,
+    );
+    frames.insert(
+        tail_key(TailPlace::Section(Section::List)),
+        Frame::new(x, y - gap, w, 0.0),
+    );
+    frames.insert(
+        "region:list".to_owned(),
+        Frame::new(x, list_top, w, height - list_top),
+    );
+    frames.insert(
+        entry_key(EntryKind::Tab, "f1"),
+        Frame::new(width + 8.0, 120.0, 200.0, row),
+    );
+    frames.insert(
+        "region:folder".to_owned(),
+        Frame::new(width + 4.0, 100.0, 208.0, 120.0),
+    );
     frames
 }
 
@@ -833,7 +989,10 @@ impl Default for SampleStore {
             settings: sample_settings(),
             selections: BTreeMap::new(),
             profiles: vec!["work".into(), "home".into()],
-            home: Some(DragHome { window_id: "w1".into(), profile_id: "work".into() }),
+            home: Some(DragHome {
+                window_id: "w1".into(),
+                profile_id: "work".into(),
+            }),
             groups: BTreeMap::new(),
             splits: BTreeMap::new(),
             panel_open: false,
@@ -853,13 +1012,19 @@ impl Default for SampleStore {
 
 impl DragStore for SampleStore {
     fn tabs_moving(&self, lead: &str) -> Vec<String> {
-        self.selections.get(lead).cloned().unwrap_or_else(|| vec![lead.to_owned()])
+        self.selections
+            .get(lead)
+            .cloned()
+            .unwrap_or_else(|| vec![lead.to_owned()])
     }
 
     fn resolve_drop(&self, source: &DragSource, spot: Option<&DropSpot>) -> Drop {
         let Some(spot) = spot else { return Drop::None };
         let tab = source.kind == DragSourceKind::Tab;
-        let place = |pinned: bool, row: Option<bool>, before: &Option<String>, group: Option<String>| TabPlacement {
+        let place = |pinned: bool,
+                     row: Option<bool>,
+                     before: &Option<String>,
+                     group: Option<String>| TabPlacement {
             pinned,
             row,
             before_id: before.clone(),
@@ -867,18 +1032,29 @@ impl DragStore for SampleStore {
             ..TabPlacement::default()
         };
         match spot {
-            DropSpot::Tiles { before_id } | DropSpot::Pins { before_id } if tab => {
-                Drop::Tabs { placement: place(true, Some(false), before_id, None) }
-            }
-            DropSpot::PinnedRows { before_id } if tab => Drop::Tabs { placement: place(true, Some(true), before_id, None) },
-            DropSpot::List { before_id } if tab => Drop::Tabs { placement: place(false, None, before_id, None) },
-            DropSpot::Group { group_id, before_id } if tab => {
-                Drop::Tabs { placement: place(false, None, before_id, Some(group_id.clone())) }
-            }
-            DropSpot::Split { target_id, side } if tab => Drop::Split { target_id: target_id.clone(), side: *side },
-            DropSpot::Folder { onto_id, before_id } if tab => {
-                Drop::Folder { onto_id: onto_id.clone(), before_id: before_id.clone() }
-            }
+            DropSpot::Tiles { before_id } | DropSpot::Pins { before_id } if tab => Drop::Tabs {
+                placement: place(true, Some(false), before_id, None),
+            },
+            DropSpot::PinnedRows { before_id } if tab => Drop::Tabs {
+                placement: place(true, Some(true), before_id, None),
+            },
+            DropSpot::List { before_id } if tab => Drop::Tabs {
+                placement: place(false, None, before_id, None),
+            },
+            DropSpot::Group {
+                group_id,
+                before_id,
+            } if tab => Drop::Tabs {
+                placement: place(false, None, before_id, Some(group_id.clone())),
+            },
+            DropSpot::Split { target_id, side } if tab => Drop::Split {
+                target_id: target_id.clone(),
+                side: *side,
+            },
+            DropSpot::Folder { onto_id, before_id } if tab => Drop::Folder {
+                onto_id: onto_id.clone(),
+                before_id: before_id.clone(),
+            },
             DropSpot::PinnedRows { .. } if source.kind == DragSourceKind::Live => Drop::Live,
             DropSpot::PinnedRows { .. } | DropSpot::List { .. } | DropSpot::Group { .. }
                 if source.kind == DragSourceKind::Group =>
@@ -886,11 +1062,23 @@ impl DragStore for SampleStore {
                 let pinned = matches!(spot, DropSpot::PinnedRows { .. });
                 Drop::Group {
                     group_id: source.group_id.clone().unwrap_or_default(),
-                    placement: GroupPlacement { pinned, ..GroupPlacement::default() },
+                    placement: GroupPlacement {
+                        pinned,
+                        ..GroupPlacement::default()
+                    },
                 }
             }
-            DropSpot::PinnedRows { before_id } | DropSpot::List { before_id } if source.kind == DragSourceKind::Split => {
-                Drop::Tabs { placement: place(matches!(spot, DropSpot::PinnedRows { .. }), Some(true), before_id, None) }
+            DropSpot::PinnedRows { before_id } | DropSpot::List { before_id }
+                if source.kind == DragSourceKind::Split =>
+            {
+                Drop::Tabs {
+                    placement: place(
+                        matches!(spot, DropSpot::PinnedRows { .. }),
+                        Some(true),
+                        before_id,
+                        None,
+                    ),
+                }
             }
             _ => Drop::None,
         }
@@ -911,7 +1099,10 @@ impl DragStore for SampleStore {
 
     fn profile_beside(&self, profile: &str, step: i32) -> Option<String> {
         let at = self.profiles.iter().position(|p| p == profile)? as i32 + step;
-        usize::try_from(at).ok().and_then(|i| self.profiles.get(i)).cloned()
+        usize::try_from(at)
+            .ok()
+            .and_then(|i| self.profiles.get(i))
+            .cloned()
     }
 
     fn settings(&self) -> DragSettings {
