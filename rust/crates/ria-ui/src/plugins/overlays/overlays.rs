@@ -204,7 +204,10 @@ fn toolbar_popover<S: Host>(ui: &SurfaceKitUi, popover: &PopoverState) -> Option
         .fit_height(true)
         .on_dismiss(|s: &mut S, _: &mut Tx| close_popover(s))
         .build(&key, || {
-            col().w_full().max_h(POPOVER_MAX_HEIGHT).child(surface)
+            col()
+                .w(POPOVER_WIDTH)
+                .max_h(POPOVER_MAX_HEIGHT)
+                .child(surface)
         }),
     )
 }

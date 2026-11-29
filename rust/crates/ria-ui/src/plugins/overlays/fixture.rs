@@ -167,7 +167,7 @@ fn notes() -> Vec<QuickPickItem> {
             "n2",
             "Reading list",
             Some("12 links"),
-            Some("books.vertical"),
+            Some("book"),
             None,
             &["articles"],
         ),
@@ -183,7 +183,7 @@ fn notes() -> Vec<QuickPickItem> {
             "n4",
             "Recipe ideas",
             None,
-            Some("fork.knife"),
+            Some("star"),
             None,
             &["food", "cooking"],
         ),
@@ -195,12 +195,19 @@ fn notes() -> Vec<QuickPickItem> {
             Some("Shared"),
             &[],
         ),
-        item("n6", "Gift ideas", None, Some("gift"), None, &["birthday"]),
+        item(
+            "n6",
+            "Gift ideas",
+            None,
+            Some("sparkles"),
+            None,
+            &["birthday"],
+        ),
         item(
             "n7",
             "Book quotes",
             Some("From Reader"),
-            Some("quote.bubble"),
+            Some("doc.plaintext"),
             None,
             &[],
         ),
@@ -208,11 +215,11 @@ fn notes() -> Vec<QuickPickItem> {
             "n8",
             "Workout log",
             Some("Edited last week"),
-            Some("figure.run"),
+            Some("clock"),
             None,
             &["gym"],
         ),
-        item("n9", "Garden plan", None, Some("leaf"), None, &["plants"]),
+        item("n9", "Garden plan", None, Some("sun"), None, &["plants"]),
         item(
             "n10",
             "Podcast list",
@@ -221,12 +228,12 @@ fn notes() -> Vec<QuickPickItem> {
             None,
             &["audio"],
         ),
-        item("n11", "Movie night", None, Some("film"), None, &["films"]),
+        item("n11", "Movie night", None, Some("tv"), None, &["films"]),
         item(
             "n12",
             "Ideas inbox",
             Some("Unsorted"),
-            Some("tray"),
+            Some("folder"),
             Some("New"),
             &[],
         ),
@@ -235,7 +242,7 @@ fn notes() -> Vec<QuickPickItem> {
 
 fn tags() -> Vec<QuickPickItem> {
     let mut tags = vec![
-        item("t1", "Work", None, Some("briefcase"), None, &["job"]),
+        item("t1", "Work", None, Some("hammer"), None, &["job"]),
         item("t2", "Personal", None, Some("person"), None, &["home"]),
         item(
             "t3",
@@ -253,7 +260,7 @@ fn tags() -> Vec<QuickPickItem> {
             None,
             &["study"],
         ),
-        item("t5", "Shopping", None, Some("cart"), Some("3"), &["buy"]),
+        item("t5", "Shopping", None, Some("star"), Some("3"), &["buy"]),
         item(
             "t6",
             "Archive",
@@ -338,7 +345,7 @@ impl PluginOverlayFixture {
             command: "compose",
             view_id: "compose",
             title: "New note".into(),
-            icon: "square.and.pencil",
+            icon: "pencil",
         });
     }
 

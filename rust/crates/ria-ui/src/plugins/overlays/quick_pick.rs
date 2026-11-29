@@ -248,7 +248,7 @@ pub fn view<S: Host>(state: &S, request: &QuickPickRequest) -> El {
         })
         .on_scroll_offset(|pos: ScrollPos| with(|o| o.pick.scroll_y = pos.offset[1]))
         .children(list);
-    let mut body = col().gap(space::S);
+    let mut body = col().w_full().gap(space::S);
     if let Some(title) = title_row(request) {
         body = body.child(title);
     }
@@ -268,7 +268,7 @@ pub fn view<S: Host>(state: &S, request: &QuickPickRequest) -> El {
 fn title_row(request: &QuickPickRequest) -> Option<El> {
     let plugin = plugin_title(request.plugin);
     let title = request.options.title.as_deref().or(plugin)?;
-    let mut line = row().gap(space::S).px(space::XS).center_y().child(
+    let mut line = row().w_full().gap(space::S).px(space::XS).center_y().child(
         Text::new(title)
             .weight(WeightName::Semibold)
             .lines(1)
@@ -291,6 +291,7 @@ fn title_row(request: &QuickPickRequest) -> Option<El> {
 fn footer<S: Host>(theme: &Theme, count: usize, id: &Rc<str>) -> El {
     let (cancel, done) = (Rc::clone(id), Rc::clone(id));
     row()
+        .w_full()
         .gap(space::S)
         .center_y()
         .child(
@@ -323,13 +324,20 @@ fn pick_row<S: Host>(
     id: Rc<str>,
 ) -> El {
     let roles = &theme.roles;
+    // The kit has no "circle" glyph (Ardia's unchecked symbol), so the ring is drawn.
     let check = checked.map(|on| {
-        let (name, color) = if on {
-            ("checkmark.circle.fill", roles.form_accent)
+        icon_box(if on {
+            symbol(
+                "checkmark.circle.fill",
+                ICON,
+                WeightName::Regular,
+                roles.form_accent,
+            )
         } else {
-            ("circle", roles.text_tertiary)
-        };
-        icon_box(symbol(name, ICON, WeightName::Regular, color))
+            el().size(ICON - 2.0, ICON - 2.0)
+                .radius((ICON - 2.0) / 2.0)
+                .border(1.25, roles.text_tertiary)
+        })
     });
     let icon = item
         .icon
