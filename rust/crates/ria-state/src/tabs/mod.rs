@@ -13,13 +13,19 @@ use serde::{Deserialize, Serialize};
 use crate::kernel::Number;
 use crate::kernel::{AppState, Effects};
 
+// shortcut: helpers for tabs sub-PRs 2-4 and sibling stubs are not all called yet; drop the allows as those merge.
+#[allow(dead_code)]
 mod adopt_ids;
+#[allow(dead_code)]
 mod openers;
+#[allow(dead_code)]
 mod opening_gate;
+#[allow(dead_code)]
 mod page_session;
+#[allow(dead_code)]
 mod pending_siblings;
 mod slice;
-#[allow(clippy::module_inception)]
+#[allow(clippy::module_inception, dead_code)]
 mod tabs;
 mod world;
 

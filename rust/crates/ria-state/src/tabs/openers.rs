@@ -154,8 +154,8 @@ fn after_family(s: &BrowserState, w: &BrowserWindow, tab: &Tab, from: usize, ope
         None
     };
     let mut index = from;
-    for i in from..w.tab_ids.len() {
-        let Some(t) = s.tabs.get(&w.tab_ids[i]) else { continue };
+    for (i, id) in w.tab_ids.iter().enumerate().skip(from) {
+        let Some(t) = s.tabs.get(id) else { continue };
         if t.profile_id != tab.profile_id {
             continue;
         }

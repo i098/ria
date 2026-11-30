@@ -136,12 +136,12 @@ pub fn new_tab(s: &mut BrowserState, fx: &mut Effects, window_id: &str, o: &NewT
         None => o.clone(),
     };
     let (mut next, id) = with_new_tab(std::mem::take(s), window_id, &options);
-    if beside.is_some() {
-        if let Some(typed) = navigation_of(next.tabs.get(&id)).map(|n| n.url.clone()) {
-            let engine = sib::engine_for_url(&next, &typed);
-            if let Some(t) = next.tabs.get_mut(&id) {
-                t.engine = engine;
-            }
+    if beside.is_some()
+        && let Some(typed) = navigation_of(next.tabs.get(&id)).map(|n| n.url.clone())
+    {
+        let engine = sib::engine_for_url(&next, &typed);
+        if let Some(t) = next.tabs.get_mut(&id) {
+            t.engine = engine;
         }
     }
     if !id.is_empty() {
@@ -258,11 +258,12 @@ pub fn navigate(s: &mut BrowserState, fx: &mut Effects, id: &str, input: &str, u
             return navigate(s, fx, &holder.id, input, user_initiated, gated);
         }
         hand_off_pin(s, id);
-        if let Some(held) = s.tabs.get(&holder.id) {
-            if held.window_id == copy.window_id && !matches!(held.page, TabPage::Frozen { .. }) {
-                let held = held.id.clone();
-                navigate(s, fx, &held, input, user_initiated, gated);
-            }
+        if let Some(held) = s.tabs.get(&holder.id)
+            && held.window_id == copy.window_id
+            && !matches!(held.page, TabPage::Frozen { .. })
+        {
+            let held = held.id.clone();
+            navigate(s, fx, &held, input, user_initiated, gated);
         }
         return;
     }
