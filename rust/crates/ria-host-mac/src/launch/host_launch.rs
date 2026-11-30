@@ -27,6 +27,7 @@ use super::launch_config::LaunchConfig;
 use super::launch_sequence::{
     APP_KIT_FINISHED, APP_READY, ENGINE_STARTED, LaunchReason, LaunchSequence,
 };
+use super::main_menu as menu;
 use super::open_urls::{self, Entry, Inbox};
 use super::platform;
 use super::saved_session::{self, BLANK_URL, SavedSession, StripTab};
@@ -119,6 +120,7 @@ fn run_in_pool(mtm: MainThreadMarker, observer: Observer, register: Register) ->
         host,
         window: RefCell::default(),
         strip: RefCell::default(),
+        menu: RefCell::default(),
         inbox: Inbox::default(),
         reopening: Cell::new(false),
         failed: Cell::new(false),
@@ -171,6 +173,8 @@ struct Runtime {
     window: RefCell<Option<BrowserWindow>>,
     /// The Rune tab strip around the browser window's page. Drop it before the engine shuts down.
     strip: RefCell<Option<StripLayer>>,
+    /// The target of the main menu's command rows; the menu does not retain it.
+    menu: RefCell<Option<Retained<menu::MenuTarget>>>,
     inbox: Inbox,
     /// A window that a reopen asked for is not open yet.
     reopening: Cell<bool>,
@@ -324,6 +328,13 @@ impl Runtime {
                 if let Some(data) = &data {
                     data.on_redraw(strip.redraw());
                 }
+                let run = strip.menu_command();
+                // Quit runs here: the strip layer does not reach back into the launch module.
+                let run = Box::new(move |id: &str| match id {
+                    "std:quit:" => quit(),
+                    _ => run(id),
+                });
+                *self.menu.borrow_mut() = Some(menu::install(self.mtm, run));
                 *self.strip.borrow_mut() = Some(strip);
             }
             Err(error) => eprintln!("[ria] tab strip layer: {error}"),
