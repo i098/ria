@@ -526,10 +526,39 @@ impl<S: 'static> Layer<S> {
     }
 
     /// Draws a frame now, also into an offscreen texture, and reads that picture back.
+    ///
+    /// wgpu gives no drawable while the window is occluded (gfx-rs/wgpu#8309): it finds the window through the layer's
+    /// delegate and superlayers. For this one frame the layer has neither, presents without waiting for a display
+    /// refresh that a covered window does not get, and gives up after a second instead of waiting forever.
     fn picture(&self, name: &str) -> Option<Picture> {
+        let metal = self.entry.surface.borrow().clone()?;
+        let parent = metal.superlayer();
+        let index = parent.as_ref().and_then(|parent| {
+            // SAFETY: read on the main thread; the array is a snapshot that is not mutated here.
+            let sublayers = unsafe { parent.sublayers() }?;
+            (0..sublayers.count()).find(|&i| std::ptr::eq(&*sublayers.objectAtIndex(i), &**metal))
+        });
+        let delegate = metal.delegate();
+        let (sync, timeout) = (
+            metal.displaySyncEnabled(),
+            metal.allowsNextDrawableTimeout(),
+        );
+        CATransaction::begin();
+        CATransaction::setDisableActions(true);
+        metal.removeFromSuperlayer();
+        metal.setDelegate(None);
+        metal.setDisplaySyncEnabled(false);
+        metal.setAllowsNextDrawableTimeout(true);
         self.capture.arm();
         self.entry.dirty.set(true);
         self.frame(name);
+        metal.setDelegate(delegate.as_deref());
+        if let (Some(parent), Some(index)) = (parent, index) {
+            parent.insertSublayer_atIndex(&metal, index as u32);
+        }
+        metal.setDisplaySyncEnabled(sync);
+        metal.setAllowsNextDrawableTimeout(timeout);
+        CATransaction::commit();
         self.capture.take()
     }
 
