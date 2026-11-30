@@ -88,6 +88,11 @@ impl Services {
         }
     }
 
+    /// The engine call layer of the services.
+    pub fn engine(&self) -> &Engine {
+        &self.engine
+    }
+
     /// `+call:profile:args:completion:`. The completion gets the reply object; an engine failure is `{"error": text}`.
     pub fn call(
         &self,

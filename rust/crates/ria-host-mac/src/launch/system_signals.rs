@@ -105,6 +105,11 @@ impl SystemSignals {
         self.services.watch_downloads(profile);
     }
 
+    /// The engine call layer of the app: the one whose event sink is live.
+    pub fn engine(&self) -> &CallEngine {
+        self.services.engine()
+    }
+
     /// One function of the module. `args` is the positional argument array of the JS call. `reply` runs once: the
     /// synchronous function `setApprovedDownloadFolders` answers `null` at once.
     pub fn call(&self, name: &str, args: &Value, reply: Reply) {

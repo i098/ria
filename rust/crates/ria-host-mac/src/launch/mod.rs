@@ -1,6 +1,7 @@
 // Ria original, no Ardia source.
 
 mod activation;
+pub mod app_data;
 mod early_window;
 mod early_window_layouts;
 pub mod host_launch;

@@ -723,6 +723,12 @@ pub fn with_source<R>(body: impl FnOnce(&mut PlaceholderBar) -> R) -> R {
     BAR.with(|bar| body(&mut bar.borrow_mut()))
 }
 
+/// Replace the bar of this thread: a store sets the bookmarks of its profile when it starts, as the History page's
+/// `set_source` does. The bar, the bookmark dialogs, the folder menus and the Bookmarks page read it.
+pub fn set_source(bar: PlaceholderBar) {
+    BAR.with(|b| *b.borrow_mut() = bar);
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;

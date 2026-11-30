@@ -54,6 +54,7 @@ mod mac {
     use ria_host_mac::core::bindings::{CGImageRef, Engine, Profile, Tab, Window};
     use ria_host_mac::core::delegate::{EngineDelegate, Hooks};
     use ria_host_mac::core::host::State;
+    use ria_host_mac::launch::app_data::AppData;
     use ria_host_mac::launch::host_launch::{self, LaunchEvent};
     use ria_host_mac::launch::window_host::WindowHost;
     use ria_host_mac::tabs::ardia_page_cover::PageCover;
@@ -71,6 +72,7 @@ mod mac {
     };
     use ria_host_mac::windows::ardia_traffic_lights::Placement;
     use ria_host_mac::windows::ardia_window_controller::{Controllers, WindowKind};
+    use ria_ui::provider::Providers;
     use serde_json::Value;
 
     const FRAMEWORK: &str = "Chromium Framework.framework";
@@ -140,18 +142,21 @@ mod mac {
         NSUserDefaults::standardUserDefaults().setDouble_forKey(1., ns_string!("interfaceScale"));
         assert_eq!(ardia_interface_scale::scale(), 1.);
         let exited = shutdown.clone();
-        let exit = host_launch::run(Rc::new(move |event| match event {
-            LaunchEvent::WindowOpened { .. } => main_queue::post(Box::new(|| {
-                check_pip_hooks_installed();
-                check_windows(&Engine::shared().unwrap().default_profile());
-            })),
-            LaunchEvent::WindowHostReady(host) => {
-                main_queue::post(Box::new(move || check_app_host_pin(&host)));
-            }
-            LaunchEvent::EngineWillShutDown => exited.set(true),
-            LaunchEvent::Error(error) => panic!("{error}"),
-            _ => {}
-        }))
+        let exit = host_launch::run(
+            Rc::new(move |event| match event {
+                LaunchEvent::WindowOpened { .. } => main_queue::post(Box::new(|| {
+                    check_pip_hooks_installed();
+                    check_windows(&Engine::shared().unwrap().default_profile());
+                })),
+                LaunchEvent::WindowHostReady(host) => {
+                    main_queue::post(Box::new(move || check_app_host_pin(&host)));
+                }
+                LaunchEvent::EngineWillShutDown => exited.set(true),
+                LaunchEvent::Error(error) => panic!("{error}"),
+                _ => {}
+            }),
+            Rc::new(|_: &AppData, _: &mut Providers| {}),
+        )
         .unwrap();
         assert_eq!(exit, 0);
         assert!(shutdown.get());

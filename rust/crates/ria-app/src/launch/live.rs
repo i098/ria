@@ -4,6 +4,10 @@
 #[path = "mod.rs"]
 mod app_launch;
 
+#[cfg(target_os = "macos")]
+#[path = "../providers/mod.rs"]
+mod providers;
+
 #[cfg(not(target_os = "macos"))]
 fn main() {
     println!("Check L needs macOS and the prebuilt Chromium framework");
@@ -882,41 +886,44 @@ mod mac {
 
     fn restored_child() -> ExitCode {
         let host: Rc<RefCell<Option<Rc<WindowHost>>>> = Rc::default();
-        super::app_launch::start(Rc::new(move |event| match event {
-            LaunchEvent::EngineStarted => {
-                host_launch::after(Duration::from_secs(12), host_launch::quit);
-            }
-            LaunchEvent::WindowOpened { windows, tabs } => {
-                println!("windowOpened windows={windows} tabs={tabs}");
-            }
-            LaunchEvent::WindowHostReady(window) => *host.borrow_mut() = Some(window),
-            LaunchEvent::StripRows(rows) => {
-                print_session_strip(&rows);
-                if rows
-                    .iter()
-                    .any(|row| row.active && row.title == "/nav-b hit 1")
-                    && let Some(host) = host.borrow_mut().take()
-                {
-                    let drive = Drive {
-                        host,
-                        stage: Cell::new(0),
-                        pinned: Rc::default(),
-                        done: Rc::new(|| {}),
-                        nav: None,
-                        navigated: Rc::default(),
-                        rows: RefCell::default(),
-                    };
-                    host_launch::after(Duration::from_millis(800), move || {
-                        drive.shot("after-restart");
-                        println!("restoredPage /nav-b hit 1");
-                        host_launch::quit();
-                    });
+        super::app_launch::start(
+            Rc::new(move |event| match event {
+                LaunchEvent::EngineStarted => {
+                    host_launch::after(Duration::from_secs(12), host_launch::quit);
                 }
-            }
-            LaunchEvent::EngineWillShutDown => println!("engineWillShutDown"),
-            LaunchEvent::Error(error) => eprintln!("{error}"),
-            _ => {}
-        }))
+                LaunchEvent::WindowOpened { windows, tabs } => {
+                    println!("windowOpened windows={windows} tabs={tabs}");
+                }
+                LaunchEvent::WindowHostReady(window) => *host.borrow_mut() = Some(window),
+                LaunchEvent::StripRows(rows) => {
+                    print_session_strip(&rows);
+                    if rows
+                        .iter()
+                        .any(|row| row.active && row.title == "/nav-b hit 1")
+                        && let Some(host) = host.borrow_mut().take()
+                    {
+                        let drive = Drive {
+                            host,
+                            stage: Cell::new(0),
+                            pinned: Rc::default(),
+                            done: Rc::new(|| {}),
+                            nav: None,
+                            navigated: Rc::default(),
+                            rows: RefCell::default(),
+                        };
+                        host_launch::after(Duration::from_millis(800), move || {
+                            drive.shot("after-restart");
+                            println!("restoredPage /nav-b hit 1");
+                            host_launch::quit();
+                        });
+                    }
+                }
+                LaunchEvent::EngineWillShutDown => println!("engineWillShutDown"),
+                LaunchEvent::Error(error) => eprintln!("{error}"),
+                _ => {}
+            }),
+            Rc::new(super::providers::register),
+        )
     }
 
     pub fn child() -> ExitCode {
@@ -962,106 +969,111 @@ mod mac {
         let check_shutdown = shutdown.clone();
         let check_moving = moving.clone();
         let check_navigated = navigated.clone();
-        let status = super::app_launch::start(Rc::new(move |event| match event {
-            LaunchEvent::EngineStarted => {
-                println!("engineDidStart");
-                check_moving.approve();
-                host_launch::after(Duration::from_secs(45), host_launch::quit);
-            }
-            LaunchEvent::WindowOpened { windows, tabs } => {
-                println!("windowOpened windows={windows} tabs={tabs}");
-                let moving = check_moving.clone();
-                host_launch::later(move || moving.download());
-            }
-            LaunchEvent::WindowHostReady(host) => {
-                if let Some(window) = host.main() {
-                    let size = window.window().frame().size;
-                    println!("windowFrame {}x{}", size.width, size.height);
+        let status = super::app_launch::start(
+            Rc::new(move |event| match event {
+                LaunchEvent::EngineStarted => {
+                    println!("engineDidStart");
+                    check_moving.approve();
+                    host_launch::after(Duration::from_secs(45), host_launch::quit);
                 }
-                let window = host.main().expect("browser window").window();
-                let facts = host.hooks().paint_views(&window);
-                println!(
-                    "liveViews {} paintViews {} detached {}",
-                    host.hooks().live().all().len(),
-                    facts.len(),
-                    facts.iter().any(|view| view.page_detached)
-                );
-                *check_ready.borrow_mut() = Some(host.clone());
-                let view = host.hooks().live().all().remove(0);
-                println!(
-                    "attachLoading {case} {}",
-                    host.launch_attach_loading()
-                        .expect("the launch tab attached")
-                );
-                println!("firstPaintHeld {}", view.page_opacity() == Some(0.0));
-                reveal_poll(
-                    view,
-                    Instant::now(),
-                    case,
-                    check_revealed.clone(),
-                    quit_when_done.clone(),
-                );
-                let signals = system_signals::current().expect("the app has a system-signals host");
-                signals.call(
-                    "ACFieldTiming.setEnabled",
-                    &json!([true]),
-                    Box::new(|reply| assert_eq!(reply, Ok(Value::Null))),
-                );
-                println!(
-                    "fieldTiming {}",
-                    if ardia_field_timing::enabled() {
-                        "on"
-                    } else {
-                        "off"
-                    }
-                );
-                signals.call(
-                    "ACFieldTiming.setEnabled",
-                    &json!([false]),
-                    Box::new(|reply| assert_eq!(reply, Ok(Value::Null))),
-                );
-                println!(
-                    "fieldTiming {}",
-                    if ardia_field_timing::enabled() {
-                        "on"
-                    } else {
-                        "off"
-                    }
-                );
-                let drive = Rc::new(Drive {
-                    host,
-                    stage: Cell::new(0),
-                    pinned: pinned.clone(),
-                    done: quit_when_done.clone(),
-                    nav: (!fast).then(|| {
-                        std::env::var("RIA_LIVE_BASE").expect("the parent sets the fixture address")
-                    }),
-                    navigated: check_navigated.clone(),
-                    rows: RefCell::default(),
-                });
-                *check_drive.borrow_mut() = Some(drive.clone());
-                host_launch::later(move || drive.start());
-            }
-            LaunchEvent::StripRows(rows) => {
-                let drive = check_drive.borrow().clone();
-                if let Some(drive) = drive {
-                    drive.rows(&rows);
+                LaunchEvent::WindowOpened { windows, tabs } => {
+                    println!("windowOpened windows={windows} tabs={tabs}");
+                    let moving = check_moving.clone();
+                    host_launch::later(move || moving.download());
                 }
-            }
-            LaunchEvent::Emit { topic, data } => {
-                check_moving.emitted(&topic, &data, quit_when_done.clone());
-            }
-            LaunchEvent::TabTitle(title) if title == TITLE && !check_title.replace(true) => {
-                println!("tabTitle {title}");
-                quit_when_done();
-            }
-            LaunchEvent::EngineWillShutDown => {
-                check_shutdown.set(true);
-                println!("engineWillShutDown");
-            }
-            LaunchEvent::Error(error) => eprintln!("{error}"),
-            _ => {}
-        }));
+                LaunchEvent::WindowHostReady(host) => {
+                    if let Some(window) = host.main() {
+                        let size = window.window().frame().size;
+                        println!("windowFrame {}x{}", size.width, size.height);
+                    }
+                    let window = host.main().expect("browser window").window();
+                    let facts = host.hooks().paint_views(&window);
+                    println!(
+                        "liveViews {} paintViews {} detached {}",
+                        host.hooks().live().all().len(),
+                        facts.len(),
+                        facts.iter().any(|view| view.page_detached)
+                    );
+                    *check_ready.borrow_mut() = Some(host.clone());
+                    let view = host.hooks().live().all().remove(0);
+                    println!(
+                        "attachLoading {case} {}",
+                        host.launch_attach_loading()
+                            .expect("the launch tab attached")
+                    );
+                    println!("firstPaintHeld {}", view.page_opacity() == Some(0.0));
+                    reveal_poll(
+                        view,
+                        Instant::now(),
+                        case,
+                        check_revealed.clone(),
+                        quit_when_done.clone(),
+                    );
+                    let signals =
+                        system_signals::current().expect("the app has a system-signals host");
+                    signals.call(
+                        "ACFieldTiming.setEnabled",
+                        &json!([true]),
+                        Box::new(|reply| assert_eq!(reply, Ok(Value::Null))),
+                    );
+                    println!(
+                        "fieldTiming {}",
+                        if ardia_field_timing::enabled() {
+                            "on"
+                        } else {
+                            "off"
+                        }
+                    );
+                    signals.call(
+                        "ACFieldTiming.setEnabled",
+                        &json!([false]),
+                        Box::new(|reply| assert_eq!(reply, Ok(Value::Null))),
+                    );
+                    println!(
+                        "fieldTiming {}",
+                        if ardia_field_timing::enabled() {
+                            "on"
+                        } else {
+                            "off"
+                        }
+                    );
+                    let drive = Rc::new(Drive {
+                        host,
+                        stage: Cell::new(0),
+                        pinned: pinned.clone(),
+                        done: quit_when_done.clone(),
+                        nav: (!fast).then(|| {
+                            std::env::var("RIA_LIVE_BASE")
+                                .expect("the parent sets the fixture address")
+                        }),
+                        navigated: check_navigated.clone(),
+                        rows: RefCell::default(),
+                    });
+                    *check_drive.borrow_mut() = Some(drive.clone());
+                    host_launch::later(move || drive.start());
+                }
+                LaunchEvent::StripRows(rows) => {
+                    let drive = check_drive.borrow().clone();
+                    if let Some(drive) = drive {
+                        drive.rows(&rows);
+                    }
+                }
+                LaunchEvent::Emit { topic, data } => {
+                    check_moving.emitted(&topic, &data, quit_when_done.clone());
+                }
+                LaunchEvent::TabTitle(title) if title == TITLE && !check_title.replace(true) => {
+                    println!("tabTitle {title}");
+                    quit_when_done();
+                }
+                LaunchEvent::EngineWillShutDown => {
+                    check_shutdown.set(true);
+                    println!("engineWillShutDown");
+                }
+                LaunchEvent::Error(error) => eprintln!("{error}"),
+                _ => {}
+            }),
+            Rc::new(super::providers::register),
+        );
         if all_set(&[
             &matched,
             &shutdown,
