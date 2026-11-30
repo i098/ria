@@ -38,6 +38,7 @@ pub fn screen<S: 'static>() -> El {
         &theme,
         &FixtureImages,
         &fixture,
+        pinned_grid::tile_actions::<S>(),
         STRIP_WIDTH - inset * 2.0,
         false,
         false,

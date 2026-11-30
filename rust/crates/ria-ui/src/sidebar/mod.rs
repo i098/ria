@@ -13,3 +13,4 @@ pub mod pinned;
 pub mod rows;
 pub mod search_tabs;
 pub mod tab_switcher;
+pub mod window;

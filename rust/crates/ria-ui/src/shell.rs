@@ -3,8 +3,9 @@
 //! The window layout of `App.tsx` (`BrowserWindowRoot`, `BrowserWindow` at `:44-135`): the drawing of a window
 //! over the model of [`crate::host`].
 //!
-//! - [`view`] draws the browser window: the chrome column (strip area, toolbar row, bookmarks bar, page slot `page`),
-//!   the card that the route fills, and the overlay stack. [`overlay`] draws the overlay layer.
+//! - [`view`] draws the browser window: the sidebar (`crate::sidebar::window`), the chrome column (toolbar row,
+//!   bookmarks bar, page slot `page`), the card that the route fills, and the overlay stack. [`overlay`] draws the
+//!   overlay layer.
 //!
 //! The handlers of every element are typed on the host state `S`, because Rune gives a handler the state of its app.
 //! The shell draws every screen, so a screen imports [`crate::host::Host`] and never this module.
@@ -173,8 +174,9 @@ pub fn content_card() -> PageFrame {
     page_frame_of(CARD_INSET, WINDOW_RADIUS, None)
 }
 
-/// `BrowserWindow`: the backdrop, the strip area, the content card (toolbar row, bookmarks bar, the page slot or the
-/// card of the route), and the overlay stack above the page (`App.tsx:103-135`).
+/// `BrowserWindow`: the backdrop, the sidebar of the default layout (`tabLayout: "sidebar"`, `settings.ts:68`) at
+/// the left, the content card (toolbar row, bookmarks bar, the page slot or the card of the route) beside it, and
+/// the overlay stack above the page (`App.tsx:103-135`).
 ///
 /// The backdrop is the plum window tint, top to bottom (`App.tsx:97` `WindowBackdrop`, `theme.windowTint` of
 /// `windowTint.ts:17-24`). The content card is the `TabPane` (`TabPane.tsx:135-143`): `theme.card` with no border
@@ -189,11 +191,8 @@ fn browser_window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let [top, bottom] = theme.window_tint;
     let radius = content_card().radius as f32;
     let inset = CARD_INSET as f32;
-    let strip = tab_strip::<S>(
-        state.tabs(),
-        &theme,
-        cx.layout_size("window").map_or(1360.0, |[w, _]| w),
-    );
+    // `tabLayout` (`settings.ts:68`): the sidebar by default, the top strip when the menu turns the sidebar off.
+    let in_sidebar = crate::menus::source::read(|s| s.settings.tabs_in_sidebar);
     let content = col()
         .key("content-card")
         .w_full()
@@ -211,8 +210,35 @@ fn browser_window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         .h_full()
         .fill(top)
         .gradient(top, bottom)
-        .child(strip)
-        .child(col().w_full().grow(1.0).px(inset).pb(inset).child(content))
+        .child(if in_sidebar {
+            row()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(crate::sidebar::window::view(state))
+                .child(
+                    col()
+                        .grow(1.0)
+                        .min_w(0.0)
+                        .h_full()
+                        .pt(inset)
+                        .pr(inset)
+                        .pb(inset)
+                        .child(content),
+                )
+        } else {
+            let strip = tab_strip::<S>(
+                state.tabs(),
+                &theme,
+                cx.layout_size("window").map_or(1360.0, |[w, _]| w),
+            );
+            col()
+                .w_full()
+                .grow(1.0)
+                .min_h(0.0)
+                .child(strip)
+                .child(col().w_full().grow(1.0).px(inset).pb(inset).child(content))
+        })
         .child(overlay(state, dark, cx))
 }
 

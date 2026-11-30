@@ -45,7 +45,7 @@ use crate::sidebar::kit::scroll_edge::SCROLL_EDGE;
 use crate::sidebar::kit::tokens::{SidebarTokens, sidebar_tokens, tab_row};
 use crate::sidebar::live::LiveCx;
 use crate::sidebar::live::provider::with_live;
-use crate::sidebar::pinned::pinned_grid::pinned_grid;
+use crate::sidebar::pinned::pinned_grid::{pinned_grid, tile_actions};
 use crate::sidebar::pinned::placeholder::{self as pinned, PinnedSettings};
 use crate::sidebar::rows::fold::{FoldMember, fold};
 use crate::sidebar::rows::new_tab_row::new_tab_row;
@@ -223,7 +223,15 @@ fn tiles<S: Host>(theme: &Theme, inner: f32, viewport: Option<f32>) -> (Option<E
         dragging: false,
         fixed_before_drag: true,
     });
-    let grid = pinned_grid::<S>(theme, &FixtureImages, &tiles, inner, false, false);
+    let grid = pinned_grid::<S>(
+        theme,
+        &FixtureImages,
+        &tiles,
+        tile_actions::<S>(),
+        inner,
+        false,
+        false,
+    );
     if dock.dock_fixed {
         (grid, None)
     } else {

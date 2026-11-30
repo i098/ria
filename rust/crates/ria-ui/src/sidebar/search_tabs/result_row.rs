@@ -34,7 +34,7 @@ const LABEL_HEIGHT: f32 = 19.0;
 const URL_LABEL_GAP: f32 = space::XS;
 
 /// The favicons of the rows, from the placeholder favicon source of #222.
-struct Favicons(Rc<PlaceholderFavicons>);
+pub(crate) struct Favicons(pub(crate) Rc<PlaceholderFavicons>);
 
 impl IconImages for Favicons {
     fn favicon(&self, request: FaviconRequest<'_>) -> El {

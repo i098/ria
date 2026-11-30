@@ -16,7 +16,7 @@
 use ria_state::drag::SplitDropSide;
 use rune::{Anim, Color, El, Transition, Tx, el, row};
 
-use super::{RowCx, store};
+use super::{RowCx, close};
 use crate::host::Host;
 use crate::sidebar::kit::hover::RowHoverCell;
 use crate::sidebar::kit::tokens::SPLIT_DROP_GAP;
@@ -66,13 +66,13 @@ pub fn row_close_slot<S: Host>(
         .then(|| cx.source.row(tab_id).and_then(|row| row.close_control))
         .flatten()
         .map(|control| {
-            let id = tab_id.to_owned();
+            let (window, id) = (cx.window_id.to_owned(), tab_id.to_owned());
             row_close_button::<S>(
                 &cx.theme,
                 control.icon,
                 &control.tooltip,
                 None,
-                move |s, _alt| store(s).close(&id),
+                move |s, _alt| close(s, &window, &id),
             )
         });
     let state = std::rc::Rc::new(std::cell::RefCell::new(SlotState {

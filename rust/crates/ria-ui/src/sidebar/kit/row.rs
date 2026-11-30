@@ -119,7 +119,8 @@ pub fn row_surface(theme: &Theme, glow: &SelectedTabGlow, surface: &RowSurface) 
         el.shadow(
             SELECTED_ROW_SHADOW_OFFSET[1],
             2.0 * glow.shadow_radius,
-            with_alpha(glow.shadow_color, glow.shadow_opacity),
+            // A layer shadow multiplies the alpha of its colour (0.15) by its opacity, so the glow stays faint.
+            with_alpha(glow.shadow_color, glow.shadow_color.a * glow.shadow_opacity),
         )
     } else {
         el

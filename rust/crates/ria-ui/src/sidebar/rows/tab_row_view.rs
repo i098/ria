@@ -35,8 +35,8 @@ use super::placeholder::{RowData, tab_target};
 use super::row_parts::{row_close_slot, row_hover_fill};
 use super::split_preview::{preview_fade, split_preview, use_split_preview};
 use super::{
-    ACTIVE, AWAY_FROM_PIN, ICON_MARKS, LOADING, Muted, PLAYING, RowCx, SELECTED, SLEEPING, STRUCK,
-    muted_by, store,
+    ACTIVE, AWAY_FROM_PIN, HOST_WINDOW, ICON_MARKS, LOADING, Muted, PLAYING, RowCx, SELECTED,
+    SLEEPING, STRUCK, activate, close, muted_by, store,
 };
 use crate::host::Host;
 use crate::media::players::fixture::MediaTab;
@@ -81,7 +81,20 @@ fn row_key(cx: &RowCx, tab_id: &str) -> (String, String) {
 /// The press of a tab (`TabPressArea.tsx:48-66`) against the placeholder store: the press holds in the store
 /// (`holdTabPress`), a click activates the held tab (`clickHeldTabPress`), the middle button closes the tab, and
 /// the right button notes the tab menu. The end of the hold is a kit default until the port of `heldTabPress.ts`.
-pub fn press_actions<S: Host>() -> Rc<TabPressActions<S>> {
+/// In the browser window ([`HOST_WINDOW`]) a click activates the host's tab and the middle button closes it.
+pub fn press_actions<S: Host>(window_id: &str) -> Rc<TabPressActions<S>> {
+    if window_id == HOST_WINDOW {
+        return Rc::new(TabPressActions {
+            middle_click: Rc::new(|s: &mut S, tab_id: &str| close(s, HOST_WINDOW, tab_id)),
+            // shortcut: the tab menu reads the menus placeholder, not the host's tabs; open it here when it does.
+            context_menu: Rc::new(|_: &mut S, _: &str, _: &str| {}),
+            hold: Rc::new(|_: &mut S, _: &str, _: &str, _, _| None),
+            click: Rc::new(|s: &mut S, _: &str, tab_id: &str, _, _| {
+                activate(s, HOST_WINDOW, tab_id)
+            }),
+            press_out: Rc::new(|_: &mut S, _, _| {}),
+        });
+    }
     Rc::new(TabPressActions {
         middle_click: Rc::new(|s: &mut S, tab_id: &str| store(s).close(tab_id)),
         context_menu: Rc::new(|s: &mut S, _: &str, _: &str| store(s).note("Tab menu")),
@@ -304,7 +317,7 @@ pub fn tab_row<S: Host>(cx: &RowCx, tab_id: &str) -> El {
     let row_el = tab_press_area(
         &area,
         &HeldPress::default(),
-        press_actions::<S>(),
+        press_actions::<S>(cx.window_id),
         None,
         content,
     )
@@ -405,13 +418,18 @@ fn row_handlers<S: Host>(row_el: El, cell: &RowHoverCell, window_id: &str, tab_i
         })
         .on_double_press({
             let (window, tab) = (window_id.to_owned(), tab_id.to_owned());
-            move |s: &mut S| start_rename(s, &window, &tab)
+            // shortcut: the host has no rename of its tabs; the browser window's rows rename when it does.
+            move |s: &mut S| {
+                if window != HOST_WINDOW {
+                    start_rename(s, &window, &tab)
+                }
+            }
         })
         .on_key({
-            let tab = tab_id.to_owned();
+            let (window, tab) = (window_id.to_owned(), tab_id.to_owned());
             move |s: &mut S, ev: &KeyEvent, _: &mut Tx| {
                 activates(ev) && {
-                    store(s).activate(&tab);
+                    activate(s, &window, &tab);
                     true
                 }
             }
