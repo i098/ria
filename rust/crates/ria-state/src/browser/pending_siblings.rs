@@ -8,8 +8,6 @@
 
 use std::collections::HashMap;
 
-use serde_json::Value;
-
 use super::types::*;
 
 /// A step of `settle.ts` after `patched(..)`: the new state, or `None` when the step changes nothing.
