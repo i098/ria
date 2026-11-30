@@ -318,15 +318,17 @@ pub fn tab_chip<S: 'static>(on_tint: &Rc<Theme>, f: &ChipFacts) -> El {
     )
 }
 
-/// The chip of a host tab: a press selects the tab and the close button closes it through [`Host::strip`].
+/// A chip of the host window: a press selects its tab, the close button closes it, and a secondary press opens the
+/// tab menu (`openTabMenu`), whose pin rows pin the live tab.
 pub fn host_chip<S: Host>(on_tint: &Rc<Theme>, f: &ChipFacts) -> El {
     let (select, close) = (f.tab.id.clone(), f.tab.id.clone());
-    chip_in_theme(
+    let chip = chip_in_theme(
         on_tint,
         f,
         move |s: &mut S| s.strip(StripAction::Select(select.clone())),
         Rc::new(move |s: &mut S| s.strip(StripAction::Close(close.clone()))),
-    )
+    );
+    crate::menus::popup::tab_area::<S>(chip, f.tab.id.clone())
 }
 
 fn chip_in_theme<S: 'static>(
