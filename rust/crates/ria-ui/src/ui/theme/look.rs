@@ -12,6 +12,8 @@
 //!   through the placeholder source, and every getter here is a function.
 //! - `perLook(make)` caches a value per look object (`WeakMap` semantics on identity). A Rust look is a value, so
 //!   [`PerLook`] caches per equal look and rebuilds when the look's fields change.
+//! - Ardia text with no family draws in the system font, but Rune's default family is its embedded Inter. So a
+//!   look with no family sets [`SYSTEM_FAMILY`] where Ardia sets nothing.
 
 use rune::{Family, TextStyle};
 use std::cell::RefCell;
@@ -202,6 +204,10 @@ pub const ROW_METRICS: RowMetrics = RowMetrics {
 /// `lib/themeLook.ts:8` `MONO_FAMILY`.
 pub const MONO_FAMILY: Family = Family::Named("Menlo");
 
+/// The system UI font: SF Pro on macOS (Rune loads Core Text's system font for this name). Where the platform has
+/// no such family, Rune draws the sans slot.
+pub const SYSTEM_FAMILY: Family = Family::Named("System Font");
+
 /// `lib/themeLook.ts:239` `DEFAULT_LOOK`.
 pub const DEFAULT_LOOK: ThemeLook = ThemeLook {
     family: None,
@@ -306,7 +312,7 @@ pub fn derive(look: &ThemeLook) -> Derived {
             (value * ratio(size)).round()
         }
     };
-    let style = |points: f32| TextStyle::new(points, 400.0).family(face.unwrap_or_default());
+    let style = |points: f32| TextStyle::new(points, 400.0).family(face.unwrap_or(SYSTEM_FAMILY));
     let fonts = TypeSize::ALL.map(|size| style(look.sizes.get(size)));
     let heights = TypeSize::ALL.map(|size| scaled(line_height_of(size), size));
     let line_height = LineHeights {
@@ -365,9 +371,9 @@ fn line_height_of(size: TypeSize) -> f32 {
 
 impl Derived {
     fn styled(&self, style: TextStyle) -> TextStyle {
-        match self.face {
-            Some(family) => TextStyle { family, ..style },
-            None => style,
+        TextStyle {
+            family: self.face.unwrap_or(SYSTEM_FAMILY),
+            ..style
         }
     }
 
@@ -522,7 +528,7 @@ pub fn mono_face() -> Family {
     derived().mono
 }
 
-/// `look.ts:138-143` `withFace`: the style with the look's family, or the style itself when the look has none.
+/// `look.ts:138-143` `withFace`: the style with the look's family, or the system font when the look has none.
 pub fn with_face(style: TextStyle) -> TextStyle {
     derived().styled(style)
 }
@@ -539,7 +545,8 @@ pub fn text_style(size: TypeSize) -> TextStyle {
 }
 
 /// The type sizes above the scale (`tokens.ts:315-321`). `title` and `large` take the look's family, `code` its
-/// mono family; `wordmark` has neither. They live here, not in `tokens`, because two of them read the look.
+/// mono family; `wordmark` takes no look family, so it draws in the system font. They live here, not in `tokens`,
+/// because two of them read the look.
 pub mod display {
     use super::super::tokens::tracking;
     use super::{with_face, with_mono};
@@ -557,7 +564,9 @@ pub mod display {
         with_mono(tok::TextStyle::new(26.0, 400.0).tracking(3.0))
     }
 
-    pub const WORDMARK: TextStyle = TextStyle::new(64.0, 400.0).tracking(-1.5);
+    pub const WORDMARK: TextStyle = TextStyle::new(64.0, 400.0)
+        .tracking(-1.5)
+        .family(super::SYSTEM_FAMILY);
 }
 
 #[cfg(test)]
@@ -617,8 +626,9 @@ mod tests {
         assert_eq!(mono_face(), MONO_FAMILY);
         assert_eq!(
             with_face(tok::TextStyle::new(22.0, 400.0)),
-            tok::TextStyle::new(22.0, 400.0)
+            tok::TextStyle::new(22.0, 400.0).family(SYSTEM_FAMILY)
         );
+        assert_eq!(font(TypeSize::Body).family, SYSTEM_FAMILY);
         assert_eq!(
             with_mono(tok::TextStyle::new(26.0, 400.0)).family,
             MONO_FAMILY

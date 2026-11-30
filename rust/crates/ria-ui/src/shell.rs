@@ -9,14 +9,15 @@
 //! The handlers of every element are typed on the host state `S`, because Rune gives a handler the state of its app.
 //! The shell draws every screen, so a screen imports [`crate::host::Host`] and never this module.
 
-use rune::tok::{self, type_};
-use rune::{Color, Cx, El, col, edit_access, el, row, text, text_input};
+use rune::tok;
+use rune::{Color, Cx, El, TextStyle, col, edit_access, el, row, text, text_input};
 
 use crate::host::{
     BUTTON_H, CLOSE_W, GAP, Host, INNER_GAP, NAV_W, PAD, PAGE_SLOT, PIN_W, STRIP_HEIGHT,
     StripAction, StripTab, TAB_W, TITLE_CHARS, TOOLBAR_HEIGHT, TabAction,
 };
 use crate::route::Route;
+use crate::ui::theme::look::{self, TypeSize, WeightName};
 use crate::windows::{Kind, WindowKind};
 
 /// The routes that Ardia draws over a page, bottom first: the order of `App.tsx:103-135`, and of
@@ -382,10 +383,17 @@ fn pending(route: Route, dark: bool) -> El {
         .w_full()
         .h_full()
         .center()
-        .child(text(route.name()).font(type_::TITLE).color(theme.text))
+        .child(
+            text(route.name())
+                .font(TextStyle {
+                    weight: look::weight(WeightName::Semibold),
+                    ..look::text_style(TypeSize::Body)
+                })
+                .color(theme.text),
+        )
         .child(
             text("This screen is not built yet.")
-                .font(type_::BODY)
+                .font(look::text_style(TypeSize::Body))
                 .color(theme.text_secondary),
         )
 }
@@ -406,20 +414,27 @@ fn toolbar<S: Host>(state: &S, dark: bool) -> El {
             tool.disabled(true).opacity(0.4)
         }
     };
-    let field = text_input(state.address(), type_::BODY)
-        .single_line()
-        .key("address")
-        .label("Address")
-        .grow(1.0)
-        .min_w(0.0)
-        .color(theme.text)
-        .placeholder("Search or enter address", theme.text_secondary)
-        .caret(theme.text, tok::accent(0, dark).alpha(0.4))
-        .on_edit(edit_access(|state: &mut S| state.address_mut()))
-        .on_submit(|state: &mut S, _| {
-            let text = state.address().text.clone();
-            state.tab(TabAction::Go(text));
-        });
+    // Body size at medium weight, as Ardia's address field text (`toolbar/Toolbar.tsx:308`).
+    let field = text_input(
+        state.address(),
+        TextStyle {
+            weight: look::weight(WeightName::Medium),
+            ..look::text_style(TypeSize::Body)
+        },
+    )
+    .single_line()
+    .key("address")
+    .label("Address")
+    .grow(1.0)
+    .min_w(0.0)
+    .color(theme.text)
+    .placeholder("Search or enter address", theme.text_secondary)
+    .caret(theme.text, tok::accent(0, dark).alpha(0.4))
+    .on_edit(edit_access(|state: &mut S| state.address_mut()))
+    .on_submit(|state: &mut S, _| {
+        let text = state.address().text.clone();
+        state.tab(TabAction::Go(text));
+    });
     row()
         .w_full()
         .h(TOOLBAR_HEIGHT)
@@ -498,7 +513,11 @@ fn button(
         .radius(8.0)
         .fill(fill)
         .center()
-        .child(text(caption).font(type_::LABEL).color(theme.text))
+        .child(
+            text(caption)
+                .font(look::text_style(TypeSize::Body))
+                .color(theme.text),
+        )
 }
 
 fn tab_group<S: Host>(tab: StripTab, dark: bool) -> El {
