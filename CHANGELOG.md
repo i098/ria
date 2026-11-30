@@ -1,11 +1,14 @@
 # Changelog
 
-Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). Ria has no release yet.
+Format: [Keep a Changelog](https://keepachangelog.com/en/1.1.0/).
 
 ## [Unreleased]
 
+## [0.1.0-alpha.1] - 2026-11-30
+
 ### Added
 
+- [Mac disk image](README.md#install-mac-apple-silicon): `Ria.dmg` with a signed `Ria.app`, built by `rust/tools/bundle/bundle-mac.sh` and published as a prerelease by `rust/tools/bundle/release-mac.sh`.
 - [Native macOS launch](rust/crates/ria-app/src/launch/README.md).
 - Restore the browser window's tabs after a restart: URLs, order, pins and the selected tab are saved to `session.json`.
 - [Surface host](rust/crates/ria-surface/README.md): AppKit window host for Rune chrome and engine pages, with AX press and text input.

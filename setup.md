@@ -4,6 +4,11 @@ Use this guide to build Ria from source.
 The macOS steps ran on macOS 26.2 with Apple silicon and Xcode.
 The Linux commands ran on Linux x86_64 with Node.js 26.12.1.
 
+## Install the Mac app
+
+To use Ria without a build, follow [Install](README.md#install-mac-apple-silicon) in the README: download the disk image, drag Ria to Applications, and run the one open command once. That section also lists what does not work yet.
+The rest of this guide builds Ria from source.
+
 ## Tools
 
 | Tool | Use |

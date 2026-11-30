@@ -128,7 +128,7 @@ Ardia means the original at `ardia/`, frozen at commit `551d3c13c`.
 
 ## ADR-D3: The updater is not ported
 
-- Context: the owner builds the app from source, and the update feed is empty (ADR-D2).
+- Context: the owner installs each build by hand, from source or from a prerelease disk image, and the update feed is empty (ADR-D2).
 - Decision: the 25 updater units (1,726 lines) have the disposition `later`.
 - Consequences: there is no crate `ria-updater`. The feature row "Auto-updates" has the status `not ported` at gate G6. A later plan can add it.
 
