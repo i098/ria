@@ -30,7 +30,7 @@ pub fn title_tooltip(title: &str, host: &str) -> String {
 }
 
 type OnTab<S> = Rc<dyn Fn(&mut S, &str)>;
-type OnWindowTab<S> = Rc<dyn Fn(&mut S, &str, &str)>;
+type OnWindowTab<S> = Rc<dyn Fn(&mut S, &str, &str, PointerPress)>;
 type HoldFn<S> = dyn Fn(&mut S, &str, &str, PointerPress, Option<TabPress>) -> Option<TabPress>;
 type ClickFn<S> = dyn Fn(&mut S, &str, &str, PointerPress, Option<TabPress>);
 type PressOutFn<S> = dyn Fn(&mut S, Option<TabPress>, PointerPress);
@@ -41,7 +41,7 @@ pub type OnPressChange<S> = dyn Fn(&mut S, bool);
 pub struct TabPressActions<S: 'static> {
     /// `middleClickTab(tab.id)`: closes the tab.
     pub middle_click: OnTab<S>,
-    /// `dismissHover()` and then `openTabMenu(windowId, tab)`.
+    /// `dismissHover()` and then `openTabMenu(windowId, tab)` at the press.
     pub context_menu: OnWindowTab<S>,
     /// `holdTabPress(windowId, tab.id, e, press.current)`: starts the hold of a press.
     pub hold: Rc<HoldFn<S>>,
@@ -159,8 +159,8 @@ pub fn tab_press_area<S: 'static>(
     })
     .on_secondary_press({
         let (actions, window_id, tab_id) = (actions.clone(), window_id.clone(), tab_id.clone());
-        move |state: &mut S, _: PointerPress, _: &mut rune::Tx| {
-            (actions.context_menu)(state, &window_id, &tab_id)
+        move |state: &mut S, at: PointerPress, _: &mut rune::Tx| {
+            (actions.context_menu)(state, &window_id, &tab_id, at)
         }
     })
     .on_press_tx({

@@ -70,7 +70,7 @@ pub fn tile_actions<S: 'static>() -> Rc<TabPressActions<S>> {
             })
         }),
         // The tab menu (`openTabMenu`) has no port yet; the press dismisses the hover, as Ardia's does first.
-        context_menu: Rc::new(|_: &mut S, _: &str, _: &str| {
+        context_menu: Rc::new(|_: &mut S, _: &str, _: &str, _| {
             placeholder::update(|f| f.hovered = None)
         }),
         hold: Rc::new(|_: &mut S, _: &str, _: &str, _, _| None),

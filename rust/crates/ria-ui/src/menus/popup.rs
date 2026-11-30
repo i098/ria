@@ -37,14 +37,19 @@ pub fn context_area<S: Host>(body: El, kind: MenuKind) -> El {
     })
 }
 
-/// The area of a tab of the host window (`TabPressArea.tsx:60-63` `openTabMenu`): the press first copies the host's
-/// tabs into the menu data, so the tab menu reads the live tab and its pin.
+/// The area of a tab of the host window (`TabPressArea.tsx:60-63` `openTabMenu`).
 pub fn tab_area<S: Host>(body: El, key: String) -> El {
     body.on_secondary_press(move |s: &mut S, p: PointerPress, _: &mut Tx| {
-        let tabs = s.tabs();
-        write(|m| sync_host_tabs(m, &tabs));
-        open::<S>(s, MenuKind::Tab(key.clone()), p);
+        open_tab_menu::<S>(s, &key, p);
     })
+}
+
+/// `openTabMenu`: copy the host's tabs into the menu data, so the tab menu reads the live tab and its pin, then open
+/// the menu of tab `key` at the press.
+pub fn open_tab_menu<S: Host>(s: &mut S, key: &str, p: PointerPress) {
+    let tabs = s.tabs();
+    write(|m| sync_host_tabs(m, &tabs));
+    open::<S>(s, MenuKind::Tab(key.to_owned()), p);
 }
 
 fn open<S: Host>(s: &mut S, kind: MenuKind, p: PointerPress) {
