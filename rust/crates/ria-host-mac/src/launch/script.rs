@@ -15,6 +15,7 @@
 use std::rc::Rc;
 use std::time::Duration;
 
+use objc2::Message;
 use objc2::rc::Retained;
 use objc2_foundation::NSString;
 use ria_ui::bookmarks::bar::source::{
