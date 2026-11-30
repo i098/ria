@@ -134,9 +134,13 @@ struct Store {
 thread_local! {
     static SEEDED: Cell<bool> = const { Cell::new(false) };
     static STORE: RefCell<Store> = RefCell::new(Store::default());
+    static SAVE: RefCell<Option<(PluginRecords, Save)>> = const { RefCell::new(None) };
 }
 
-/// Run `f` on the seeded store, after the answer of a closed consent sheet lands.
+type Save = Box<dyn Fn(&PluginRecords)>;
+
+/// Run `f` on the seeded store, after the answer of a closed consent sheet lands. A change goes to the `save` of
+/// [`persist`].
 fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     if !SEEDED.with(|s| s.replace(true)) {
         let tokens = std::env::var("RIA_PLUGINS_STATE").unwrap_or_default();
@@ -145,8 +149,86 @@ fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     STORE.with(|s| {
         let mut store = s.borrow_mut();
         settle(&mut store);
-        f(&mut store)
+        let result = f(&mut store);
+        SAVE.with_borrow_mut(|save| {
+            if let Some((last, write)) = save {
+                let now = store.records();
+                if now != *last {
+                    write(&now);
+                    *last = now;
+                }
+            }
+        });
+        result
     })
+}
+
+/// What `plugins.json` keeps of the store: the `PluginRecord` of each plugin (state/plugins/store.ts:41-50), the
+/// installed official plugins and the plugins still listed.
+#[derive(Clone, Debug, Default, PartialEq)]
+pub struct PluginRecords {
+    pub listed: BTreeSet<String>,
+    pub installed: BTreeSet<String>,
+    pub enabled: BTreeSet<String>,
+    pub approved: BTreeSet<String>,
+    pub review: BTreeSet<String>,
+    pub values: BTreeMap<(String, String), RowValue>,
+    pub secrets: BTreeSet<(String, String)>,
+}
+
+impl Store {
+    fn records(&self) -> PluginRecords {
+        PluginRecords {
+            listed: self.listings.iter().map(|l| l.name.clone()).collect(),
+            installed: self
+                .official
+                .iter()
+                .filter(|p| p.state == OfficialPluginState::Installed)
+                .map(|p| p.name.clone())
+                .collect(),
+            enabled: self.enabled.clone(),
+            approved: self.approved.clone(),
+            review: self.review.clone(),
+            values: self.values.clone(),
+            secrets: self.secrets.clone(),
+        }
+    }
+
+    fn restore(&mut self, records: PluginRecords) {
+        self.listings.retain(|l| records.listed.contains(&l.name));
+        for plugin in &mut self.official {
+            let name = plugin.name.clone();
+            if records.installed.contains(&name) {
+                plugin.state = OfficialPluginState::Installed;
+                self.programs
+                    .entry(name.clone())
+                    .or_insert_with(|| linked(&name));
+            } else if plugin.state == OfficialPluginState::Installed {
+                plugin.state = OfficialPluginState::Available;
+            }
+        }
+        let kept =
+            |name: &String| records.listed.contains(name) || records.installed.contains(name);
+        self.programs.retain(|name, _| kept(name));
+        self.process.retain(|name, _| kept(name));
+        self.enabled = records.enabled;
+        self.approved = records.approved;
+        self.review = records.review;
+        self.values = records.values;
+        self.secrets = records.secrets;
+    }
+}
+
+/// Load what `plugins.json` kept, then call `save` with the records after each change (`ria-app` providers, issue
+/// #470).
+pub fn persist(saved: Option<PluginRecords>, save: impl Fn(&PluginRecords) + 'static) {
+    let records = with_store(|s| {
+        if let Some(saved) = saved {
+            s.restore(saved);
+        }
+        s.records()
+    });
+    SAVE.set(Some((records, Box::new(save))));
 }
 
 /// Apply the answer of the consent sheet once it closes: its fixture keeps the approved hash.
@@ -693,5 +775,38 @@ mod tests {
             assert!(c.fixture.confirm_as(owner, id));
         });
         assert!(plugins.active("clipper"));
+    }
+
+    #[test]
+    fn saved_records_come_back_in_a_new_store() {
+        let saved = std::rc::Rc::new(RefCell::new(None));
+        let sink = saved.clone();
+        persist(None, move |r: &PluginRecords| {
+            *sink.borrow_mut() = Some(r.clone())
+        });
+        let plugins = placeholder_plugins();
+        plugins.disable("notes");
+        plugins.set_value("notes", "folder", RowValue::Text("Work".into()));
+        assert!(plugins.remove("reader"));
+        assert!(plugins.remove("cli"));
+        let records = saved.borrow().clone().expect("a change saves");
+        // A relaunch: a new seeded store loads the records.
+        let mut store = seed("");
+        store.restore(records.clone());
+        assert_eq!(store.records(), records);
+        assert!(!store.enabled.contains("notes"));
+        assert!(
+            !store
+                .listings
+                .iter()
+                .any(|l| l.name == "reader" || l.name == "cli")
+        );
+        assert!(!store.programs.contains_key("cli"));
+        assert!(
+            store
+                .official
+                .iter()
+                .any(|p| p.name == "cli" && p.state == OfficialPluginState::Available)
+        );
     }
 }

@@ -52,7 +52,9 @@ impl Default for ExtensionsUi {
     fn default() -> Self {
         let scene = std::env::var("RIA_EXTENSIONS_SCENE").unwrap_or_default();
         ExtensionsUi {
-            source: Rc::new(RefCell::new(PlaceholderExtensions::default())),
+            source: SOURCE
+                .with_borrow(Clone::clone)
+                .unwrap_or_else(|| Rc::new(RefCell::new(PlaceholderExtensions::default()))),
             more: Lit::default(),
             prompt: (scene == "prompt").then(|| TextEdit::new("")),
             prompt_profile: use_selected_profile(None),
@@ -61,8 +63,17 @@ impl Default for ExtensionsUi {
     }
 }
 
+type Source = Rc<RefCell<dyn ExtensionSource>>;
+
 thread_local! {
     static KNOBS: RefCell<HashMap<String, Knob>> = RefCell::new(HashMap::new());
+    static SOURCE: RefCell<Option<Source>> = const { RefCell::new(None) };
+}
+
+/// Put a store in place of the placeholder list in every window made after this call (`ria-app` providers, issue
+/// #470). The windows share the store.
+pub fn set_source(source: Source) {
+    SOURCE.set(Some(source));
 }
 
 /// The knob of the switch `key`, kept across frames.
