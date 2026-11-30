@@ -88,11 +88,6 @@ step!(
     "2.8"
 );
 
-// shortcut: stub for splits::splitTabIds (Ardia splits/splits.ts:61), replace with the real call when slice 2.14 merges
-pub fn split_tab_ids(split: &SplitView) -> Vec<String> {
-    todo!("slice 2.14: splitTabIds")
-}
-
 // shortcut: stub for settings::withToolbarKeptWhileScrolling (Ardia settings/toolbarScrollDefault.ts), replace with the real call when slice 2.7 merges
 pub fn with_toolbar_kept_while_scrolling(
     settings: Option<&crate::settings::Settings>,
@@ -114,14 +109,6 @@ pub fn parse_settings_meta(
 // shortcut: stub for settings::parseSettings (Ardia settings/settings.ts), replace with the real call when slice 2.7 merges
 pub fn parse_settings(settings: Option<&crate::settings::Settings>) -> crate::settings::Settings {
     todo!("slice 2.7: parseSettings")
-}
-
-// shortcut: stub for splits::sanitizeSplits (Ardia splits/splits.ts), replace with the real call when slice 2.14 merges
-pub fn sanitize_splits(
-    splits: &HashMap<String, SplitView>,
-    tabs: &HashMap<String, Tab>,
-) -> HashMap<String, SplitView> {
-    todo!("slice 2.14: sanitizeSplits")
 }
 
 // shortcut: stub for profiles::engineProfiles (Ardia profiles/engineProfiles.ts), replace with the real call when slice 2.12 merges

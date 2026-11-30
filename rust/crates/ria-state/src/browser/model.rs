@@ -16,10 +16,10 @@ use std::collections::{HashMap, HashSet};
 use std::sync::LazyLock;
 use std::sync::atomic::{AtomicU64, Ordering};
 
-use super::pending_siblings::split_tab_ids;
 use super::types::*;
 use crate::kernel::Number;
 use crate::shared::single_line::single_line;
+use crate::splits::splits::split_tab_ids;
 
 const DEFAULT_PROFILE_ID: &str = "default";
 
