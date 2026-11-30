@@ -45,6 +45,7 @@ use super::tokens::{
     GROUP_TRAY_ALPHA, ITEM_HEIGHT, ITEM_TOP, LIFT_SLOP, TITLE_FADE_MAX, TITLE_FADE_MIN,
     TITLE_MIN_CHIP, TOGGLE_MS, TOP_STRIP_HEIGHT, tab_radius,
 };
+use crate::host::{Host, StripAction};
 use crate::sidebar::hover_card::card::Favicons;
 use crate::sidebar::hover_card::placeholder::CardTab;
 use crate::sidebar::kit::icons::{TabIcon, tab_icon};
@@ -295,12 +296,51 @@ fn title(f: &ChipFacts, ink: Color, fade: f32, room: f32) -> El {
 
 /// `TabChip` inside `DraggableChip`: the chip of one tab, in the window theme `on_tint`.
 pub fn tab_chip<S: 'static>(on_tint: &Rc<Theme>, f: &ChipFacts) -> El {
+    let (select, close, tuck) = (f.tab.id.clone(), f.tab.id.clone(), f.tuck);
+    chip_in_theme(
+        on_tint,
+        f,
+        move |_: &mut S| {
+            with_chips(|c| {
+                c.select(&select);
+                chip_pressed(&mut c.ui, &select);
+            })
+        },
+        Rc::new(move |_: &mut S| {
+            with_chips(|c| {
+                if tuck {
+                    c.tuck(&close)
+                } else {
+                    c.close(&close)
+                }
+            })
+        }),
+    )
+}
+
+/// The chip of a host tab: a press selects the tab and the close button closes it through [`Host::strip`].
+pub fn host_chip<S: Host>(on_tint: &Rc<Theme>, f: &ChipFacts) -> El {
+    let (select, close) = (f.tab.id.clone(), f.tab.id.clone());
+    chip_in_theme(
+        on_tint,
+        f,
+        move |s: &mut S| s.strip(StripAction::Select(select.clone())),
+        Rc::new(move |s: &mut S| s.strip(StripAction::Close(close.clone()))),
+    )
+}
+
+fn chip_in_theme<S: 'static>(
+    on_tint: &Rc<Theme>,
+    f: &ChipFacts,
+    select: impl Fn(&mut S) + 'static,
+    close: Rc<dyn Fn(&mut S)>,
+) -> El {
     let theme = if f.active {
         surface_theme(on_tint)
     } else {
         on_tint.clone()
     };
-    with_theme_override(theme.clone(), || chip_body::<S>(&theme, f))
+    with_theme_override(theme.clone(), || chip_body(&theme, f, select, close))
 }
 
 /// The colours of a chip: the site band of a selected chip, the ink of its text, the ink of its buttons, and the
@@ -364,7 +404,12 @@ fn chip_icon(theme: &Theme, f: &ChipFacts, ink: &ChipInk, badge: bool) -> El {
 }
 
 /// The close button, or the minus of a grouped member, on the plate of the chip at its trailing edge.
-fn close_button<S: 'static>(theme: &Theme, f: &ChipFacts, ink: &ChipInk) -> El {
+fn close_button<S: 'static>(
+    theme: &Theme,
+    f: &ChipFacts,
+    ink: &ChipInk,
+    close: Rc<dyn Fn(&mut S)>,
+) -> El {
     let id = f.tab.id.clone();
     let lit = with_chips(|c| c.ui.lit(&format!("tab-chip-close-{id}")));
     let (icon, tip) = if f.tuck {
@@ -376,13 +421,7 @@ fn close_button<S: 'static>(theme: &Theme, f: &ChipFacts, ink: &ChipInk) -> El {
     if ink.band.is_some() {
         button = button.color(ink.button);
     }
-    let tuck = f.tuck;
-    let button = button.build(
-        theme,
-        &lit,
-        move |_: &mut S, _| with_chips(|c| if tuck { c.tuck(&id) } else { c.close(&id) }),
-        None,
-    );
+    let button = button.build(theme, &lit, move |s: &mut S, _| close(s), None);
     el().pin(None, Some(0.0), Some(CHIP_PAD_RIGHT), Some(0.0))
         .center_y()
         .child(
@@ -393,14 +432,19 @@ fn close_button<S: 'static>(theme: &Theme, f: &ChipFacts, ink: &ChipInk) -> El {
 }
 
 /// `ItemRow`: the 32-point row of the chip, with its hover and press fills and its parts.
-fn chip_item<S: 'static>(theme: &Theme, f: &ChipFacts, ink: &ChipInk) -> El {
+fn chip_item<S: 'static>(
+    theme: &Theme,
+    f: &ChipFacts,
+    ink: &ChipInk,
+    close: Rc<dyn Fn(&mut S)>,
+) -> El {
     let compact = !f.active && !f.tuck && f.width < TITLE_MIN_CHIP;
     let audio = f.playing || f.mute.is_some();
     let item = item_frame(theme, f, compact).child(chip_icon(theme, f, ink, compact && audio));
     if compact {
         item
     } else {
-        item_tail::<S>(item, theme, f, ink, audio)
+        item_tail(item, theme, f, ink, audio, close)
     }
 }
 
@@ -430,7 +474,14 @@ fn item_frame(theme: &Theme, f: &ChipFacts, compact: bool) -> El {
 }
 
 /// The parts after the icon of a titled chip: the mute toggle, the title, then the close button or the unread count.
-fn item_tail<S: 'static>(item: El, theme: &Theme, f: &ChipFacts, ink: &ChipInk, audio: bool) -> El {
+fn item_tail<S: 'static>(
+    item: El,
+    theme: &Theme,
+    f: &ChipFacts,
+    ink: &ChipInk,
+    audio: bool,
+    close: Rc<dyn Fn(&mut S)>,
+) -> El {
     let width = f.width;
     let closing = f.hovered && (f.active || f.tuck || width >= CLOSE_MIN_CHIP);
     let bare = width - CHIP_PAD_LEFT - FAVICON - CHIP_LABEL_GAP - CHIP_PAD_RIGHT;
@@ -443,7 +494,7 @@ fn item_tail<S: 'static>(item: El, theme: &Theme, f: &ChipFacts, ink: &ChipInk, 
     };
     let item = item.child(title(f, ink.text, fade, (bare - mute_room).max(0.0)));
     if closing {
-        item.child(close_button::<S>(theme, f, ink))
+        item.child(close_button(theme, f, ink, close))
     } else {
         item.children(unread_count(
             theme.dark,
@@ -483,7 +534,12 @@ fn chip_motion(chip: El, f: &ChipFacts) -> El {
     }
 }
 
-fn chip_body<S: 'static>(theme: &Rc<Theme>, f: &ChipFacts) -> El {
+fn chip_body<S: 'static>(
+    theme: &Rc<Theme>,
+    f: &ChipFacts,
+    select: impl Fn(&mut S) + 'static,
+    close: Rc<dyn Fn(&mut S)>,
+) -> El {
     let id = f.tab.id.as_str();
     let ink = chip_ink(theme, f);
     let dragged = f.drag.is_some();
@@ -506,16 +562,10 @@ fn chip_body<S: 'static>(theme: &Rc<Theme>, f: &ChipFacts) -> El {
                 .inert(),
         );
     }
-    let select = id.to_owned();
     let drag = id.to_owned();
     let chip = chip
-        .child(chip_item::<S>(theme, f, &ink))
-        .on_press(move |_: &mut S| {
-            with_chips(|c| {
-                c.select(&select);
-                chip_pressed(&mut c.ui, &select);
-            })
-        })
+        .child(chip_item(theme, f, &ink, close))
+        .on_press(select)
         .on_drag(move |_: &mut S, d: &mut Drag, tx: &mut Tx| drag_chip(&drag, d, tx));
     let chip = hover_props::<S>(chip_motion(chip, f), id);
     card_hover::<S>(el().child(chip), id)

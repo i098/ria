@@ -12,24 +12,19 @@ use crate::provider::Providers;
 use crate::route::{Route, Target};
 use crate::windows::{Kind, WindowKind};
 
-/// The height of the tab strip row.
-pub const STRIP_HEIGHT: f32 = 44.0;
+/// The height of the tab strip row (`TOP_STRIP_HEIGHT`, `tabstrip/tokens.ts:4`).
+pub const STRIP_HEIGHT: f32 = crate::tabstrip::chips::tokens::TOP_STRIP_HEIGHT;
+/// The space before the first chip: the strip's left in a window whose strip row has no traffic lights
+/// (`TopTabStrip.tsx`).
+pub const STRIP_LEFT: f32 = 8.0;
+/// The least room after the new tab pair, for the strip controls (`TopTabStrip.tsx`, `max(controls + 14, 84)`).
+pub const STRIP_RIGHT: f32 = 84.0;
+/// The space at the leading and trailing edge of a row.
+pub const PAD: f64 = 12.0;
 /// The height of the toolbar row (`lib/toolbarRow.ts:14`, regular row).
 pub const TOOLBAR_HEIGHT: f32 = crate::ui::theme::TOOLBAR_ROWS[0].height;
-/// The space at the leading and trailing edge of the strip.
-pub const PAD: f64 = 12.0;
-/// The space between two tab groups.
+/// The space between two controls of a row.
 pub const GAP: f64 = 8.0;
-/// The space between the three buttons of one tab group.
-pub const INNER_GAP: f64 = 4.0;
-/// The width of a tab's select button, of its pin button and of its close button.
-pub const TAB_W: f64 = 112.0;
-pub const PIN_W: f64 = 40.0;
-pub const CLOSE_W: f64 = 28.0;
-/// The height of every strip control.
-pub const BUTTON_H: f64 = 28.0;
-/// The characters of a tab title before the strip cuts it with an ellipsis.
-pub const TITLE_CHARS: usize = 12;
 
 /// The key of the page slot: `WindowSpec::page_slot` of the host. The native page shows in its rectangle.
 pub const PAGE_SLOT: &str = "page";
@@ -126,6 +121,7 @@ impl Router {
 pub struct StripTab {
     pub key: String,
     pub title: String,
+    pub url: String,
     pub active: bool,
     pub pinned: bool,
 }

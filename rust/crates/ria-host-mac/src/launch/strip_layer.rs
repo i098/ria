@@ -45,11 +45,12 @@ use ria_engine::call::{ActionQueue, main_queue};
 use ria_engine::types::{Number, TabStripCommand};
 use ria_surface::{WindowHost as Surface, WindowSpec};
 use ria_ui::host::{
-    CLOSE_W, GAP, Host, INNER_GAP, PAD, PAGE_SLOT, PIN_W, Router, STRIP_HEIGHT, StripAction, TAB_W,
-    TOOLBAR_HEIGHT, TabAction, Ui,
+    Host, PAGE_SLOT, Router, STRIP_HEIGHT, STRIP_LEFT, StripAction, TOOLBAR_HEIGHT, TabAction, Ui,
 };
 use ria_ui::provider::Providers;
 use ria_ui::route::Route;
+use ria_ui::tabstrip::chips::tokens::{CHIP_PAD_RIGHT, GAP as CHIP_GAP, ITEM_HEIGHT, MAX_CHIP};
+use ria_ui::ui::theme::icon_button;
 use ria_ui::windows::{Kind, WindowKind};
 use rune::{AppSpec, Cx, El, TextEdit, col};
 
@@ -70,34 +71,30 @@ const TITLE_BAR: f64 = 40.0;
 // shortcut: the default search engine is fixed to Google, upgrade when the settings store (slice 2.x) is wired in.
 const SEARCH: &str = "https://www.google.com/search?q=%s";
 
-/// The three buttons of a tab in the strip.
+/// The parts of a tab chip in the strip that a press reaches.
 #[derive(Clone, Copy)]
 pub enum Button {
     Select,
-    Pin,
+    /// The close button, which shows while the pointer is on the chip.
     Close,
 }
 
-/// The window point of the center of a button of the tab at `index`, as the dev `click` action takes it.
+/// The window point of the center of a part of the chip at `index`, as the dev `click` action takes it. Every chip
+/// is at its widest, as in a window that has room for all its tabs.
 pub fn button_center(index: usize, button: Button) -> (f64, f64) {
-    let group = PAD + index as f64 * (TAB_W + INNER_GAP + PIN_W + INNER_GAP + CLOSE_W + GAP);
-    let (offset, width) = match button {
-        Button::Select => (0.0, TAB_W),
-        Button::Pin => (TAB_W + INNER_GAP, PIN_W),
-        Button::Close => (TAB_W + INNER_GAP + PIN_W + INNER_GAP, CLOSE_W),
+    let left = f64::from(STRIP_LEFT) + index as f64 * f64::from(MAX_CHIP + CHIP_GAP);
+    let x = match button {
+        Button::Select => f64::from(MAX_CHIP) / 2.0,
+        Button::Close => f64::from(MAX_CHIP - CHIP_PAD_RIGHT - icon_button::XS.box_ / 2.0),
     };
-    (
-        group + offset + width / 2.0,
-        TITLE_BAR + f64::from(STRIP_HEIGHT) / 2.0,
-    )
+    (left + x, TITLE_BAR + f64::from(STRIP_HEIGHT) / 2.0)
 }
 
-/// The window point of the center of the strip's new tab button, after `tabs` tab groups.
+/// The window point of the center of the strip's plus (`NewTabButton`), after `tabs` chips at their widest.
 pub fn new_tab_center(tabs: usize) -> (f64, f64) {
-    let group = TAB_W + INNER_GAP + PIN_W + INNER_GAP + CLOSE_W + GAP;
-    let button = f64::from(ria_ui::ui::theme::TOOLBAR_ROWS[0].button);
+    let left = f64::from(STRIP_LEFT) + tabs as f64 * f64::from(MAX_CHIP + CHIP_GAP);
     (
-        PAD + tabs as f64 * group + button / 2.0,
+        left + f64::from(ITEM_HEIGHT) / 2.0,
         TITLE_BAR + f64::from(STRIP_HEIGHT) / 2.0,
     )
 }
@@ -233,6 +230,7 @@ impl Host for ChromeState {
             .map(|row| ria_ui::host::StripTab {
                 key: row.key.clone(),
                 title: row.title.clone(),
+                url: row.url.clone(),
                 active: row.active,
                 pinned: row.pinned,
             })
@@ -911,14 +909,11 @@ mod tests {
 
     #[test]
     fn button_centers_follow_the_layout() {
-        assert_eq!(button_center(0, Button::Select), (68.0, 62.0));
+        assert_eq!(button_center(0, Button::Select), (8.0 + 86.5, 61.0));
+        assert_eq!(button_center(1, Button::Select).0, 8.0 + 177.0 + 86.5);
         assert_eq!(
-            button_center(1, Button::Pin),
-            (12.0 + 188.0 + 8.0 + 112.0 + 4.0 + 20.0, 62.0)
-        );
-        assert_eq!(
-            button_center(2, Button::Close).0,
-            12.0 + 2.0 * 196.0 + 160.0 + 14.0
+            button_center(2, Button::Close),
+            (8.0 + 2.0 * 177.0 + 173.0 - 6.0 - 10.0, 61.0)
         );
     }
 
@@ -996,7 +991,7 @@ mod tests {
                 .find(|(_, node)| node.author_id() == Some(key))
                 .and_then(|(_, node)| node.toggled())
         };
-        assert_eq!(toggled("select:b"), Some(Toggled::True));
-        assert_eq!(toggled("select:a"), Some(Toggled::False));
+        assert_eq!(toggled("tab-chip-b"), Some(Toggled::True));
+        assert_eq!(toggled("tab-chip-a"), Some(Toggled::False));
     }
 }

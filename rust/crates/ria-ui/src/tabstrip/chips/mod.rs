@@ -76,7 +76,11 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
     }
     strip = strip
         .child(slot_gap(slots, incoming))
-        .child(new_tab_button::<S>(&theme, new_tab_hover));
+        .child(new_tab_button::<S>(
+            &theme,
+            new_tab_hover,
+            self::new_tab_button::open_new_tab::<S>,
+        ));
     let mut stack = el()
         .key("tab-strip-chips-stack")
         .w_full()

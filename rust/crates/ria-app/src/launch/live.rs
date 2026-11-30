@@ -41,6 +41,7 @@ mod mac {
     use objc2::{MainThreadMarker, Message};
     use objc2::{class, msg_send};
     use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
+    use ria_engine::types::{Number, TabStripCommand};
     use ria_host_mac::core::bindings::{Engine, Tab, Window};
     use ria_host_mac::diagnostics::ardia_field_timing;
     use ria_host_mac::launch::host_launch::{self, LaunchEvent};
@@ -594,8 +595,9 @@ mod mac {
         }
 
         /// Print whether a visible page holds the window's focus half a second after the press selected a tab, then
-        /// go on to `next`. The next press would give the focus to the strip again, so it waits for the check.
-        fn focus_after_switch(self: &Rc<Self>, next: u32, at: Option<(f64, f64)>) {
+        /// go on to `next` and pin the second tab. A press would give the focus to the strip again, so it waits for
+        /// the check.
+        fn focus_after_switch(self: &Rc<Self>, next: u32) {
             self.stage.set(9);
             let this = self.clone();
             host_launch::after(Duration::from_millis(500), move || {
@@ -607,8 +609,33 @@ mod mac {
                     .iter()
                     .any(|view| view.visible() && view.has_page_focus());
                 println!("focusAfterSwitch {focused}");
-                this.advance(next, at);
+                this.advance(next, None);
+                this.pin_second();
             });
+        }
+
+        /// Pin the second tab with the `arrange` command that Ardia's tab menu sends: the strip shows no pin button
+        /// (`TabChip.tsx`).
+        fn pin_second(&self) {
+            let Some(window) = self.host.main() else {
+                return;
+            };
+            let profile = window.active_profile().expect("window profile");
+            let mut keys: Vec<_> = self
+                .rows
+                .borrow()
+                .iter()
+                .map(|row| row.key.clone())
+                .collect();
+            keys.swap(0, 1);
+            self.host.strip_command(
+                Number(1.0),
+                TabStripCommand::Arrange {
+                    strip: Number(f64::from(window.chrome_window_id_for_profile(&profile))),
+                    keys,
+                    pinned: Number(1.0),
+                },
+            );
         }
 
         fn shot(&self, name: &str) {
@@ -689,7 +716,7 @@ mod mac {
                     println!("stripSelected");
                     let (began, ended) = self.host.hooks().reveal_counts();
                     println!("revealCounts {began} {ended}");
-                    self.focus_after_switch(3, Some(button_center(1, Button::Pin)));
+                    self.focus_after_switch(3);
                 }
                 3 if rows.first().is_some_and(|row| row.pinned) => {
                     println!("stripPinned");
