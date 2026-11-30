@@ -13,6 +13,16 @@ use serde::{Deserialize, Serialize};
 use crate::kernel::Number;
 use crate::kernel::{AppState, Effects};
 
+mod adopt_ids;
+mod openers;
+mod opening_gate;
+mod page_session;
+mod pending_siblings;
+mod slice;
+#[allow(clippy::module_inception)]
+mod tabs;
+mod world;
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct OpeningContext {
     #[serde(rename = "tabId")]
@@ -1127,8 +1137,39 @@ pub enum Action {
     },
 }
 
-/// Applies `action` to `app`. Slice 2.8 writes the body.
+/// Applies `action` to `app`. Sub-PR 1 of slice 2.8 (#490) writes the core tab actions; the rest stay pending.
 pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
-    let _ = (app, action, fx);
-    todo!("slice 2.8")
+    let int = |n: Number| n.0 as i64;
+    world::with(app, |s| match action {
+        Action::NewTab { window_id, options } => {
+            slice::new_tab(s, fx, &window_id, &options.unwrap_or_default());
+        }
+        Action::CloseTab { id } => slice::close_tab(s, fx, &id),
+        Action::CloseTabs { ids, options } => {
+            let o = options.unwrap_or_default();
+            let close = tabs::Close {
+                last_closes_window: o.last_closes_window.unwrap_or(true),
+                keep_top_apps: o.keep_top_apps,
+            };
+            slice::close_tabs(s, fx, &ids, close);
+        }
+        Action::Activate { id } => slice::activate(s, &id),
+        Action::HandOffPin { id } => slice::hand_off_pin(s, &id),
+        Action::ActivateIndex { window_id, index } => slice::activate_index(s, &window_id, int(index)),
+        Action::Cycle { window_id, delta } => slice::cycle(s, &window_id, int(delta)),
+        Action::Navigate { id, input, options } => {
+            let o = options.unwrap_or_default();
+            let user = o.user_initiated != Some(false);
+            slice::navigate(s, fx, &id, &input, user, o.gated == Some(true));
+        }
+        Action::UpdateTab { id, patch, live } => slice::update_tab(s, &id, &patch, live.as_ref()),
+        Action::UpdateLive { id, patch } => slice::update_live(&id, &patch),
+        Action::DuplicateTab { id } => {
+            slice::duplicate_tab(s, &id);
+        }
+        Action::TogglePin { id } => slice::toggle_pin(s, &id),
+        Action::MoveTab { id, to_index } => slice::move_tab(s, &id, to_index.0),
+        Action::MoveTabBy { id, delta } => slice::move_tab_by(s, &id, int(delta)),
+        other => todo!("slice 2.8 tabs sub-PRs 2-4: {other:?}"),
+    });
 }
