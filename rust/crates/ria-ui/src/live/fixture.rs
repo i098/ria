@@ -147,9 +147,12 @@ pub struct LiveFixture {
     pub log: Vec<String>,
 }
 
+type Save = Box<dyn Fn(&LiveFixture)>;
+
 thread_local! {
     static FIXTURE: RefCell<Option<LiveFixture>> = const { RefCell::new(None) };
     static OFFSET: f64 = local_offset();
+    static SAVE: RefCell<Option<Save>> = const { RefCell::new(None) };
 }
 
 /// The live placeholder state, built on first use.
@@ -157,9 +160,20 @@ pub fn live_fixture() -> LiveFixture {
     FIXTURE.with(|cell| cell.borrow_mut().get_or_insert_with(seed).clone())
 }
 
-/// Change the placeholder state, as a store action would.
+/// Change the placeholder state, as a store action would, and give it to the saver of [`set_source`].
 pub fn update(change: impl FnOnce(&mut LiveFixture)) {
-    FIXTURE.with(|cell| change(cell.borrow_mut().get_or_insert_with(seed)));
+    FIXTURE.with(|cell| {
+        let mut fixture = cell.borrow_mut();
+        let fixture = fixture.get_or_insert_with(seed);
+        change(fixture);
+        SAVE.with(|s| s.borrow().as_ref().map(|save| save(fixture)));
+    });
+}
+
+/// Change the seed state with `load` (a store reads its file) and save the state with `save` after each change.
+pub fn set_source(load: impl FnOnce(&mut LiveFixture), save: impl Fn(&LiveFixture) + 'static) {
+    FIXTURE.with(|cell| load(cell.borrow_mut().get_or_insert_with(seed)));
+    SAVE.with(|s| *s.borrow_mut() = Some(Box::new(save)));
 }
 
 /// Put back the seed state.

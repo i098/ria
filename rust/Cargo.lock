@@ -2727,7 +2727,10 @@ version = "0.0.0"
 dependencies = [
  "objc2 0.6.5",
  "objc2-foundation 0.3.2",
+ "ria-core",
+ "ria-engine",
  "ria-host-mac",
+ "ria-state",
  "ria-ui",
  "serde_json",
 ]
