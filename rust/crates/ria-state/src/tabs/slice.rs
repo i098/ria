@@ -212,7 +212,7 @@ pub fn close_tabs(s: &mut BrowserState, fx: &mut Effects, ids: &[String], o: Clo
 /// `activate`.
 pub fn activate(s: &mut BrowserState, id: &str) {
     let Some(tab) = s.tabs.get(id) else { return };
-    if !has_page(tab) && sib::holder_of(s, id).is_some() {
+    if !has_page(tab) && crate::pins::share::holder_of(s, id).is_some() {
         return sib::hand_off_pin_page(s, id, hand_off_pin);
     }
     let (window_id, profile_id) = (tab.window_id.clone(), tab.profile_id.clone());
@@ -230,7 +230,7 @@ pub fn activate(s: &mut BrowserState, id: &str) {
 pub fn hand_off_pin(s: &mut BrowserState, id: &str) {
     let Some(tab) = s.tabs.get(id) else { return };
     let (window_id, profile_id) = (tab.window_id.clone(), tab.profile_id.clone());
-    let swapped = sib::swap_pin_page(s, id);
+    let swapped = crate::pins::share::swap_pin_page(s, id);
     let shown = active_tab_id(s, &window_id, None);
     let (mut next, target) = match swapped {
         Some((state, holder)) => (state, holder),
@@ -291,7 +291,7 @@ pub fn navigate(
     let holder = copy
         .as_ref()
         .filter(|c| !has_page(c))
-        .and_then(|_| sib::holder_of(s, id));
+        .and_then(|_| crate::pins::share::holder_of(s, id));
     if let (Some(copy), Some(holder)) = (&copy, holder) {
         if active_tab_id(s, &copy.window_id, None).as_deref() != Some(id) {
             return navigate(s, fx, &holder.id, input, user_initiated, gated);

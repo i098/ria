@@ -7,10 +7,12 @@
 //! `State` has the data fields of the TypeScript store, `Action` has one variant for each exported store action, and
 //! `apply` is the reducer. Slice 2.13 writes the body of `apply` and proves it with recorded cases.
 
+pub mod cleanup;
 pub mod closed;
 pub mod grouping;
 pub mod homes;
 pub mod organize;
+pub mod share;
 
 use serde::{Deserialize, Serialize};
 

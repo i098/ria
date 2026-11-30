@@ -293,7 +293,7 @@ fn delete_profile(app: &mut AppState, id: &str) {
             sib::close_window(app, window_id(&w));
         }
     }
-    sib::hand_pages_out_of_profile(app, id);
+    crate::tabs::world::with(app, |s| *s = pins::share::hand_pages_out_of_profile(s, id));
     let order: Vec<String> = app
         .get::<State>()
         .profile_order
