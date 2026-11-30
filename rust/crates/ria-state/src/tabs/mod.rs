@@ -28,6 +28,8 @@ mod opening_gate;
 #[allow(dead_code)]
 mod page_session;
 #[allow(dead_code)]
+mod pages;
+#[allow(dead_code)]
 mod pending_siblings;
 mod slice;
 #[allow(clippy::module_inception, dead_code)]
@@ -1151,6 +1153,23 @@ pub enum Action {
 /// Applies `action` to `app`. Sub-PRs 1 and 2 of slice 2.8 (#490) write the core, mute and live tab actions; the rest
 /// stay pending.
 pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
+    use Action as A;
+    let action = match action {
+        A::PatchPage { tab_id, patch } => return pages::patch_page(app.get_mut(), &tab_id, &patch),
+        A::MarkTabReady { tab_id } => return pages::mark_tab_ready(app.get_mut(), &tab_id),
+        A::SetPopover { tab_id, popover } => {
+            let popover = popover.map(pages::set_popover_value);
+            return pages::set_popover(app.get_mut(), &tab_id, popover);
+        }
+        A::TogglePopover { tab_id, popover } => {
+            return pages::toggle_popover(app.get_mut(), &tab_id, popover);
+        }
+        A::DismissPopoverByPress { tab_id } => {
+            return pages::dismiss_popover_by_press(app.get_mut(), &tab_id);
+        }
+        A::CloseEveryPopover => return pages::close_every_popover(app.get_mut()),
+        other => other,
+    };
     let int = |n: Number| n.0 as i64;
     let muted_sites = world::with(app, |s| {
         let prev = s.tabs.clone();
