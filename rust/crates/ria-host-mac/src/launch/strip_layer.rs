@@ -64,6 +64,7 @@ use crate::tabs::ardia_tab_strip::StripCommandResult;
 use super::host_launch::after;
 use super::saved_session::{BLANK_URL, StripTab};
 use super::window_host::WindowHost;
+use super::{open_shot, script};
 
 /// The tab key of the launch tab.
 pub const LAUNCH_KEY: &str = "launch";
