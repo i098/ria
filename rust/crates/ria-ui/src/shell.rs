@@ -715,6 +715,8 @@ fn tab_strip<S: Host>(tabs: Vec<StripTab>, theme: &Rc<Theme>, width: f32) -> El 
         .h(STRIP_HEIGHT)
         .pl(STRIP_LEFT)
         .gap(CHIP_GAP)
+        // `TopTabStrip.tsx`: the strip sits on the window tint.
+        .fill(theme.window_tint[0])
         .children(chips)
         .child(new_tab_button::<S>(theme, new_tab_hover, |s: &mut S, _| {
             s.tab(TabAction::NewTab)
