@@ -56,7 +56,7 @@ jobs:
           repository: ardia-browser/ardia
           ref: 551d3c13c1c9ede130724ea9f1056d4b586fbe55
           path: ardia
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - uses: dtolnay/rust-toolchain@stable
@@ -67,7 +67,7 @@ jobs:
     runs-on: [self-hosted, linux, cf-ria]
     steps:
       - uses: actions/checkout@v7
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
       - run: node rust/parity/compare.selftest.mjs
