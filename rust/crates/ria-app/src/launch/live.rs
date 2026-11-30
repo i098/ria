@@ -45,7 +45,9 @@ mod mac {
     use ria_host_mac::diagnostics::ardia_field_timing;
     use ria_host_mac::launch::host_launch::{self, LaunchEvent};
     use ria_host_mac::launch::launch_config::LaunchConfig;
-    use ria_host_mac::launch::strip_layer::{Button, Row, Tool, button_center, toolbar_center};
+    use ria_host_mac::launch::strip_layer::{
+        Button, Row, Tool, button_center, new_tab_center, toolbar_center,
+    };
     use ria_host_mac::launch::system_signals;
     use ria_host_mac::launch::window_host::WindowHost;
     use ria_host_mac::tabs::ardia_web_view::ArdiaWebView;
@@ -818,7 +820,7 @@ mod mac {
                 .expect("the toolbar check has the fixture address");
             let (a, b) = (format!("{base}/nav-a"), format!("{base}/nav-b"));
             let tabs = self.rows.borrow().len();
-            self.click(toolbar_center(Tool::NewTab));
+            self.click(new_tab_center(tabs));
             let opened = move |d: &Drive| {
                 d.rows.borrow().len() == tabs + 1
                     && d.tab_is(|tab| tab.url().to_string() == "about:blank")

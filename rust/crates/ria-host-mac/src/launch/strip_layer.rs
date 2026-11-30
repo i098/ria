@@ -45,8 +45,8 @@ use ria_engine::call::{ActionQueue, main_queue};
 use ria_engine::types::{Number, TabStripCommand};
 use ria_surface::{WindowHost as Surface, WindowSpec};
 use ria_ui::host::{
-    CLOSE_W, GAP, Host, INNER_GAP, NAV_W, PAD, PAGE_SLOT, PIN_W, Router, STRIP_HEIGHT, StripAction,
-    TAB_W, TOOLBAR_HEIGHT, TabAction, Ui,
+    CLOSE_W, GAP, Host, INNER_GAP, PAD, PAGE_SLOT, PIN_W, Router, STRIP_HEIGHT, StripAction, TAB_W,
+    TOOLBAR_HEIGHT, TabAction, Ui,
 };
 use ria_ui::provider::Providers;
 use ria_ui::route::Route;
@@ -92,28 +92,37 @@ pub fn button_center(index: usize, button: Button) -> (f64, f64) {
     )
 }
 
+/// The window point of the center of the strip's new tab button, after `tabs` tab groups.
+pub fn new_tab_center(tabs: usize) -> (f64, f64) {
+    let group = TAB_W + INNER_GAP + PIN_W + INNER_GAP + CLOSE_W + GAP;
+    let button = f64::from(ria_ui::ui::theme::TOOLBAR_ROWS[0].button);
+    (
+        PAD + tabs as f64 * group + button / 2.0,
+        TITLE_BAR + f64::from(STRIP_HEIGHT) / 2.0,
+    )
+}
+
 /// The controls of the toolbar row, left to right, then the address field.
 #[derive(Clone, Copy)]
 pub enum Tool {
     Back,
     Forward,
     Reload,
-    NewTab,
     Address,
 }
 
 /// The window point of the center of a toolbar control, as the dev `click` action takes it. The address point is
 /// 60 points inside the field, clear of its padding. The toolbar starts at the left inset of the content card.
 pub fn toolbar_center(tool: Tool) -> (f64, f64) {
-    let index = tool as usize;
-    let left = ria_ui::shell::content_card().inset + PAD + index as f64 * (NAV_W + GAP);
-    let x = if matches!(tool, Tool::Address) {
-        left + 60.0
-    } else {
-        left + NAV_W / 2.0
+    let at = ria_ui::toolbar::bar::toolbar::geometry(true);
+    let x = match tool {
+        Tool::Back => at.back,
+        Tool::Forward => at.forward,
+        Tool::Reload => at.reload,
+        Tool::Address => at.url_left + 60.0,
     };
     (
-        x,
+        ria_ui::shell::content_card().inset + f64::from(x),
         TITLE_BAR + f64::from(STRIP_HEIGHT) + f64::from(TOOLBAR_HEIGHT) / 2.0,
     )
 }
