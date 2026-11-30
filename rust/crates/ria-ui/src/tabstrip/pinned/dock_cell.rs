@@ -62,7 +62,7 @@ fn cell_actions<S: 'static>() -> Rc<TabPressActions<S>> {
     Rc::new(TabPressActions {
         middle_click: Rc::new(|_: &mut S, id: &str| placeholder_dock::update(|f| f.wake(id))),
         // The tab menu (`openTabMenu`) belongs to the chips; the press dismisses the hover first, as Ardia's does.
-        context_menu: Rc::new(|_: &mut S, _: &str, _: &str| {
+        context_menu: Rc::new(|_: &mut S, _: &str, _: &str, _| {
             placeholder_dock::update(|f| f.hovered = None)
         }),
         hold: Rc::new(|_: &mut S, _: &str, _: &str, _, _| None),

@@ -210,6 +210,7 @@ mod tests {
 
     use super::*;
     use crate::host::{StripAction, TabAction, Ui};
+    use crate::menus::source::MenuKind;
 
     #[derive(Default)]
     struct Window {
@@ -301,5 +302,17 @@ mod tests {
             ["Select(\"mail\")", "Select(\"b\")", "NewTab"],
             "a tile and a row select their tab, and the New Tab row opens one"
         );
+        for ((x, y), key) in [(row(0.0), "a"), (tile, "mail")] {
+            rt.pointer_move(x, y);
+            rt.secondary_down(x, y);
+            rt.secondary_up(x, y);
+            rt.frame(1.0 / 60.0);
+            let kind = crate::menus::source::read(|m| m.open.as_ref().map(|o| o.kind.clone()));
+            assert!(
+                matches!(&kind, Some(MenuKind::Tab(k)) if k == key),
+                "a secondary press on {key} opens its tab menu, got {kind:?}"
+            );
+            crate::menus::source::write(|m| m.open = None);
+        }
     }
 }

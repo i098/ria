@@ -81,13 +81,15 @@ fn row_key(cx: &RowCx, tab_id: &str) -> (String, String) {
 /// The press of a tab (`TabPressArea.tsx:48-66`) against the placeholder store: the press holds in the store
 /// (`holdTabPress`), a click activates the held tab (`clickHeldTabPress`), the middle button closes the tab, and
 /// the right button notes the tab menu. The end of the hold is a kit default until the port of `heldTabPress.ts`.
-/// In the browser window ([`HOST_WINDOW`]) a click activates the host's tab and the middle button closes it.
+/// In the browser window ([`HOST_WINDOW`]) a click activates the host's tab, the middle button closes it, and the
+/// right button opens the tab menu of the host's tab (`openTabMenu`).
 pub fn press_actions<S: Host>(window_id: &str) -> Rc<TabPressActions<S>> {
     if window_id == HOST_WINDOW {
         return Rc::new(TabPressActions {
             middle_click: Rc::new(|s: &mut S, tab_id: &str| close(s, HOST_WINDOW, tab_id)),
-            // shortcut: the tab menu reads the menus placeholder, not the host's tabs; open it here when it does.
-            context_menu: Rc::new(|_: &mut S, _: &str, _: &str| {}),
+            context_menu: Rc::new(|s: &mut S, _: &str, tab_id: &str, at| {
+                crate::menus::popup::open_tab_menu(s, tab_id, at)
+            }),
             hold: Rc::new(|_: &mut S, _: &str, _: &str, _, _| None),
             click: Rc::new(|s: &mut S, _: &str, tab_id: &str, _, _| {
                 activate(s, HOST_WINDOW, tab_id)
@@ -97,7 +99,7 @@ pub fn press_actions<S: Host>(window_id: &str) -> Rc<TabPressActions<S>> {
     }
     Rc::new(TabPressActions {
         middle_click: Rc::new(|s: &mut S, tab_id: &str| store(s).close(tab_id)),
-        context_menu: Rc::new(|s: &mut S, _: &str, _: &str| store(s).note("Tab menu")),
+        context_menu: Rc::new(|s: &mut S, _: &str, _: &str, _| store(s).note("Tab menu")),
         hold: Rc::new(|s: &mut S, window_id: &str, tab_id: &str, at, _| {
             store(s).hold(window_id, tab_id, at)
         }),
