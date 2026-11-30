@@ -10,6 +10,7 @@ use std::cell::RefCell;
 use std::collections::HashSet;
 use std::rc::Rc;
 
+use ria_core::omnibox::open_tabs::OpenTabRow;
 use ria_core::omnibox::suggestion::{BookmarkRow, CommandAction, HistoryRow, SourceTab};
 use ria_engine::api::events::{BookmarksChanged, HistoryChanged};
 use ria_engine::api::history::{Query, QueryArgs};
@@ -17,10 +18,12 @@ use ria_engine::api::{self, bookmarks::Tree};
 use ria_engine::types::{EngineBookmark, Number, Profile};
 use ria_host_mac::launch::app_data::AppData;
 use ria_state::omnibox::OmniboxProvider;
-use ria_ui::omnibox::suggestions::dropdown_start::OpenTab;
+use ria_ui::omnibox::suggestions::dropdown_start::{OpenTab, PinPlace};
 use ria_ui::omnibox::suggestions::extensions::BarExtension;
 use ria_ui::omnibox::suggestions::suggestions::{self, DemoSource, SuggestSource};
-use ria_ui::provider::Providers;
+use ria_ui::provider::{Providers, Tab, Tabs};
+
+use super::tabs::{SessionTabs, session_tabs};
 
 /// `queryHistory` defaults (`history.ts:19`).
 const MAX_URLS: f64 = 5000.0;
@@ -30,12 +33,28 @@ const MAX_VISITS: f64 = 50.0;
 struct Store {
     history: RefCell<Vec<HistoryRow>>,
     bookmarks: RefCell<Vec<BookmarkRow>>,
+    /// The saved session that the strip restores (`tabs::session_tabs`).
+    tabs: Option<Rc<SessionTabs>>,
+}
+
+impl Store {
+    fn session(&self) -> Vec<Tab> {
+        self.tabs.as_ref().map_or_else(Vec::new, |t| t.tabs())
+    }
 }
 
 impl SuggestSource for Store {
-    // shortcut: the strip rows of the host carry no URL, so open tabs give no rows until the tabs store (#469) lands.
     fn tabs(&self) -> Vec<SourceTab> {
-        Vec::new()
+        self.session()
+            .into_iter()
+            .map(|t| SourceTab {
+                id: t.row.id,
+                url: t.url,
+                title: t.row.title,
+                custom_title: None,
+                favicon: None,
+            })
+            .collect()
     }
 
     fn history(&self) -> Vec<HistoryRow> {
@@ -59,13 +78,30 @@ impl SuggestSource for Store {
         Vec::new()
     }
 
+    // shortcut: the session keeps no last-use time, so the active tab ranks first and the rest keep strip order.
     fn open_tabs(&self) -> Vec<OpenTab> {
-        Vec::new()
+        self.session()
+            .into_iter()
+            .enumerate()
+            .map(|(i, t)| OpenTab {
+                pin: t.pinned.then_some(PinPlace::Row),
+                row: OpenTabRow {
+                    last_active_at: if t.active { f64::MAX } else { -(i as f64) },
+                    id: t.row.id,
+                    url: t.url,
+                    title: t.row.title,
+                    favicon: None,
+                },
+            })
+            .collect()
     }
 }
 
 pub fn register(data: &AppData, _: &mut Providers) {
-    let store = Rc::new(Store::default());
+    let store = Rc::new(Store {
+        tabs: session_tabs(data),
+        ..Store::default()
+    });
     suggestions::set_source(store.clone());
     query_history(data, &store);
     query_bookmarks(data, &store);

@@ -24,11 +24,16 @@ use serde_json::Value;
 
 /// Put the saved session of the window's profile behind `Providers::tabs`.
 pub fn register(data: &AppData, providers: &mut Providers) {
+    if let Some(tabs) = session_tabs(data) {
+        providers.set_tabs(tabs);
+    }
+}
+
+/// The reader of the saved session of the window's profile; the omnibox suggestions read it too.
+pub(super) fn session_tabs(data: &AppData) -> Option<Rc<SessionTabs>> {
     // The profile folder is `<data>/Chromium/<profile>`; `session.json` is in `<data>`.
-    let Some(data_dir) = Path::new(data.profile_dir()).ancestors().nth(2) else {
-        return;
-    };
-    providers.set_tabs(Rc::new(SessionTabs {
+    let data_dir = Path::new(data.profile_dir()).ancestors().nth(2)?;
+    Some(Rc::new(SessionTabs {
         file: data_dir.join("session.json"),
         // The strip saves `Profile <id>` as `<id>` and `Default` as the empty ID (`host_launch.rs` `profile_ready`).
         profile: data
@@ -36,11 +41,11 @@ pub fn register(data: &AppData, providers: &mut Providers) {
             .strip_prefix("Profile ")
             .unwrap_or_default()
             .to_owned(),
-    }));
+    }))
 }
 
 /// The tabs of the saved session of one profile.
-struct SessionTabs {
+pub(super) struct SessionTabs {
     file: PathBuf,
     profile: String,
 }

@@ -13,12 +13,10 @@
 
 use rune::{Cx, El, ScrollSpec, TextEdit, Tx, col, el};
 
-use super::placeholder::{
-    PLACEHOLDER_WINDOW, Row, RowKind, TabSearchSource, placeholder_window_width, with_source,
-};
+use super::placeholder::{Row, RowKind, placeholder_window_width};
 use super::ranking::{MAX_ROWS, ROW, Section, move_selection, scroll_for, sections};
 use super::result_row::section_list;
-use crate::host::Host;
+use crate::host::{Host, StripAction};
 use crate::route::Route;
 use crate::sidebar::kit::tokens::sidebar_shadow::SEARCH_TABS;
 use crate::ui::controls::{FieldKeys, SearchField, SearchLook};
@@ -55,15 +53,30 @@ pub fn panel_frame(window_width: f32) -> (f32, f32) {
     (left, WIDTH.min(window_width - 2.0 * MARGIN))
 }
 
-/// The sections for `query`, from the source (`SearchTabs.tsx:45-56`).
-fn sections_for(query: &str) -> [Section; 2] {
-    with_source(|source| {
-        sections(
-            query,
-            source.open_rows(PLACEHOLDER_WINDOW),
-            source.closed_rows(PLACEHOLDER_WINDOW),
-        )
-    })
+/// The open tabs of the profile from `Providers::tabs`, the store the strip reads (`searchTabs.ts:18-30`).
+fn open_rows<S: Host>(state: &S) -> Vec<Row> {
+    state
+        .ui()
+        .providers
+        .tabs()
+        .tabs()
+        .into_iter()
+        .map(|tab| Row {
+            kind: RowKind::Tab,
+            current: tab.active && tab.window == 1,
+            location: (tab.window != 1).then(|| format!("Window {}", tab.window)),
+            id: tab.row.id,
+            title: tab.row.title,
+            url: tab.url,
+            ..Row::default()
+        })
+        .collect()
+}
+
+/// The sections for `query` (`SearchTabs.tsx:45-56`).
+// shortcut: no store keeps closed tabs yet, so the Recently Closed section stays empty until one does.
+fn sections_for<S: Host>(state: &S, query: &str) -> [Section; 2] {
+    sections(query, open_rows(state), Vec::new())
 }
 
 fn all_rows(sections: [Section; 2]) -> Vec<Row> {
@@ -98,25 +111,24 @@ fn close<S: Host>(s: &mut S) {
     ui.search_tabs = Default::default();
 }
 
-/// `choose` (`SearchTabs.tsx:59-64`): close first, then switch to the tab or restore the closed one.
+/// `choose` (`SearchTabs.tsx:59-64`): close first, then switch to the tab.
 fn choose<S: Host>(s: &mut S, index: usize) {
-    let Some(row) = all_rows(sections_for(&s.ui().search_tabs.query.text))
+    let Some(row) = all_rows(sections_for(s, &s.ui().search_tabs.query.text))
         .into_iter()
         .nth(index)
     else {
         return;
     };
     close(s);
-    with_source(|source: &mut dyn TabSearchSource| match row.kind {
-        RowKind::Tab => source.switch_to(&row.id),
-        RowKind::Closed => source.restore_closed(&row.id, PLACEHOLDER_WINDOW),
-    });
+    if row.kind == RowKind::Tab {
+        s.strip(StripAction::Select(row.id));
+    }
 }
 
 /// `move` (`SearchTabs.tsx:65-69`): the arrows step the selection, clamped, and the list keeps it in view.
 fn step<S: Host>(s: &mut S, delta: i8, tx: &mut Tx) {
     let query = s.ui().search_tabs.query.text.clone();
-    let len = all_rows(sections_for(&query)).len();
+    let len = all_rows(sections_for(s, &query)).len();
     let next = move_selection(selection(s), delta.into(), len);
     select(s, next);
     tx.scroll_to_instant(list_key(&query), 0.0, scroll_for(next));
@@ -153,7 +165,7 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     .label("Search Tabs");
 
     let list = section_list(
-        &sections_for(&query),
+        &sections_for(state, &query),
         &query,
         selection(state),
         |s: &mut S, index, _tx: &mut Tx| select(s, index),

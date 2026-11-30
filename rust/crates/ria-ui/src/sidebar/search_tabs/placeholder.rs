@@ -2,16 +2,12 @@
 // Copyright 2026 Mantra Patel, Apache-2.0.
 // This file is a Rust port of that file, with changes.
 
-//! What Search Tabs reads from stores that Ria does not have yet.
+//! The row type of Search Tabs, and what it reads from stores that Ria does not have yet.
 //!
-//! - [`TabSearchSource`] stands in for `state/sidebar/searchTabs` (`searchCandidates`), `state/tabs/hooks`,
-//!   `state/sidebar/hooks`, `switchToTab` (state/browser/actions) and `restoreClosed` (state/windows/actions).
-//! - [`PlaceholderTabs`] keeps the rows of [`placeholder_search_rows`] in memory, so a choice changes what the
-//!   next open of the panel shows.
+//! - The open rows come from `Providers::tabs` (`panel::open_rows`); no store keeps closed tabs yet.
+//! - [`placeholder_search_rows`] holds sample open and closed rows for the ranking tests.
 //! - [`placeholder_window_width`] stands in for the `windowWidth` prop of `Overlays.tsx` until the panel has
 //!   measured the overlay layer.
-
-use std::cell::RefCell;
 
 use crate::sidebar::kit::tokens::GroupColor;
 
@@ -48,23 +44,6 @@ pub struct Row {
     /// The detail of a closed row: empty for a tab, `Group · N tabs` for a group.
     pub detail: String,
 }
-
-/// The data and the actions of Search Tabs. A store replaces [`PlaceholderTabs`] with its own implementation.
-pub trait TabSearchSource {
-    /// The open tabs of the window's profile, the last used first (`searchTabs.ts:18-30`).
-    fn open_rows(&self, window: &str) -> Vec<Row>;
-    /// The closed tabs and groups of the profile, the last closed first (`searchTabs.ts:31-48`).
-    fn closed_rows(&self, window: &str) -> Vec<Row>;
-    /// The active tab of the window.
-    fn active_tab(&self, window: &str) -> Option<String>;
-    /// `switchToTab` (state/browser/actions).
-    fn switch_to(&mut self, id: &str);
-    /// `restoreClosed` (state/windows/actions): reopen a closed tab or group in the window.
-    fn restore_closed(&mut self, id: &str, window: &str);
-}
-
-/// The placeholder window of Search Tabs.
-pub const PLACEHOLDER_WINDOW: &str = "w1";
 
 /// Placeholder rows: 6 open tabs with long titles and URLs (one current, one in another window), and 3 recently
 /// closed rows, one of them a group.
@@ -147,76 +126,3 @@ pub fn placeholder_window_width() -> f32 {
 
 pub const WINDOW_WIDTH: f32 = 1200.0;
 pub const NARROW_WINDOW_WIDTH: f32 = 420.0;
-
-thread_local! {
-    static TABS: RefCell<PlaceholderTabs> = RefCell::new(PlaceholderTabs::default());
-}
-
-/// Run `body` on the placeholder source of the UI thread.
-// shortcut: one in-memory store per UI thread, replace with the tabs store when state/sidebar/searchTabs lands.
-pub fn with_source<R>(body: impl FnOnce(&mut dyn TabSearchSource) -> R) -> R {
-    TABS.with(|tabs| body(&mut *tabs.borrow_mut()))
-}
-
-/// The in-memory store of the placeholder rows.
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct PlaceholderTabs {
-    open: Vec<Row>,
-    closed: Vec<Row>,
-}
-
-impl Default for PlaceholderTabs {
-    fn default() -> Self {
-        let (open, closed) = placeholder_search_rows();
-        PlaceholderTabs { open, closed }
-    }
-}
-
-impl TabSearchSource for PlaceholderTabs {
-    fn open_rows(&self, _window: &str) -> Vec<Row> {
-        self.open.clone()
-    }
-
-    fn closed_rows(&self, _window: &str) -> Vec<Row> {
-        self.closed.clone()
-    }
-
-    fn active_tab(&self, _window: &str) -> Option<String> {
-        self.open
-            .iter()
-            .find(|row| row.current && row.location.is_none())
-            .map(|row| row.id.clone())
-    }
-
-    /// The chosen tab becomes the current one and moves to the front, as the last used tab.
-    fn switch_to(&mut self, id: &str) {
-        let Some(at) = self.open.iter().position(|row| row.id == id) else {
-            return;
-        };
-        for row in &mut self.open {
-            row.current = false;
-        }
-        let mut row = self.open.remove(at);
-        row.current = true;
-        row.location = None;
-        self.open.insert(0, row);
-    }
-
-    /// The closed row reopens as the current tab of the window.
-    fn restore_closed(&mut self, id: &str, _window: &str) {
-        let Some(at) = self.closed.iter().position(|row| row.id == id) else {
-            return;
-        };
-        let closed = self.closed.remove(at);
-        let row = Row {
-            kind: RowKind::Tab,
-            id: format!("restored-{}", closed.id),
-            detail: String::new(),
-            group: None,
-            ..closed
-        };
-        let id = row.id.clone();
-        self.open.push(row);
-        self.switch_to(&id);
-    }
-}
