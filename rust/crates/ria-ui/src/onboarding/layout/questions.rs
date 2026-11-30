@@ -73,7 +73,7 @@ fn question(step: OnboardingStep, sub: usize) -> QuestionId {
 }
 
 /// Copies the settings keys of `id` (`Question.keys`) from `from` to `to`.
-fn copy_keys(id: QuestionId, from: &Settings, to: &mut Settings) {
+pub fn copy_keys(id: QuestionId, from: &Settings, to: &mut Settings) {
     match id {
         QuestionId::Tabs => to.tab_layout = from.tab_layout,
         QuestionId::Address => to.address_bar = from.address_bar,
