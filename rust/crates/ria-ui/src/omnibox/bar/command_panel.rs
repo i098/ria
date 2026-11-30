@@ -6,7 +6,8 @@
 //!
 //! Changes from Ardia:
 //! - The anchors that the original reads from stores (`useUrlAnchors`, `useCardAnchors`) are the laid-out rects
-//!   of the shell: the address field (`"address"`) and the window (`"window"`), read with [`Cx::layout`]. Ria has
+//!   of the shell: the toolbar field plate ([`crate::shell::URL_FIELD`], else the `"address"` field of Little
+//!   Ardia) and the window (`"window"`), read with [`Cx::layout`]. Ria has
 //!   no sidebar address bar and no centred placement setting yet, so [`Placement`] gets `sidebar: false` and
 //!   `centred: false` from the shell; [`place`] still ports every branch.
 //! - The panel opens the bar when it is first laid out, in the place of the mount of `Omnibox`; the bar closes
@@ -263,10 +264,13 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let layer = cx.layout("overlays").unwrap_or_default();
     let placement = Placement {
         window_width: window.map_or(0.0, |w| w[2]),
-        anchor: cx.layout("address").map(|rect| Anchor {
-            rect,
-            sidebar: false,
-        }),
+        anchor: cx
+            .layout(crate::shell::URL_FIELD)
+            .or_else(|| cx.layout("address"))
+            .map(|rect| Anchor {
+                rect,
+                sidebar: false,
+            }),
         card: cx.layout("card").or(window),
         new_tab: state.ui().bar.opens_tab.clone(),
         ..Placement::default()
