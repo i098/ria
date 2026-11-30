@@ -395,4 +395,41 @@ mod tests {
             crate::menus::source::write(|m| m.open = None);
         }
     }
+
+    #[test]
+    fn a_group_and_a_split_stand_at_their_first_tab() {
+        let group = crate::host::StripGroup {
+            id: "g".into(),
+            name: "Work".into(),
+            color: None,
+            collapsed: false,
+            tab_count: 2,
+        };
+        let mut tabs = vec![
+            tab("a", true, false),
+            tab("b", false, false),
+            tab("c", false, false),
+            tab("d", false, false),
+        ];
+        for t in &mut tabs[..2] {
+            t.split = Some("s".into());
+        }
+        for t in &mut tabs[2..] {
+            t.group = Some(group.clone());
+        }
+        let host = HostTabs {
+            tabs,
+            rename: TextEdit::default(),
+        };
+        let (entries, groups) = host.list();
+        assert_eq!(
+            entries,
+            [ListEntry::Split("a".into()), ListEntry::Group("g".into())]
+        );
+        assert_eq!(
+            groups[0].members,
+            [ListEntry::Tab("c".into()), ListEntry::Tab("d".into())]
+        );
+        assert_eq!(host.row("b").unwrap().pane_ids, ["a", "b"]);
+    }
 }
