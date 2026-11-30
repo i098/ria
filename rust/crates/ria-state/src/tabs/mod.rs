@@ -31,7 +31,7 @@ pub(crate) mod page_session;
 mod pages;
 #[allow(dead_code)]
 pub(crate) mod pending_siblings;
-mod slice;
+pub(crate) mod slice;
 #[allow(dead_code)]
 mod strip_ui;
 #[allow(clippy::module_inception, dead_code)]

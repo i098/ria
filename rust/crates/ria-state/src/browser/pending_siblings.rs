@@ -8,8 +8,6 @@
 
 use std::collections::HashMap;
 
-use serde_json::Value;
-
 use super::types::*;
 
 /// A step of `settle.ts` after `patched(..)`: the new state, or `None` when the step changes nothing.
@@ -116,11 +114,6 @@ pub fn parse_settings_meta(
 // shortcut: stub for settings::parseSettings (Ardia settings/settings.ts), replace with the real call when slice 2.7 merges
 pub fn parse_settings(settings: Option<&crate::settings::Settings>) -> crate::settings::Settings {
     todo!("slice 2.7: parseSettings")
-}
-
-// shortcut: stub for pins::notePinChoices (Ardia pins/pinChoices.ts), replace with the real call when slice 2.13 merges
-pub fn note_pin_choices(choices: &HashMap<String, HashMap<String, Value>>) {
-    todo!("slice 2.13: notePinChoices")
 }
 
 // shortcut: stub for splits::sanitizeSplits (Ardia splits/splits.ts), replace with the real call when slice 2.14 merges

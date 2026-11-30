@@ -7,11 +7,13 @@
 //! `State` has the data fields of the TypeScript store, `Action` has one variant for each exported store action, and
 //! `apply` is the reducer. Slice 2.13 writes the body of `apply` and proves it with recorded cases.
 
+pub mod choices;
 pub mod cleanup;
 pub mod closed;
 pub mod grouping;
 pub mod homes;
 pub mod organize;
+pub mod placing;
 pub mod share;
 
 use serde::{Deserialize, Serialize};
@@ -256,7 +258,15 @@ pub enum Action {
 }
 
 /// Applies `action` to `app`. Slice 2.13 writes the body.
+/// Applies `action` to `app`. Slice 2.13 (#490) writes the placing, pinning and pinned-home actions; the rest stay
+/// pending.
 pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
-    let _ = (app, action, fx);
-    todo!("slice 2.13")
+    crate::tabs::world::with(app, |s| match action {
+        Action::SetSelection { window_id, ids } => organize::set_selection(s, &window_id, &ids),
+        Action::PlaceTabs { ids, placement } => placing::placing(s, &ids, &placement),
+        Action::PinTabs { ids, pinned, row } => placing::pin_tabs(s, &ids, pinned, row),
+        Action::ReturnToPinnedUrl { tab_id } => organize::return_to_pinned_url(s, fx, &tab_id),
+        Action::SetPinnedUrl { tab_id, url } => organize::set_pinned_url(s, fx, &tab_id, url),
+        other => todo!("slice 2.13 pins: needs the drag, clean-up or hand-off slices: {other:?}"),
+    })
 }

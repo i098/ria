@@ -2820,6 +2820,7 @@ version = "0.0.0"
 dependencies = [
  "regex",
  "ria-core",
+ "ria-sync",
  "serde",
  "serde_json",
  "sha2",

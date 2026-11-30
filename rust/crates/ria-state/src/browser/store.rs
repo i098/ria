@@ -61,7 +61,7 @@ pub fn hydrate(s: &BrowserState, data: HydrateData) -> BrowserState {
     }
 
     let pin_choices = data.pin_choices.unwrap_or_default();
-    note_pin_choices(&pin_choices);
+    crate::pins::choices::note_pin_choices(&pin_choices);
     let raw_windows = data.windows.unwrap_or_default();
     let profile_ok = |p: &str| profiles.contains_key(p) || is_incognito_profile(p);
     let mut tabs: HashMap<String, Tab> = HashMap::new();
