@@ -9,17 +9,26 @@
 //! The handlers of every element are typed on the host state `S`, because Rune gives a handler the state of its app.
 //! The shell draws every screen, so a screen imports [`crate::host::Host`] and never this module.
 
+use std::rc::Rc;
+
 use ria_state::shared::toolbar_row::{ToolbarTrailingOptions, toolbar_row_of, toolbar_trailing};
 use ria_state::shared::window_layout::{CARD_INSET, PageFrame, page_frame_of};
 use rune::tok;
 use rune::{Color, Cx, El, TextStyle, col, edit_access, el, row, text, text_input};
 
-use crate::host::{
-    BUTTON_H, CLOSE_W, GAP, Host, INNER_GAP, PAD, PAGE_SLOT, PIN_W, STRIP_HEIGHT, StripAction,
-    StripTab, TAB_W, TITLE_CHARS, TabAction,
-};
+use crate::host::{Host, PAGE_SLOT, STRIP_HEIGHT, STRIP_LEFT, STRIP_RIGHT, StripTab, TabAction};
 use crate::plugins::chrome::page_bar_buttons::icon_palette;
 use crate::route::Route;
+use crate::sidebar::hover_card::placeholder::CardTab;
+use crate::sidebar::rows::placeholder::CloseControl;
+use crate::tabstrip::chips::new_tab_button::new_tab_button;
+use crate::tabstrip::chips::placeholder_chips::with_chips;
+use crate::tabstrip::chips::tab_chip::{ChipFacts, host_chip};
+use crate::tabstrip::chips::tokens::{GAP as CHIP_GAP, MAX_CHIP};
+use crate::tabstrip::surface::layout::{WidthsInput, strip_tab_widths};
+use crate::tabstrip::surface::tokens::{
+    COMPACT_CHIP, NEW_TAB_ROOM, SELECTED_MIN_CHIP, TITLED_CHIP,
+};
 use crate::toolbar::bar::handlers::tooltip;
 use crate::toolbar::bar::tokens::{GLYPH, HISTORY_GLYPH, SYMBOL_BOX};
 use crate::toolbar::bar::toolbar::{geometry, url_text_left};
@@ -27,7 +36,7 @@ use crate::ui::controls::button::IconButton;
 use crate::ui::controls::{IconLook, Lit};
 use crate::ui::primitives::{Divider, symbol};
 use crate::ui::theme::look::{self, TypeSize, WeightName};
-use crate::ui::theme::{TOOLBAR_ROWS, ToolbarPalette, theme_for, toolbar_palette};
+use crate::ui::theme::{TOOLBAR_ROWS, Theme, ToolbarPalette, theme_for, toolbar_palette};
 use crate::windows::{Kind, WindowKind};
 
 /// The corner radius of an Ardia window (`ArdiaTrafficLights.mm:27-28` `WindowCornerRadius`, before it measures).
@@ -180,13 +189,11 @@ fn browser_window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let [top, bottom] = theme.window_tint;
     let radius = content_card().radius as f32;
     let inset = CARD_INSET as f32;
-    let tabs = state
-        .tabs()
-        .into_iter()
-        .fold(row().gap(GAP as f32), |tabs, tab| {
-            tabs.child(tab_group::<S>(tab, dark))
-        })
-        .child(new_tab_button::<S>(dark));
+    let strip = tab_strip::<S>(
+        state.tabs(),
+        &theme,
+        cx.layout_size("window").map_or(1360.0, |[w, _]| w),
+    );
     let content = col()
         .key("content-card")
         .w_full()
@@ -204,34 +211,9 @@ fn browser_window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         .h_full()
         .fill(top)
         .gradient(top, bottom)
-        .child(tabs.w_full().h(STRIP_HEIGHT).px(PAD as f32).center_y())
+        .child(strip)
         .child(col().w_full().grow(1.0).px(inset).pb(inset).child(content))
         .child(overlay(state, dark, cx))
-}
-
-/// `NewTabButton` (`tabstrip/NewTabButton.tsx:19-53`): the `plus` symbol, 13 pt regular in a 32 pt box, at the end of
-/// the strip. Ardia's toolbar has no new tab button.
-fn new_tab_button<S: Host>(dark: bool) -> El {
-    let theme = theme_for(if dark { "plum:dark" } else { "plum:light" }, None);
-    let palette = toolbar_palette(&theme, None);
-    IconButton::new("plus")
-        .toolbar()
-        .look(IconLook::Row)
-        .palette(icon_palette(&palette))
-        .tooltip(tooltip("New Tab", "newTab"))
-        .child(el().size(SYMBOL_BOX, SYMBOL_BOX).center().child(symbol(
-            "plus",
-            GLYPH,
-            WeightName::Regular,
-            palette.icon,
-        )))
-        .build(
-            &theme,
-            &Lit::new(true),
-            |s: &mut S, _| s.tab(TabAction::NewTab),
-            None,
-        )
-        .key("new-tab")
 }
 
 /// What shows under the toolbar: the tab's page in its slot, or the screen of the route. The last opened route of
@@ -668,106 +650,75 @@ fn address_field<S: Host>(
         }))
 }
 
-/// One rounded control of the strip; `on` fills it with the accent.
-fn button(
-    dark: bool,
-    key: &str,
-    role: &'static str,
-    label: &str,
-    width: f64,
-    on: bool,
-    caption: &str,
-) -> El {
-    let theme = tok::theme(dark);
-    let fill = if on {
-        tok::accent(0, dark)
-    } else {
-        theme.control_off
-    };
-    el().key(key)
-        .role(role)
-        .label(label)
-        .focusable(true)
-        .h(BUTTON_H as f32)
-        .w(width as f32)
-        .radius(8.0)
-        .fill(fill)
-        .center()
-        .child(
-            text(caption)
-                .font(look::text_style(TypeSize::Body))
-                .color(theme.text),
-        )
-}
-
-fn tab_group<S: Host>(tab: StripTab, dark: bool) -> El {
-    let group = |name: &str, role: &'static str, label: String, width, on, caption: &str| {
-        button(
-            dark,
-            &format!("{name}:{}", tab.key),
-            role,
-            &label,
-            width,
-            on,
-            caption,
-        )
-    };
-    let (select, pin, close) = (
-        strip_key::<S>(&tab.key, StripAction::Select),
-        strip_key::<S>(&tab.key, StripAction::TogglePin),
-        strip_key::<S>(&tab.key, StripAction::Close),
-    );
+/// The top tab strip (`TopTabStrip`, `tabLayout: "top"`): one chip per tab, fitted to the window `width`
+/// (`stripTabWidths`), then the new tab pair.
+// shortcut: pinned tabs draw as chips in the row, not as `PinnedFace` cells in a dock; upgrade with the pinned dock.
+fn tab_strip<S: Host>(tabs: Vec<StripTab>, theme: &Rc<Theme>, width: f32) -> El {
+    let selected = tabs.iter().any(|t| t.active);
+    let widths = strip_tab_widths(&WidthsInput {
+        page_width: width - STRIP_LEFT - STRIP_RIGHT,
+        dock_width: 0.0,
+        groups: Vec::new(),
+        compact_units: 0,
+        titled_units: tabs.len() - usize::from(selected),
+        selected_shown: selected,
+        fixed: 0.0,
+        gap: CHIP_GAP,
+        plus: NEW_TAB_ROOM,
+        min: COMPACT_CHIP,
+        titled_min: TITLED_CHIP,
+        selected_min: SELECTED_MIN_CHIP,
+        max: MAX_CHIP,
+    });
+    let (hover, new_tab_hover) = with_chips(|c| (c.ui.hover.clone(), c.ui.new_tab_hover));
+    let chips = tabs.into_iter().map(|tab| {
+        let facts = ChipFacts {
+            width: if tab.active {
+                widths.selected
+            } else {
+                widths.titled
+            },
+            hovered: hover.as_deref() == Some(tab.key.as_str()),
+            active: tab.active,
+            tab: CardTab {
+                id: tab.key,
+                title: tab.title,
+                custom_title: None,
+                url: tab.url,
+                favicon: None,
+                custom_icon: None,
+                profile_id: "personal".into(),
+                pinned: tab.pinned,
+                pinned_url: None,
+                sleeping: false,
+                last_active_at: 0.0,
+            },
+            playing: false,
+            mute: None,
+            unread: None,
+            struck: false,
+            away: None,
+            group: None,
+            site: None,
+            close: CloseControl::close(),
+            tuck: false,
+            floating: false,
+            animate_width: true,
+            drag: None,
+            crossed: false,
+        };
+        host_chip::<S>(theme, &facts)
+    });
     row()
-        .gap(INNER_GAP as f32)
-        .child(
-            group(
-                "select",
-                "tab",
-                tab.title.clone(),
-                TAB_W,
-                tab.active,
-                &short(&tab.title),
-            )
-            .focus_selected(tab.active)
-            .checked(tab.active)
-            .on_press(select),
-        )
-        .child(
-            group(
-                "pin",
-                "button",
-                format!("{} {}", if tab.pinned { "Unpin" } else { "Pin" }, tab.title),
-                PIN_W,
-                tab.pinned,
-                if tab.pinned { "Pinned" } else { "Pin" },
-            )
-            .on_press(pin),
-        )
-        .child(
-            group(
-                "close",
-                "button",
-                format!("Close {}", tab.title),
-                CLOSE_W,
-                false,
-                "x",
-            )
-            .on_press(close),
-        )
-}
-
-/// The press handler that sends `make(key)` through the host.
-fn strip_key<S: Host>(key: &str, make: fn(String) -> StripAction) -> impl Fn(&mut S) + 'static {
-    let key = key.to_owned();
-    move |state: &mut S| state.strip(make(key.clone()))
-}
-
-fn short(title: &str) -> String {
-    if title.chars().count() <= TITLE_CHARS {
-        return title.to_owned();
-    }
-    let head: String = title.chars().take(TITLE_CHARS - 1).collect();
-    format!("{head}\u{2026}")
+        .key("tab-strip")
+        .w_full()
+        .h(STRIP_HEIGHT)
+        .pl(STRIP_LEFT)
+        .gap(CHIP_GAP)
+        .children(chips)
+        .child(new_tab_button::<S>(theme, new_tab_hover, |s: &mut S, _| {
+            s.tab(TabAction::NewTab)
+        }))
 }
 
 #[cfg(test)]

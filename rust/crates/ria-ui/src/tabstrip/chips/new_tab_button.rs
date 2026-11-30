@@ -112,8 +112,12 @@ fn open_overflow<S: 'static>(_: &mut S, tx: &mut Tx) {
     });
 }
 
-/// `NewTabButton`.
-pub fn new_tab_button<S: Host>(theme: &Theme, hovered: bool) -> El {
+/// `NewTabButton`; `on_plus` runs the press of the plus.
+pub fn new_tab_button<S: Host>(
+    theme: &Theme,
+    hovered: bool,
+    on_plus: impl Fn(&mut S, ClickModifiers) + 'static,
+) -> El {
     let (plus_lit, more_lit) =
         with_chips(|c| (c.ui.lit("tab-strip-new-tab"), c.ui.lit(OVERFLOW_KEY)));
     let overflow = icon_button::S;
@@ -132,7 +136,7 @@ pub fn new_tab_button<S: Host>(theme: &Theme, hovered: bool) -> El {
     })
     .palette(palette(theme))
     .tooltip(new_tab_tooltip())
-    .build(theme, &plus_lit, open_new_tab::<S>, None)
+    .build(theme, &plus_lit, on_plus, None)
     .key("tab-strip-new-tab");
     let more = IconButton {
         glyph: Some(overflow.glyph),
