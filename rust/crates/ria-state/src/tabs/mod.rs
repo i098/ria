@@ -30,7 +30,7 @@ pub(crate) mod page_session;
 #[allow(dead_code)]
 mod pages;
 #[allow(dead_code)]
-mod pending_siblings;
+pub(crate) mod pending_siblings;
 mod slice;
 #[allow(dead_code)]
 mod strip_ui;

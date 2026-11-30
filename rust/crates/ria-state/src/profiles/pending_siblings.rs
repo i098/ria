@@ -55,11 +55,6 @@ pub fn remove_bookmark_tree(app: &mut AppState, roots: &[String]) {
     todo!("slice 2.16: removeBookmarkTree")
 }
 
-// shortcut: stub for pins::handPagesOutOfProfile (Ardia state/pins/pinShare.ts:248), replace with the real call when slice 2.13 merges
-pub fn hand_pages_out_of_profile(app: &mut AppState, profile_id: &str) {
-    todo!("slice 2.13: handPagesOutOfProfile")
-}
-
 // shortcut: stub for settings::settingsWith (Ardia state/settings/settings.ts:273), replace with the real call when slice 2.7 merges
 /// `patch` is the `Partial<Settings>` as JSON.
 pub fn settings_with(settings: &Settings, patch: serde_json::Value) -> Settings {

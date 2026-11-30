@@ -54,7 +54,7 @@ pub enum CloseKind {
 pub fn close_kind(s: &BrowserState, tab_id: &str) -> CloseKind {
     if !in_pinned_container(&s.tabs, &s.groups, tab_id) {
         CloseKind::Close
-    } else if sib::is_closed_pin(s, tab_id) {
+    } else if crate::pins::cleanup::is_closed_pin(s, tab_id) {
         CloseKind::RemovePin
     } else {
         CloseKind::Unload
@@ -69,7 +69,8 @@ pub fn open_pages(s: &BrowserState, tab_id: &str) -> Vec<String> {
     if has_own_or_shared_page(t) {
         return vec![tab_id.to_owned()];
     }
-    sib::holder_of(s, tab_id).map_or_else(Vec::new, |h| vec![tab_id.to_owned(), h.id])
+    crate::pins::share::holder_of(s, tab_id)
+        .map_or_else(Vec::new, |h| vec![tab_id.to_owned(), h.id])
 }
 
 /// `closeIntent`: the kind and the ids to close.
@@ -224,7 +225,7 @@ pub fn activate_in(s: &mut BrowserState, id: &str, share_live_pins: bool) {
     }
     let lazy = is_lazy(tab);
     let holder = if lazy && share_live_pins {
-        sib::holder_of(s, id)
+        crate::pins::share::holder_of(s, id)
     } else {
         None
     };
@@ -465,7 +466,7 @@ pub fn unload_pinned_tabs(
         vec![]
     };
     let leaving: HashSet<&String> = switched_away.iter().collect();
-    let ids = sib::with_shared_family(
+    let ids = crate::pins::share::with_shared_family(
         &s,
         pinned_panes(
             &s,

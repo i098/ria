@@ -14,27 +14,6 @@ use crate::browser::{BrowserState, Navigation, Tab};
 use crate::kernel::Effects;
 use crate::settings::Settings;
 
-// shortcut: stub for pins::isClosedPin (Ardia pins/tabCleanup.ts), replace with the real call when slice 2.13 merges
-pub fn is_closed_pin(s: &BrowserState, id: &str) -> bool {
-    todo!("slice 2.13: isClosedPin")
-}
-
-// shortcut: stub for pins::holderOf (Ardia pins/pinShare.ts), replace with the real call when slice 2.13 merges
-pub fn holder_of(s: &BrowserState, id: &str) -> Option<Tab> {
-    todo!("slice 2.13: holderOf")
-}
-
-// shortcut: stub for pins::withSharedFamily (Ardia pins/pinShare.ts), replace with the real call when slice 2.13 merges
-pub fn with_shared_family(s: &BrowserState, ids: Vec<String>) -> Vec<String> {
-    todo!("slice 2.13: withSharedFamily")
-}
-
-// shortcut: stub for pins::swapPinPage (Ardia pins/pinShare.ts), replace with the real call when slice 2.13 merges
-/// `{ state, holderId }`, or `None` when no holder shares the page.
-pub fn swap_pin_page(s: &BrowserState, id: &str) -> Option<(BrowserState, String)> {
-    todo!("slice 2.13: swapPinPage")
-}
-
 // shortcut: stub for pins::handOffPinPage (Ardia pins/pinHandoff.ts), replace with the real call when slice 2.13 merges
 /// Runs the hand-off of the page of pin `id`; `then` is the `handOffPin` that Ardia calls when it ends.
 pub fn hand_off_pin_page(s: &mut BrowserState, id: &str, then: fn(&mut BrowserState, &str)) {
