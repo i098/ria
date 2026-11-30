@@ -158,8 +158,9 @@ impl BrowserWindow {
         }
         if show {
             if inactive {
-                window.setLevel(-1_000_000);
                 core.show_inactive();
+                // Behind other windows but at the normal level: a click raises it, so Rune can draw.
+                window.orderBack(None);
             } else {
                 window.makeKeyAndOrderFront(None);
             }
