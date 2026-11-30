@@ -5,13 +5,16 @@
 //! State module `sidebar` (`apps/browser/src/state/sidebar`).
 //!
 //! `State` has the data fields of the TypeScript store, `Action` has one variant for each exported store action, and
-//! `apply` is the reducer. Slice 2.18 writes the body of `apply` and proves it with recorded cases.
+//! `apply` is the reducer. Slice 2.18 writes the body of `apply`; the tab switcher actions are in `switcher`, the rest
+//! stay pending.
 
 use serde::{Deserialize, Serialize};
 
 #[allow(unused_imports)]
 use crate::kernel::Number;
 use crate::kernel::{AppState, Effects};
+
+pub mod switcher;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
 pub enum StateEdgeHold {
@@ -902,6 +905,21 @@ pub enum Action {
 
 /// Applies `action` to `app`. Slice 2.18 writes the body.
 pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
-    let _ = (app, action, fx);
-    todo!("slice 2.18")
+    let int = |n: Number| n.0 as i64;
+    match action {
+        Action::SwitcherStep {
+            window_id,
+            backward,
+        } => switcher::switcher_step(app, &window_id, backward),
+        Action::SubscribeSwitcherTabChanges { window_id } => {
+            switcher::sync_switcher_tabs(app, &window_id)
+        }
+        Action::MoveSwitcher { step } => switcher::move_switcher(app, int(step)),
+        Action::FocusSwitcherRow { index } => switcher::focus_switcher_row(app, int(index)),
+        Action::HoverSwitcherRow { index } => switcher::hover_switcher_row(app, int(index)),
+        Action::CloseSwitcherRow => switcher::close_switcher_row(app, fx),
+        Action::CommitSwitcher { index } => switcher::commit_switcher(app, index.map(int)),
+        Action::CancelSwitcher => switcher::cancel_switcher(app),
+        other => todo!("slice 2.18 sidebar sub-PRs: {other:?}"),
+    }
 }

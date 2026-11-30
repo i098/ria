@@ -19,6 +19,18 @@ use crate::browser::{
 use crate::splits::splits::split_of;
 use crate::tabs::page_session::{frozen_on, has_page, holder_of_page, with_navigation_at};
 
+/// `isPageUnloaded`: a tab that needs a page whose key no loaded tab holds, or with no holder.
+pub fn is_page_unloaded(s: &BrowserState, id: &str) -> bool {
+    let Some(t) = s.tabs.get(id) else {
+        return false;
+    };
+    if !crate::tabs::page_session::needs_page(t) {
+        return false;
+    }
+    let key = key_of(t);
+    !s.tabs.values().any(|x| has_page(x) && key_of(x) == key) || holder_of(s, id).is_none()
+}
+
 fn key_of(t: &Tab) -> &str {
     pin_key_of(&t.id, t.pin_key.as_deref())
 }
