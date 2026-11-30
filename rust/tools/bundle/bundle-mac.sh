@@ -28,14 +28,14 @@ bin="$app/Contents/MacOS/ria-app"
 mkdir -p "${bin%/*}" "$app/Contents/Frameworks"
 cp "$rust/crates/ria-app/src/launch/Info.plist" "$app/Contents/Info.plist"
 cp "$rust/target/debug/ria-app" "$bin"
-# shortcut: blaze ignores --remap-path-prefix, so the build paths in panic locations are blanked in place with
-# strings of the same length; use the flag once blaze honours it.
+# shortcut: blaze ignores --remap-path-prefix, so build paths (this checkout, $HOME, and tmp checkouts that
+# the blaze store cached) are blanked in place with strings of the same length; use the flag once blaze honours it.
 root=$(dirname "$rust")
 physical=$(cd "$root" && pwd -P)
-for prefix in "$root/" "$physical/" "$HOME/"; do
-  PREFIX=$prefix perl -0777 -pi -e 's{\Q$ENV{PREFIX}\E}{"/" . "_" x (length($ENV{PREFIX}) - 2) . "/"}ge' "$bin"
-done
+A=$physical/ B=$root/ C=$HOME/ perl -0777 -pi -e \
+  's{(?:\Q$ENV{A}\E|\Q$ENV{B}\E|\Q$ENV{C}\E|(?:/private)?/tmp/[\w.-]+/(?=rust/))}{"/" . "_" x (length($&) - 2) . "/"}ge' "$bin"
 ! LC_ALL=C grep -q -a -F -e "$root/" -e "$physical/" -e "$HOME/" "$bin" || die 'A build path is still in the binary.'
+! LC_ALL=C grep -q -a -E '/tmp/[A-Za-z0-9._-]+/rust/' "$bin" || die 'A tmp build path is still in the binary.'
 cp -cR "$framework" "$app/Contents/Frameworks/"
 codesign --force --sign "$RIA_SIGN_IDENTITY" "$app" ||
   die "codesign failed with \"$RIA_SIGN_IDENTITY\". Unlock the login keychain, or set RIA_SIGN_IDENTITY=- to sign ad hoc."
