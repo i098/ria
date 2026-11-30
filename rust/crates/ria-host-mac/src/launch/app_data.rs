@@ -18,13 +18,15 @@ use ria_ui::provider::Providers;
 /// launch calls it once for each browser window that it opens, after the profile loads and before the window draws.
 pub type Register = Rc<dyn Fn(&AppData, &mut Providers)>;
 
+type Redraw = Box<dyn Fn()>;
+
 /// The engine and the profile of one browser window, for the store providers.
 #[derive(Clone)]
 pub struct AppData {
     engine: Engine,
     profile: String,
     profile_dir: String,
-    redraw: Rc<RefCell<Vec<Box<dyn Fn()>>>>,
+    redraw: Rc<RefCell<Vec<Redraw>>>,
 }
 
 impl AppData {
