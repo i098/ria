@@ -19,8 +19,10 @@ use super::kit::hover::RowHoverCell;
 use super::kit::row_look::SidebarRowLook;
 use super::kit::tokens::sidebar_tokens;
 use super::list::clear_divider::{DividerParts, band_height, clear_divider};
-use super::list::model;
+use super::list::group_block::{ListCx, sidebar_entry};
+use super::list::model::{self, ListClock, ListEntry, Page, SystemClock};
 use super::list::page_layout::GLOW_ROOM;
+use super::live::LiveCx;
 use super::pinned::pinned_grid::pinned_grid;
 use super::pinned::placeholder::{self as pinned, PinnedFixture, TileData, TileEntry};
 use super::rows::new_tab_row::new_tab_row;
@@ -28,11 +30,12 @@ use super::rows::placeholder::{
     CloseControl, NewTabInfo, RenameTarget, RowData, RowEntry, RowFlags, RowSource, RowUi,
     hover_cell_of,
 };
-use super::rows::tab_row_view::{press_actions, tab_row};
+use super::rows::tab_row_view::press_actions;
 use super::rows::{ACTIVE, HOST_WINDOW, RowCx};
 use super::search_tabs::result_row::Favicons;
 use crate::favicon::source::PlaceholderFavicons;
 use crate::host::{Host, StripTab};
+use crate::live::tokens::live_colors;
 use crate::ui::theme::{layout, use_theme};
 
 /// The host's tabs as the rows read them: the tabs that are not pinned, in the order of the window.
@@ -53,6 +56,13 @@ impl RowSource for HostTabs {
             title: t.title.clone(),
             url: t.url.clone(),
             close_control: Some(CloseControl::close()),
+            pane_ids: t.split.as_ref().map_or_else(Vec::new, |split| {
+                self.tabs
+                    .iter()
+                    .filter(|p| p.split.as_ref() == Some(split))
+                    .map(|p| p.key.clone())
+                    .collect()
+            }),
             ..RowData::default()
         })
     }
@@ -62,6 +72,47 @@ impl RowSource for HostTabs {
             .filter(|t| !t.pinned)
             .map(|t| RowEntry::Tab(t.key.clone()))
             .collect()
+    }
+}
+
+impl HostTabs {
+    /// The entries of the list and the groups of the host (`listSequence`): a group stands at the place of its
+    /// first member and holds its members, and a split stands at the place of its first pane.
+    fn list(&self) -> (Vec<ListEntry>, Vec<model::Group>) {
+        let mut entries = Vec::new();
+        let mut groups: Vec<model::Group> = Vec::new();
+        let mut splits: Vec<&str> = Vec::new();
+        for t in self.tabs.iter().filter(|t| !t.pinned) {
+            let entry = match &t.split {
+                Some(split) if splits.contains(&split.as_str()) => continue,
+                Some(split) => {
+                    splits.push(split);
+                    ListEntry::Split(t.key.clone())
+                }
+                None => ListEntry::Tab(t.key.clone()),
+            };
+            let Some(g) = &t.group else {
+                entries.push(entry);
+                continue;
+            };
+            match groups.iter_mut().find(|group| group.id == g.id) {
+                Some(group) => group.members.push(entry),
+                None => {
+                    entries.push(ListEntry::Group(g.id.clone()));
+                    groups.push(model::Group {
+                        id: g.id.clone(),
+                        name: g.name.clone(),
+                        color: g.color,
+                        icon: None,
+                        collapsed: g.collapsed,
+                        shared: false,
+                        shown_tab_ids: Vec::new(),
+                        members: vec![entry],
+                    });
+                }
+            }
+        }
+        (entries, groups)
     }
 }
 
@@ -173,16 +224,44 @@ pub fn view<S: Host>(state: &S) -> El {
     );
     // The list keeps `GLOW_ROOM` around the rows, so the scroll view does not cut the glow of the selected row
     // (`SidebarPage.tsx:194,214`).
+    let (entries, groups) = host.list();
+    let fixture = model::ListFixture {
+        list: entries,
+        groups,
+        ..model::fixture()
+    };
+    let page = Page {
+        fixture: &fixture,
+        rows: &host,
+    };
+    let lcx = ListCx {
+        live: LiveCx {
+            theme: theme.clone(),
+            tokens: cx.tokens,
+            colors: live_colors(),
+            look: SidebarRowLook::default(),
+            rows: cx,
+        },
+        page: &page,
+        now: SystemClock.now_ms(),
+        animated: false,
+        band: None,
+        drop_into: None,
+    };
     let list = col()
         .key("window-sidebar-rows")
         .w_full()
         .px(inset)
         .pt(GLOW_ROOM)
         .gap(layout::row_gap())
-        .children(host.rows().into_iter().map(|entry| match entry {
-            RowEntry::Tab(id) | RowEntry::Split(id) => tab_row::<S>(&cx, &id),
-        }))
-        .child(new_tab_row::<S>(&cx, &host));
+        .children(
+            fixture
+                .list
+                .iter()
+                .map(|e| page.resolve(e).unwrap_or_else(|| e.clone()))
+                .map(|entry| sidebar_entry::<S>(&lcx, &entry)),
+        )
+        .child(new_tab_row::<S>(&lcx.live.rows, &host));
     col()
         .key("window-sidebar")
         .w(width)

@@ -1067,7 +1067,8 @@ fn run(host: &WindowHost, state: &Shared, action: Action) {
                 navigate_tab(&tab, action);
             }
         }
-        Action::Menu(_) => {}
+        // The group and split picks run on the stores in `apply_store`; they never reach the engine.
+        Action::Menu(_) | Action::Strip(_) => {}
     }
 }
 
