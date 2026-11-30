@@ -437,7 +437,10 @@ mod tests {
         assert!(sheet.save(&mut store));
         let rule = &store.rules[0];
         assert!(rule.enabled);
-        assert_eq!(rule.profile_id.as_deref(), Some("p-1"));
+        assert_eq!(
+            rule.profile_id.as_deref(),
+            Some(crate::settings::form::placeholder::placeholder_profiles()[0].id)
+        );
         assert_eq!(
             rule.from.as_ref().unwrap().bundle_id.as_deref(),
             Some("com.acme.Chat")

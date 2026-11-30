@@ -3,7 +3,8 @@
 //! What the Settings form reads from stores that Ria does not have yet. Each function names the Ardia store that
 //! replaces it.
 //!
-//! - [`placeholder_profiles`]: `useProfiles` of state/browser/profiles.
+//! - [`placeholder_profiles`]: `useProfiles` of state/browser/profiles, read from the profiles store that
+//!   `Providers::profiles` reads (settings/profiles/placeholder.rs, loaded by `ria-app` when a window opens).
 //! - [`placeholder_settings`] and [`update_placeholder_settings`]: `useSettings` and `updateSettings` of
 //!   state/settings. The copy lives in memory, so a `SettingToggle` responds.
 //! - [`placeholder_unshown`]: the layout, `liquidGlass`, state/sync/engine, state/live/calendar and
@@ -22,25 +23,25 @@ use crate::settings::index::types::SettingsEnv;
 use crate::settings::index::{SettingId, unshown_settings};
 
 /// A profile as the form lists it: its id and name.
-// shortcut: `&'static str` because the kit `PopUp` takes static option text; use `String` when the profile store lands and `PopUp` takes owned text.
+// shortcut: `&'static str` (interned) because the kit `PopUp` takes static option text; use `String` when `PopUp` takes owned text.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ProfileSummary {
     pub id: &'static str,
     pub name: &'static str,
 }
 
-/// Two profiles, so that `ProfilePicker` shows.
+/// The profiles of the profiles store, in `profileOrder`: the same copy that `Providers::profiles` reads.
 pub fn placeholder_profiles() -> Vec<ProfileSummary> {
-    vec![
-        ProfileSummary {
-            id: "p-1",
-            name: "Work",
-        },
-        ProfileSummary {
-            id: "p-2",
-            name: "Personal",
-        },
-    ]
+    use crate::settings::profiles::placeholder::{ProfilesSource, placeholder};
+    use crate::settings::tabs::placeholder::intern;
+    placeholder()
+        .profiles()
+        .iter()
+        .map(|p| ProfileSummary {
+            id: intern(&p.id),
+            name: intern(&p.name),
+        })
+        .collect()
 }
 
 /// The store that keeps each change of the settings.
