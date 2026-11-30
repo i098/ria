@@ -103,9 +103,12 @@ pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
         Shown::Bar => with_source(|bar| {
             // `useTheme` follows the colour scheme of the window. The shell scopes no theme, so the bar takes the
             // plum theme of that scheme (`theme.ts:203`), and its chips draw the `textTab` of that mode.
-            let theme = use_scoped_theme().unwrap_or_else(|| {
-                theme_for(if cx.system_dark() { "plum:dark" } else { "plum:light" }, None)
-            });
+            let scheme = if cx.system_dark() {
+                "plum:dark"
+            } else {
+                "plum:light"
+            };
+            let theme = use_scoped_theme().unwrap_or_else(|| theme_for(scheme, None));
             let palette = toolbar_palette(&theme, bar.site_color());
             let band = BAND.with(|band| {
                 band.borrow_mut()
