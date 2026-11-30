@@ -74,6 +74,7 @@ Set `RIA_BACKGROUND=1` to start without bringing Ria to the front.
 Set `RIA_OPEN` to the kebab name of a `ria-ui` route to open that screen at launch, for example `RIA_OPEN=settings` or `RIA_OPEN=history-page`. `rust/UI-STATUS.md` lists the routes.
 A Settings, Import or Little Ardia route opens a window of its own; a page route shows in place of the page; an overlay route shows over it.
 An unknown name opens the normal browser window.
+Set `RIA_LIVE_SHOT` to a folder with `RIA_OPEN` to write a picture of that screen 1.5 seconds after launch: `open-<route>.png` of the browser window, and `open-<route>-window.png` when the route opens a window of its own. Ria renders the pictures offscreen, so a covered or background window works.
 
 ## Run the app binary
 
