@@ -106,10 +106,11 @@ fn load_calendar(f: &mut LiveFixture, doc: &Value) {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
-
     #[test]
     fn the_saved_choices_come_back() {
+        // The `live` test target (harness = false) drops this fn, so a module-level import is unused there.
+        use super::*;
+
         let mut live = LiveUi::default();
         live.folders[0].collapsed = !live.folders[0].collapsed;
         live.unread.clear();
