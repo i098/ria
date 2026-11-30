@@ -8,7 +8,6 @@
 
 #![allow(unused_variables)]
 
-
 use serde_json::Value;
 
 use crate::browser::{BrowserState, Navigation, Tab};

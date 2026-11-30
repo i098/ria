@@ -248,7 +248,9 @@ mod tests {
 
     #[test]
     fn a_tab_without_a_group_stays_alone_unless_the_setting_asks() {
-        let s = group_with_opener(browser(&["a", "b"]), "b", "a", true);
+        let mut s = browser(&["a", "b"]);
+        s.settings.cmd_click_creates_tab_group = false;
+        let s = group_with_opener(s, "b", "a", true);
         assert!(s.groups.is_empty());
         let mut s = browser(&["a", "b"]);
         s.settings.cmd_click_creates_tab_group = true;
