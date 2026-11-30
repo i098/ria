@@ -9,17 +9,25 @@
 //! The handlers of every element are typed on the host state `S`, because Rune gives a handler the state of its app.
 //! The shell draws every screen, so a screen imports [`crate::host::Host`] and never this module.
 
+use ria_state::shared::toolbar_row::{ToolbarTrailingOptions, toolbar_row_of, toolbar_trailing};
 use ria_state::shared::window_layout::{CARD_INSET, PageFrame, page_frame_of};
 use rune::tok;
 use rune::{Color, Cx, El, TextStyle, col, edit_access, el, row, text, text_input};
 
 use crate::host::{
-    BUTTON_H, CLOSE_W, GAP, Host, INNER_GAP, NAV_W, PAD, PAGE_SLOT, PIN_W, STRIP_HEIGHT,
-    StripAction, StripTab, TAB_W, TITLE_CHARS, TOOLBAR_HEIGHT, TabAction,
+    BUTTON_H, CLOSE_W, GAP, Host, INNER_GAP, PAD, PAGE_SLOT, PIN_W, STRIP_HEIGHT, StripAction,
+    StripTab, TAB_W, TITLE_CHARS, TabAction,
 };
+use crate::plugins::chrome::page_bar_buttons::icon_palette;
 use crate::route::Route;
+use crate::toolbar::bar::handlers::tooltip;
+use crate::toolbar::bar::tokens::{GLYPH, HISTORY_GLYPH, SYMBOL_BOX};
+use crate::toolbar::bar::toolbar::{geometry, url_text_left};
+use crate::ui::controls::button::IconButton;
+use crate::ui::controls::{IconLook, Lit};
+use crate::ui::primitives::{Divider, symbol};
 use crate::ui::theme::look::{self, TypeSize, WeightName};
-use crate::ui::theme::theme::theme_for;
+use crate::ui::theme::{TOOLBAR_ROWS, ToolbarPalette, theme_for, toolbar_palette};
 use crate::windows::{Kind, WindowKind};
 
 /// The corner radius of an Ardia window (`ArdiaTrafficLights.mm:27-28` `WindowCornerRadius`, before it measures).
@@ -177,7 +185,8 @@ fn browser_window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         .into_iter()
         .fold(row().gap(GAP as f32), |tabs, tab| {
             tabs.child(tab_group::<S>(tab, dark))
-        });
+        })
+        .child(new_tab_button::<S>(dark));
     let content = col()
         .key("content-card")
         .w_full()
@@ -198,6 +207,31 @@ fn browser_window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         .child(tabs.w_full().h(STRIP_HEIGHT).px(PAD as f32).center_y())
         .child(col().w_full().grow(1.0).px(inset).pb(inset).child(content))
         .child(overlay(state, dark, cx))
+}
+
+/// `NewTabButton` (`tabstrip/NewTabButton.tsx:19-53`): the `plus` symbol, 13 pt regular in a 32 pt box, at the end of
+/// the strip. Ardia's toolbar has no new tab button.
+fn new_tab_button<S: Host>(dark: bool) -> El {
+    let theme = theme_for(if dark { "plum:dark" } else { "plum:light" }, None);
+    let palette = toolbar_palette(&theme, None);
+    IconButton::new("plus")
+        .toolbar()
+        .look(IconLook::Row)
+        .palette(icon_palette(&palette))
+        .tooltip(tooltip("New Tab", "newTab"))
+        .child(el().size(SYMBOL_BOX, SYMBOL_BOX).center().child(symbol(
+            "plus",
+            GLYPH,
+            WeightName::Regular,
+            palette.icon,
+        )))
+        .build(
+            &theme,
+            &Lit::new(true),
+            |s: &mut S, _| s.tab(TabAction::NewTab),
+            None,
+        )
+        .key("new-tab")
 }
 
 /// What shows under the toolbar: the tab's page in its slot, or the screen of the route. The last opened route of
@@ -427,25 +461,126 @@ fn pending(route: Route, dark: bool) -> El {
         )
 }
 
-/// The toolbar row: back, forward, reload and new tab, then the address field. A key such as `back` is the name a
-/// test finds the control by.
+/// The toolbar row (`Toolbar.tsx:206-242`): the sidebar button, back, forward and reload as SF Symbols with no plate at
+/// rest, at the centres of `layout.toolbarIconCenters`, then the address field from `urlLeft`. A key such as `back` is
+/// the name a test finds the control by.
 fn toolbar<S: Host>(state: &S, dark: bool) -> El {
-    let theme = tok::theme(dark);
+    let theme = theme_for(if dark { "plum:dark" } else { "plum:light" }, None);
+    let palette = toolbar_palette(&theme, None);
+    let row_ = TOOLBAR_ROWS[0];
+    // shortcut: the toolbar spans the window from x 0, so the sidebar button shows; pass the dock state once the window draws the sidebar (#480).
+    let at = geometry(true);
+    let top = row_.center - row_.button / 2.0;
+    // A 16-point symbol box: `HISTORY_GLYPH` for the chevrons, regular weight for the others (NavButtons.tsx:26-121).
     let tool = |key: &'static str,
-                label: &'static str,
-                caption: &'static str,
+                icon: &'static str,
+                tip: String,
+                weight: WeightName,
                 enabled: bool,
-                action: TabAction| {
-        let tool = button(dark, key, "button", label, NAV_W, false, caption);
-        if enabled {
-            tool.on_press(move |state: &mut S| state.tab(action.clone()))
+                center: f32,
+                press: fn(&mut S)| {
+        let ink = if enabled {
+            palette.icon
         } else {
-            tool.disabled(true).opacity(0.4)
-        }
+            palette.icon_disabled
+        };
+        IconButton::new(icon)
+            .toolbar()
+            .look(IconLook::Row)
+            .palette(icon_palette(&palette))
+            .disabled(!enabled)
+            .tooltip(tip)
+            .child(
+                el().size(SYMBOL_BOX, SYMBOL_BOX)
+                    .center()
+                    .child(symbol(icon, GLYPH, weight, ink)),
+            )
+            .build(&theme, &Lit::new(true), move |s: &mut S, _| press(s), None)
+            .key(key)
+            .absolute(center - row_.button / 2.0, top)
     };
-    // Body size at medium weight, as Ardia's address field text (`toolbar/Toolbar.tsx:308`).
+    let medium = HISTORY_GLYPH.1;
+    let regular = WeightName::Regular;
+    let trailing = toolbar_trailing(
+        &toolbar_row_of(false),
+        &ToolbarTrailingOptions {
+            pinned_width: 0.0,
+            split: false,
+            card_radius: None,
+        },
+    );
+    let layer = el()
+        .pin(Some(0.0), Some(0.0), Some(0.0), Some(0.0))
+        .children(at.sidebar_button.map(|center| {
+            let tip = tooltip("Hide Tabs", "toggleSidebar");
+            tool(
+                "sidebar",
+                "sidebar.left",
+                tip,
+                regular,
+                true,
+                center,
+                |_| crate::toolbar::bar::handlers::toggle_tabs(),
+            )
+        }))
+        .child(tool(
+            "back",
+            "chevron.left",
+            tooltip("Go Back", "back"),
+            medium,
+            state.can_go_back(),
+            at.back,
+            |s| s.tab(TabAction::Back),
+        ))
+        .child(tool(
+            "forward",
+            "chevron.right",
+            tooltip("Go Forward", "forward"),
+            medium,
+            state.can_go_forward(),
+            at.forward,
+            |s| s.tab(TabAction::Forward),
+        ))
+        .child(tool(
+            "reload",
+            "arrow.clockwise",
+            tooltip("Refresh", "reload"),
+            regular,
+            true,
+            at.reload,
+            |s| s.tab(TabAction::Reload),
+        ))
+        .child(address_field(state, &theme, &palette).pin(
+            Some(at.url_left),
+            Some(row_.center - row_.field / 2.0),
+            Some(trailing.field_right as f32),
+            None,
+        ));
+    // The bottom hairline shows when the tab has a URL (Toolbar.tsx:170).
+    let has_url = !state.address().text.is_empty();
+    el().w_full()
+        .h(row_.height)
+        .child(layer)
+        .children(has_url.then(|| {
+            Divider::new()
+                .color(palette.divider)
+                .build()
+                .pin(Some(0.0), None, Some(0.0), Some(0.0))
+        }))
+}
+
+/// `ToolbarUrlField` (`Toolbar.tsx:223-251`): 13 pt medium text 8 points in, a fill and the field buttons only under
+/// the pointer. Ria keeps the field editable, so a typed address goes to the tab with Return.
+fn address_field<S: Host>(
+    state: &S,
+    theme: &crate::ui::theme::Theme,
+    palette: &ToolbarPalette,
+) -> El {
+    let row_ = TOOLBAR_ROWS[0];
+    let hovered = state.ui().field_hovered;
     let field = text_input(
         state.address(),
+        // Body size at medium weight, as Ardia's address field text (`toolbar/Toolbar.tsx:308`).
         TextStyle {
             weight: look::weight(WeightName::Medium),
             ..look::text_style(TypeSize::Body)
@@ -456,68 +591,84 @@ fn toolbar<S: Host>(state: &S, dark: bool) -> El {
     .label("Address")
     .grow(1.0)
     .min_w(0.0)
-    .color(theme.text)
-    .placeholder("Search or enter address", theme.text_secondary)
-    .caret(theme.text, tok::accent(0, dark).alpha(0.4))
+    .color(palette.text)
+    .placeholder("Search or enter address", palette.secondary)
+    .caret(palette.text, theme.accent.alpha(0.4))
     .on_edit(edit_access(|state: &mut S| state.address_mut()))
     .on_submit(|state: &mut S, _| {
         let text = state.address().text.clone();
         state.tab(TabAction::Go(text));
     });
+    let field_button = |key: &'static str, icon: &'static str, tip: &str, route: Route| {
+        let open = state.ui().overlays.contains(&route);
+        IconButton::new(icon)
+            .toolbar()
+            .look(IconLook::Field)
+            .palette(icon_palette(palette))
+            .active(open)
+            .tooltip(tip)
+            .build(
+                theme,
+                &Lit::new(true),
+                move |state: &mut S, _| {
+                    let ui = state.ui_mut();
+                    if ui.overlays.contains(&route) {
+                        ui.overlays.retain(|shown| *shown != route);
+                    } else {
+                        ui.open(route.clone());
+                    }
+                },
+                None,
+            )
+            .key(key)
+    };
+    let site_controls = state.ui().overlays.contains(&Route::SiteControls);
     row()
-        .w_full()
-        .h(TOOLBAR_HEIGHT)
-        .px(PAD as f32)
-        .gap(GAP as f32)
+        .h(row_.field)
+        .radius(row_.field_radius)
+        .pl(url_text_left(false))
         .center_y()
-        .child(tool(
-            "back",
-            "Back",
-            "\u{2190}",
-            state.can_go_back(),
-            TabAction::Back,
-        ))
-        .child(tool(
-            "forward",
-            "Forward",
-            "\u{2192}",
-            state.can_go_forward(),
-            TabAction::Forward,
-        ))
-        .child(tool(
-            "reload",
-            "Reload",
-            "\u{21bb}",
-            true,
-            TabAction::Reload,
-        ))
-        .child(tool("new-tab", "New tab", "+", true, TabAction::NewTab))
+        .fill(if hovered || site_controls {
+            palette.pill
+        } else {
+            Color::TRANSPARENT
+        })
+        .on_hover_change(|state: &mut S, inside: bool, _: &mut rune::Tx| {
+            state.ui_mut().field_hovered = inside
+        })
+        .child(field)
+        // A key event needs the key window, so an assistive client cannot press Return while Ria runs in the
+        // background. This control takes the same action and draws nothing: zero size, no gap, no padding.
         .child(
-            row()
-                .h(BUTTON_H as f32)
-                .grow(1.0)
-                .min_w(0.0)
-                .px(10.0)
-                .radius(8.0)
-                .fill(theme.control_off)
-                .center_y()
-                .child(field)
-                // A key event needs the key window, so an assistive client cannot press Return while Ria runs in the
-                // background. This control takes the same action and draws nothing: zero size, no gap, no padding.
-                .child(
-                    el().key("go")
-                        .role("button")
-                        .label("Go")
-                        .size(0.0, 0.0)
-                        .on_press(|state: &mut S| {
-                            let text = state.address().text.clone();
-                            state.tab(TabAction::Go(text));
-                        }),
-                ),
+            el().key("go")
+                .role("button")
+                .label("Go")
+                .size(0.0, 0.0)
+                .on_press(|state: &mut S| {
+                    let text = state.address().text.clone();
+                    state.tab(TabAction::Go(text));
+                }),
         )
+        .children((hovered || site_controls).then(|| {
+            row()
+                .pr(crate::ui::theme::tokens::space::XS)
+                .center_y()
+                .child(field_button(
+                    "split",
+                    "rectangle.split.2x1",
+                    &tooltip("Open Split View", "openSplitPane"),
+                    Route::SplitView,
+                ))
+                .child(field_button(
+                    "site-controls",
+                    "slider.horizontal.3",
+                    "Site Controls",
+                    Route::SiteControls,
+                ))
+        }))
 }
 
-/// One rounded control of the strip or the toolbar; `on` fills it with the accent.
+/// One rounded control of the strip; `on` fills it with the accent.
 fn button(
     dark: bool,
     key: &str,

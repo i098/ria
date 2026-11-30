@@ -14,20 +14,19 @@ use crate::windows::{Kind, WindowKind};
 
 /// The height of the tab strip row.
 pub const STRIP_HEIGHT: f32 = 44.0;
-/// The height of the toolbar row.
-pub const TOOLBAR_HEIGHT: f32 = 40.0;
-/// The space at the leading and trailing edge of the strip and of the toolbar.
+/// The height of the toolbar row (`lib/toolbarRow.ts:14`, regular row).
+pub const TOOLBAR_HEIGHT: f32 = crate::ui::theme::TOOLBAR_ROWS[0].height;
+/// The space at the leading and trailing edge of the strip.
 pub const PAD: f64 = 12.0;
-/// The space between two tab groups, and between two toolbar controls.
+/// The space between two tab groups.
 pub const GAP: f64 = 8.0;
 /// The space between the three buttons of one tab group.
 pub const INNER_GAP: f64 = 4.0;
-/// The width of a tab's select button, of its pin button, of its close button and of a toolbar control.
+/// The width of a tab's select button, of its pin button and of its close button.
 pub const TAB_W: f64 = 112.0;
 pub const PIN_W: f64 = 40.0;
 pub const CLOSE_W: f64 = 28.0;
-pub const NAV_W: f64 = 32.0;
-/// The height of every strip and toolbar control.
+/// The height of every strip control.
 pub const BUTTON_H: f64 = 28.0;
 /// The characters of a tab title before the strip cuts it with an ellipsis.
 pub const TITLE_CHARS: usize = 12;
@@ -212,6 +211,7 @@ pub struct Ui {
     pub profiles_pane: crate::settings::profiles::ProfilesUi, // The drafts, export status and bar drag of the Profiles pane (issue #296).
     pub setup_code: rune::TextEdit, // The setup-code field of the onboarding source step (issue #302).
     pub advanced: crate::settings::advanced::AdvancedUi, // The open sheet of the Advanced pane (issue #307).
+    pub field_hovered: bool, // The pointer is over the toolbar's address field: its fill and buttons show (issue #483).
 }
 
 impl Ui {
