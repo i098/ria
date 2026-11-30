@@ -200,7 +200,12 @@ mod mac {
             out.lines().any(|line| line == before),
             "native tabs did not reach the expected state"
         );
-        // Ria has no main menu, so Cmd-Q has no handler. The child quits through `Engine::quit`, as `quit_when_done` does.
+        assert!(
+            out.lines()
+                .any(|line| line.starts_with("commandBarKey mainMenu")),
+            "Cmd+L did not reach the main menu"
+        );
+        // The child quits through `Engine::quit`, as `quit_when_done` does.
         let restarted = launch(root, &listener, 2, "", Duration::ZERO);
         assert!(restarted.contains("windowOpened windows=1 tabs=3"));
         assert!(
@@ -898,9 +903,24 @@ mod mac {
                                             shown,
                                             |this| {
                                                 this.shot("before-quit");
-                                                print_session_strip(&this.rows.borrow());
-                                                this.navigated.set(true);
-                                                (this.done)();
+                                                // Cmd+L (key code 37) goes through the main menu to the command bar (#531).
+                                                println!(
+                                                    "commandBarKey {}",
+                                                    this.dev("keys:1048576:l:37")
+                                                );
+                                                let this = this.clone();
+                                                host_launch::after(
+                                                    Duration::from_millis(800),
+                                                    move || {
+                                                        this.shot(&format!(
+                                                            "{}-command-bar",
+                                                            std::process::id()
+                                                        ));
+                                                        print_session_strip(&this.rows.borrow());
+                                                        this.navigated.set(true);
+                                                        (this.done)();
+                                                    },
+                                                );
                                             },
                                         );
                                     },

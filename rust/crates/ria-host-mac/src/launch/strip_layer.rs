@@ -38,12 +38,16 @@ use std::time::Duration;
 
 use objc2::rc::Retained;
 use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
-use objc2_app_kit::{NSBackingStoreType, NSView, NSWindow, NSWindowStyleMask};
+use objc2_app_kit::{NSApplication, NSBackingStoreType, NSView, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use ria_core::omnibox::omnibox::resolve_input;
 use ria_engine::call::{ActionQueue, main_queue};
 use ria_engine::types::{Number, TabStripCommand};
 use ria_surface::{WindowHost as Surface, WindowSpec};
+use ria_ui::commands::dispatch::{Outcome, click};
+use ria_ui::commands::menu_state::menu_state;
+use ria_ui::commands::source::{CommandSource, Fixture};
+use ria_ui::entry;
 use ria_ui::host::{
     Host, PAGE_SLOT, Router, STRIP_HEIGHT, STRIP_LEFT, StripAction, TOOLBAR_HEIGHT, TabAction, Ui,
 };
@@ -467,9 +471,94 @@ fn read_rows(host: &WindowHost, previous: &[Row]) -> Option<Vec<Row>> {
 /// The strip layer and the surface it owns. Drop it before the engine shuts down.
 pub struct StripLayer {
     surface: Rc<Surface<ChromeState>>,
-    /// The window of its own that `RIA_OPEN` opened, such as Settings.
-    utility: Option<(Retained<NSWindow>, Rc<Surface<ChromeState>>)>,
+    /// The windows of their own, such as Settings, that `RIA_OPEN` or a menu command opened.
+    utility: Rc<RefCell<Vec<Utility>>>,
     state: Shared,
+    /// Runs a main menu item id (`main_menu::install`).
+    menu: Rc<dyn Fn(&str)>,
+}
+
+type Utility = (Kind, Retained<NSWindow>, Rc<Surface<ChromeState>>);
+
+/// Open a window of its own for `kind`, or bring the one that is open to the front.
+fn open_utility(
+    windows: &RefCell<Vec<Utility>>,
+    kind: Kind,
+    create: bool,
+    providers: &Providers,
+    background: bool,
+    queue: &Rc<ActionQueue>,
+) {
+    let Some(mtm) = MainThreadMarker::new() else {
+        return;
+    };
+    if !create {
+        if let Some((_, window, _)) = windows.borrow().iter().find(|(open, ..)| *open == kind)
+            && !background
+        {
+            window.makeKeyAndOrderFront(None);
+        }
+        return;
+    }
+    match utility_window(mtm, kind, providers.clone(), background, queue.clone()) {
+        Ok((window, surface)) => windows.borrow_mut().push((kind, window, Rc::new(surface))),
+        Err(error) => eprintln!("[ria] {kind:?} window: {error}"),
+    }
+}
+
+/// `TabAction` of an entry that runs on the active tab.
+fn tab_action(command: entry::Command) -> Option<TabAction> {
+    match command {
+        entry::Command::NewTab => Some(TabAction::NewTab),
+        entry::Command::Back => Some(TabAction::Back),
+        entry::Command::Forward => Some(TabAction::Forward),
+        entry::Command::Reload => Some(TabAction::Reload),
+        _ => None,
+    }
+}
+
+/// `MenuTarget.dispatch` (`MenuTarget.swift:24-31`): run a main menu item id through `commands::dispatch`.
+fn menu_runner(
+    surface: Weak<Surface<ChromeState>>,
+    windows: Weak<RefCell<Vec<Utility>>>,
+    providers: Providers,
+    background: bool,
+    queue: Rc<ActionQueue>,
+) -> Rc<dyn Fn(&str)> {
+    Rc::new(move |id| {
+        let (Some(surface), Some(windows)) = (surface.upgrade(), windows.upgrade()) else {
+            return;
+        };
+        // shortcut: the menu reads the placeholder command fixture, upgrade when a store fills `CommandSource` (#490).
+        let snapshot = Fixture::default().snapshot();
+        let menu = menu_state(&snapshot, None);
+        match click(&snapshot, &menu, id) {
+            Outcome::Route(command, route) => {
+                let Some(created) = surface.edit_chrome(|chrome| chrome.ui.command(command)) else {
+                    return;
+                };
+                surface.mark_dirty(true, false);
+                if let Some(kind) = Kind::of(&route) {
+                    let create = created.is_some();
+                    open_utility(&windows, kind, create, &providers, background, &queue);
+                }
+            }
+            Outcome::Tab { command, .. } => {
+                if let Some(action) = tab_action(command) {
+                    surface.edit_chrome(|chrome| chrome.tab(action));
+                }
+            }
+            Outcome::Standard("std:quit:") => super::host_launch::quit(),
+            Outcome::Standard("std:closeWindow:") => {
+                if let Some(mtm) = MainThreadMarker::new()
+                    && let Some(window) = NSApplication::sharedApplication(mtm).keyWindow()
+                {
+                    window.performClose(None);
+                }
+            }
+            outcome => eprintln!("[ria] menu {id}: the host does not run {outcome:?} yet"),
+        }
+    })
 }
 
 impl StripLayer {
@@ -515,12 +604,17 @@ impl StripLayer {
         let chrome_state = ChromeState::browser(state.clone(), ui);
         let view = core.host_view();
         let surface = Rc::new(Surface::new(&view, chrome_state, spec(), queue.clone())?);
-        let utility = kind.and_then(|kind| {
-            utility_window(view.mtm(), kind, providers, background, queue)
-                .inspect_err(|error| eprintln!("[ria] RIA_OPEN window: {error}"))
-                .ok()
-                .map(|(window, surface)| (window, Rc::new(surface)))
-        });
+        let utility = Rc::default();
+        if let Some(kind) = kind {
+            open_utility(&utility, kind, true, &providers, background, &queue);
+        }
+        let menu = menu_runner(
+            Rc::downgrade(&surface),
+            Rc::downgrade(&utility),
+            providers,
+            background,
+            queue,
+        );
         surface.set_page(Some(&page));
         round_page(&page);
         refresh(host, &surface, &state);
@@ -539,17 +633,24 @@ impl StripLayer {
             surface,
             utility,
             state,
+            menu,
         })
     }
 
-    /// Mark every Rune layer of the window, and of its `RIA_OPEN` window, to draw again. Does nothing after drop.
+    /// What the main menu runs for an item id. Does nothing after drop.
+    pub(super) fn menu_command(&self) -> Box<dyn Fn(&str)> {
+        let menu = self.menu.clone();
+        Box::new(move |id| menu(id))
+    }
+
+    /// Mark every Rune layer of the window, and of its own windows, to draw again. Does nothing after drop.
     pub(super) fn redraw(&self) -> impl Fn() + 'static {
-        let surfaces: Vec<_> = std::iter::once(&self.surface)
-            .chain(self.utility.as_ref().map(|(_, surface)| surface))
-            .map(Rc::downgrade)
-            .collect();
+        let (surface, utility) = (Rc::downgrade(&self.surface), Rc::downgrade(&self.utility));
         move || {
-            for surface in surfaces.iter().filter_map(Weak::upgrade) {
+            if let Some(surface) = surface.upgrade() {
+                surface.mark_dirty(true, false);
+            }
+            for (_, _, surface) in utility.upgrade().iter().flat_map(|u| u.borrow().clone()) {
                 surface.mark_dirty(true, false);
             }
         }

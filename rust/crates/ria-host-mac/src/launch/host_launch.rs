@@ -27,6 +27,7 @@ use super::launch_config::LaunchConfig;
 use super::launch_sequence::{
     APP_KIT_FINISHED, APP_READY, ENGINE_STARTED, LaunchReason, LaunchSequence,
 };
+use super::main_menu as menu;
 use super::open_urls::{self, Entry, Inbox};
 use super::platform;
 use super::saved_session::{self, BLANK_URL, SavedSession, StripTab};
@@ -34,6 +35,9 @@ use super::startup;
 use super::strip_layer::{Row, StripLayer};
 use super::system_signals::{self, SystemSignals};
 use super::window_host::WindowHost;
+use ria_ui::commands::main_menu::main_menu;
+use ria_ui::commands::menu_state::menu_state;
+use ria_ui::commands::source::{CommandSource, Fixture};
 
 pub enum LaunchEvent {
     EngineStarted,
@@ -119,6 +123,7 @@ fn run_in_pool(mtm: MainThreadMarker, observer: Observer, register: Register) ->
         host,
         window: RefCell::default(),
         strip: RefCell::default(),
+        menu: RefCell::default(),
         inbox: Inbox::default(),
         reopening: Cell::new(false),
         failed: Cell::new(false),
@@ -171,6 +176,8 @@ struct Runtime {
     window: RefCell<Option<BrowserWindow>>,
     /// The Rune tab strip around the browser window's page. Drop it before the engine shuts down.
     strip: RefCell<Option<StripLayer>>,
+    /// The target of the main menu's command rows; the menu does not retain it.
+    menu: RefCell<Option<Retained<menu::MenuTarget>>>,
     inbox: Inbox,
     /// A window that a reopen asked for is not open yet.
     reopening: Cell<bool>,
@@ -324,6 +331,11 @@ impl Runtime {
                 if let Some(data) = &data {
                     data.on_redraw(strip.redraw());
                 }
+                // shortcut: the menu reads the placeholder command fixture, upgrade when a store fills `CommandSource` (#490).
+                let snapshot = Fixture::default().snapshot();
+                let menus = main_menu(&menu_state(&snapshot, None), "Ria");
+                *self.menu.borrow_mut() =
+                    Some(menu::install(self.mtm, &menus, strip.menu_command()));
                 *self.strip.borrow_mut() = Some(strip);
             }
             Err(error) => eprintln!("[ria] tab strip layer: {error}"),
