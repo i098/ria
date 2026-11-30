@@ -5,8 +5,9 @@
 #![cfg(target_os = "macos")]
 
 mod input;
+mod shot;
 mod view;
 mod window;
 
 pub use input::TextInputSnapshot;
-pub use window::{WindowHost, WindowSpec};
+pub use window::{WindowHost, WindowSpec, shot};

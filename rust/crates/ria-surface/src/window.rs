@@ -2,6 +2,7 @@
 
 use std::cell::{Cell, RefCell};
 use std::ffi::c_void;
+use std::path::Path;
 use std::rc::{Rc, Weak};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,7 +14,7 @@ use objc2::runtime::{AnyObject, NSObject, NSObjectProtocol};
 use objc2::{DefinedClass, MainThreadMarker, MainThreadOnly, Message, define_class, msg_send, sel};
 use objc2_app_kit::{
     NSAccessibility, NSAppearanceCustomization, NSAutoresizingMaskOptions, NSColor, NSColorSpace,
-    NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectView,
+    NSView, NSVisualEffectBlendingMode, NSVisualEffectMaterial, NSVisualEffectView, NSWindow,
     NSWindowOrderingMode, NSWorkspace,
 };
 use objc2_foundation::{
@@ -26,6 +27,7 @@ use rune::embed::LayerHost;
 use rune::{AccessibilityLink, AppSpec, Color, Runtime, SystemAccent};
 
 use crate::input::{Input, TextInputSnapshot};
+use crate::shot::{Capture, CaptureCompositor, Picture, over, write};
 use crate::view::{RuneView, ViewHost, Viewport, boundary};
 
 type TextSnapshot<S> = fn(&Runtime<S>) -> Option<Rc<TextInputSnapshot>>;
@@ -121,6 +123,11 @@ impl<S: 'static> WindowHost<S> {
             synced_shown: Cell::new(false),
         });
         core.update_ax_order();
+        let shooter: Weak<dyn Shoot> = Rc::downgrade(&core) as Weak<dyn Shoot>;
+        SHOOTERS.with_borrow_mut(|list| {
+            list.retain(|core| core.strong_count() > 0);
+            list.push(shooter);
+        });
         container.addSubview(&core.root);
         core.chrome.view.capture_viewport();
         core.overlay.view.capture_viewport();
@@ -249,6 +256,55 @@ struct WindowCore<S: 'static> {
     synced_shown: Cell<bool>,
 }
 
+thread_local! {
+    static SHOOTERS: RefCell<Vec<Weak<dyn Shoot>>> = const { RefCell::new(Vec::new()) };
+}
+
+trait Shoot {
+    fn window(&self) -> Option<Retained<NSWindow>>;
+    fn shot(&self, path: &Path) -> Result<(), String>;
+}
+
+/// Draws the current frame of `window`'s Rune layers into an offscreen texture and writes it to `path` as a PNG.
+/// It does not need the window on screen: a covered window gives the same picture. The native page is not in it.
+pub fn shot(window: &NSWindow, path: &Path) -> Result<(), String> {
+    let core = SHOOTERS
+        .with_borrow(|list| {
+            list.iter()
+                .filter_map(Weak::upgrade)
+                .find(|core| core.window().is_some_and(|own| std::ptr::eq(&*own, window)))
+        })
+        .ok_or("the window has no Rune surface")?;
+    core.shot(path)
+}
+
+impl<S: 'static> Shoot for WindowCore<S> {
+    fn window(&self) -> Option<Retained<NSWindow>> {
+        self.root.window()
+    }
+
+    fn shot(&self, path: &Path) -> Result<(), String> {
+        self.chrome.resize();
+        self.overlay.resize();
+        self.sync();
+        let mut picture = self
+            .chrome
+            .picture("Browser chrome")
+            .ok_or("the chrome layer drew no frame")?;
+        self.place_page(self.chrome.slot(self.page_slot));
+        if !self.overlay.view.isHidden() {
+            let top = self
+                .overlay
+                .picture("Browser overlay")
+                .ok_or("the overlay layer drew no frame")?;
+            if (top.width, top.height) == (picture.width, picture.height) {
+                over(&mut picture, &top);
+            }
+        }
+        write(picture, path)
+    }
+}
+
 impl<S: 'static> WindowCore<S> {
     fn show_overlay(&self) {
         let visible = self.menu_shown.get() || self.synced_shown.get();
@@ -375,6 +431,7 @@ impl<S: 'static> WindowCore<S> {
 struct Layer<S: 'static> {
     entry: Rc<LayerEntry<S>>,
     view: Retained<RuneView>,
+    capture: Rc<Capture>,
 }
 
 #[derive(Clone, Copy)]
@@ -426,6 +483,7 @@ impl<S: 'static> Layer<S> {
             let wake = wake.clone();
             main_queue::post(Box::new(move || wake.store(true, Ordering::Relaxed)));
         });
+        let capture = Rc::<Capture>::default();
         // SAFETY: `metal` is the view's CAMetalLayer. LayerEntry retains it until after Rune is dropped.
         let mut rune = unsafe {
             LayerHost::from_core_animation_layer(
@@ -437,7 +495,8 @@ impl<S: 'static> Layer<S> {
                 settings.dark,
                 waker,
             )?
-        };
+        }
+        .with_compositor(CaptureCompositor(capture.clone()));
         rune.runtime_mut().transparent = true;
         settings.apply(rune.runtime_mut());
         // SAFETY: Set the native compositing mode after Rune configures the swap chain.
@@ -459,7 +518,19 @@ impl<S: 'static> Layer<S> {
             )
         };
         entry.adapter.replace(Some(adapter));
-        Ok(Self { entry, view })
+        Ok(Self {
+            entry,
+            view,
+            capture,
+        })
+    }
+
+    /// Draws a frame now, also into an offscreen texture, and reads that picture back.
+    fn picture(&self, name: &str) -> Option<Picture> {
+        self.capture.arm();
+        self.entry.dirty.set(true);
+        self.frame(name);
+        self.capture.take()
     }
 
     fn invalidate(&self) {

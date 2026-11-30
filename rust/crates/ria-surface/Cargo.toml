@@ -14,6 +14,7 @@ objc2-foundation = "0.3"
 objc2-quartz-core = "0.3"
 ria-engine = { path = "../ria-engine" }
 rune = { git = "https://github.com/anomalyco/rune", rev = "5b27303b0f5e7e100747d83f4eb7bf4925cd05f7" }
+wgpu = { version = "30", default-features = false }
 
 [[test]]
 name = "direct_entries"

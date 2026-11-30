@@ -16,6 +16,7 @@ ria-core = { path = "../ria-core" }
 ria-engine = { path = "../ria-engine" }
 ria-host-mac = { path = "../ria-host-mac" }
 ria-state = { path = "../ria-state" }
+ria-surface = { path = "../ria-surface" }
 ria-ui = { path = "../ria-ui" }
 serde_json = "1"
 

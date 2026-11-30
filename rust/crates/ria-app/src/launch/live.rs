@@ -654,11 +654,10 @@ mod mac {
             else {
                 return;
             };
-            let id = window.window().windowNumber().to_string();
-            let _ = Command::new("screencapture")
-                .args(["-x", "-o", "-l", &id])
-                .arg(Path::new(&dir).join(format!("{name}.png")))
-                .status();
+            let path = Path::new(&dir).join(format!("{name}.png"));
+            if let Err(error) = ria_surface::shot(&window.window(), &path) {
+                eprintln!("[live] shot {name}: {error}");
+            }
         }
 
         /// Let the strip draw the new rows, take the picture when `RIA_LIVE_SHOT` names a folder, then go to `next`.
