@@ -46,7 +46,10 @@ impl Capture {
         } = self.drawn.take()?;
         let mut rgba = target.read(&device);
         if bgra {
-            rgba.chunks_exact_mut(4).for_each(|px| px.swap(0, 2));
+            rgba.as_chunks_mut::<4>()
+                .0
+                .iter_mut()
+                .for_each(|px| px.swap(0, 2));
         }
         Some(Picture {
             rgba,
@@ -86,7 +89,13 @@ impl<S: 'static> Compositor<S> for CaptureCompositor {
 
 /// Draws premultiplied `top` over `base` in place. Both have the same size.
 pub(crate) fn over(base: &mut Picture, top: &Picture) {
-    for (b, t) in base.rgba.chunks_exact_mut(4).zip(top.rgba.chunks_exact(4)) {
+    for (b, t) in base
+        .rgba
+        .as_chunks_mut::<4>()
+        .0
+        .iter_mut()
+        .zip(top.rgba.as_chunks::<4>().0.iter())
+    {
         let keep = 255 - u32::from(t[3]);
         for i in 0..4 {
             b[i] = (u32::from(t[i]) + (u32::from(b[i]) * keep + 127) / 255).min(255) as u8;
@@ -96,7 +105,7 @@ pub(crate) fn over(base: &mut Picture, top: &Picture) {
 
 /// Writes a premultiplied picture as a straight-alpha PNG.
 pub(crate) fn write(mut picture: Picture, path: &Path) -> Result<(), String> {
-    for px in picture.rgba.chunks_exact_mut(4) {
+    for px in picture.rgba.as_chunks_mut::<4>().0.iter_mut() {
         let a = u32::from(px[3]);
         if a != 0 && a != 255 {
             for c in &mut px[..3] {
