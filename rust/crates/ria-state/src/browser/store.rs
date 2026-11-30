@@ -82,7 +82,7 @@ pub fn hydrate(s: &BrowserState, data: HydrateData) -> BrowserState {
             .filter(|id| tabs.get(*id).is_some_and(|t| t.window_id == w.id))
             .cloned()
             .collect();
-        let tab_ids = order_sections(own, &tabs, &groups_in);
+        let tab_ids = crate::groups::order_sections(own, &tabs, &groups_in);
         if tab_ids.is_empty() {
             continue;
         }

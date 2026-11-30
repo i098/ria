@@ -45,16 +45,6 @@ step!(
     "2.13"
 );
 step!(
-    settle_nesting,
-    "groups::settleNesting (Ardia groups/groups.ts:146)",
-    "2.23"
-);
-step!(
-    settle_shown_tabs,
-    "groups::settleShownTabs (Ardia groups/shownTabs.ts)",
-    "2.23"
-);
-step!(
     live_pin_tables,
     "pins::livePinTables (Ardia pins/pinChoices.ts)",
     "2.13"
@@ -146,15 +136,6 @@ pub fn note_pin_choices(choices: &HashMap<String, HashMap<String, Value>>) {
 // shortcut: stub for pins::pinHome (Ardia pins/pinHomes.ts), replace with the real call when slice 2.13 merges
 pub fn pin_home(tab: &Tab, pinned: bool) -> Option<String> {
     todo!("slice 2.13: pinHome")
-}
-
-// shortcut: stub for groups::orderSections (Ardia groups/groups.ts:54), replace with the real call when slice 2.23 merges
-pub fn order_sections(
-    ids: Vec<String>,
-    tabs: &HashMap<String, Tab>,
-    groups: &HashMap<String, TabGroup>,
-) -> Vec<String> {
-    todo!("slice 2.23: orderSections")
 }
 
 // shortcut: stub for splits::sanitizeSplits (Ardia splits/splits.ts), replace with the real call when slice 2.14 merges

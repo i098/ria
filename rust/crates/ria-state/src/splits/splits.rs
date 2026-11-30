@@ -419,7 +419,7 @@ impl Work {
 
     fn sync_groups(&mut self, window_id: &str) {
         if let Some(window) = self.windows.get(window_id) {
-            self.groups = siblings::sync_group_order(&self.groups, window);
+            self.groups = groups::sync_group_order(&self.groups, window);
         }
     }
 }
@@ -525,13 +525,13 @@ fn gather_lane(w: &mut Work, anchor_id: &str, members: &[String]) {
     let at = index_of(tab_ids, anchor_id);
     splice(tab_ids, at, 1, block);
     let moving_set: HashSet<String> = moving.iter().cloned().collect();
-    let mut groups = siblings::leave_groups(&w.groups, &moving_set, None);
+    let mut groups = groups::leave_groups(&w.groups, &moving_set, None);
     if let Some(group) = siblings::innermost_group_of(&w.groups, anchor_id)
         && let Some(g) = groups.get_mut(&group)
     {
         g.tab_ids.extend(moving);
     }
-    w.groups = siblings::sync_group_order(&groups, &w.windows[&wid]);
+    w.groups = groups::sync_group_order(&groups, &w.windows[&wid]);
 }
 
 fn beside_anchor(w: &mut Work, anchor_id: &str, ids: &[String]) {

@@ -471,7 +471,7 @@ pub fn move_tab(s: &mut BrowserState, id: &str, to_index: f64) {
         tab_ids,
         ..w.clone()
     };
-    s.groups = sib::sync_group_order(&s.groups, &window);
+    s.groups = crate::groups::sync_group_order(&s.groups, &window);
     s.windows.insert(window.id.clone(), window);
 }
 

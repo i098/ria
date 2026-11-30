@@ -250,7 +250,7 @@ pub fn activate_in(s: &mut BrowserState, id: &str, share_live_pins: bool) {
     window
         .active_tab_ids
         .insert(tab.profile_id.clone(), id.to_owned());
-    let groups = sib::with_shown_tab(&s.groups, id);
+    let groups = crate::groups::with_shown_tab(&s.groups, id);
     let wid = w.id.clone();
     s.tabs.insert(id.to_owned(), next_tab);
     s.windows.insert(wid.clone(), window);
@@ -382,7 +382,7 @@ pub fn remove_tabs(s: BrowserState, ids: &[String], record: bool) -> BrowserStat
             .collect(),
         window_ui,
         find,
-        groups: sib::leave_groups(&s.groups, &gone),
+        groups: crate::groups::leave_groups(&s.groups, &gone, None),
         splits: remove_from_splits(&s.splits, &gone),
         selection: sib::prune_selection(&s.selection, &gone),
         closed_tabs,
@@ -768,7 +768,7 @@ pub fn with_new_tab(s: BrowserState, window_id: &str, o: &NewTabOptions) -> (Bro
         active_tab_ids.insert(profile_id, id.clone());
     }
     let window = BrowserWindow {
-        tab_ids: sib::order_sections(tab_ids, &s.tabs, &s.groups),
+        tab_ids: crate::groups::order_sections(tab_ids, &s.tabs, &s.groups),
         active_tab_ids,
         ..w
     };

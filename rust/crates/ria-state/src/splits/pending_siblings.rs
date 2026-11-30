@@ -6,10 +6,10 @@
 //! until then a replay that reaches one stops at its `todo!` and is listed in `rust/replay/splits/PENDING.md`.
 //! This file holds no logic of its own.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::splits::Work;
-use crate::browser::{BrowserWindow, Tab, TabGroup};
+use crate::browser::{Tab, TabGroup};
 use crate::kernel::AppState;
 
 /// The `TabPlacement` that `gather` passes to `placing` (`pins/placing.ts`).
@@ -66,26 +66,6 @@ pub fn with_new_tab(_w: &mut Work, window_id: &str, _o: NewTab) -> String {
 /// `removeTabs` (`tabs/tabs.ts:130`).
 pub fn remove_tabs(_w: &mut Work, ids: &[String], _record: bool) {
     todo!("tabs: removeTabs({ids:?})")
-}
-
-/// `leaveGroups` (`groups/groups.ts:94`).
-pub fn leave_groups(
-    _groups: &HashMap<String, TabGroup>,
-    ids: &HashSet<String>,
-    _keep: Option<&HashSet<String>>,
-) -> HashMap<String, TabGroup> {
-    todo!("groups: leaveGroups({ids:?})")
-}
-
-/// `syncGroupOrder` (`groups/groups.ts:41`).
-pub fn sync_group_order(
-    _groups: &HashMap<String, TabGroup>,
-    window: &BrowserWindow,
-) -> HashMap<String, TabGroup> {
-    todo!(
-        "groups: syncGroupOrder({})",
-        super::splits::window_id(window)
-    )
 }
 
 /// `innermostGroupOf` (`groups/groupNesting.ts`): the id of the group.

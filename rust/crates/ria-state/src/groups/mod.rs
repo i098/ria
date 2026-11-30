@@ -5,7 +5,15 @@
 //! State module `groups` (`apps/browser/src/state/groups`).
 //!
 //! `State` has the data fields of the TypeScript store, `Action` has one variant for each exported store action, and
-//! `apply` is the reducer. Slice 2.23 writes the body of `apply` and proves it with recorded cases.
+//! `apply` is the reducer.
+
+#[allow(clippy::module_inception)]
+pub mod groups;
+pub mod nesting;
+pub mod shown;
+
+pub use groups::{leave_groups, order_sections, settle_nesting, sync_group_order};
+pub use shown::{settle_shown_tabs, with_shown_tab};
 
 use serde::{Deserialize, Serialize};
 
@@ -186,8 +194,19 @@ pub enum Action {
     UpdateGroup { id: String, patch: UpdateGroupPatch },
 }
 
-/// Applies `action` to `app`. Slice 2.23 writes the body.
+/// Applies `action` to `app`. Slice 2.23 (#490) writes the actions that need no pins slice; the rest stay pending.
 pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
-    let _ = (app, action, fx);
-    todo!("slice 2.23")
+    let _ = fx;
+    crate::tabs::world::with(app, |s| match action {
+        Action::UpdateGroup { id, patch } => groups::update_group(s, &id, &patch),
+        Action::AddTabsToGroup { group_id, tab_ids } => {
+            groups::add_tabs_to_group(s, &group_id, &tab_ids)
+        }
+        Action::RemoveTabsFromGroup { tab_ids } => groups::remove_tabs_from_group(s, &tab_ids),
+        Action::Ungroup { group_id } => groups::ungroup(s, &group_id),
+        Action::NewNestedGroup { parent_id } => {
+            groups::new_nested_group(s, &parent_id);
+        }
+        other => todo!("slice 2.23 groups: needs the pins slice 2.13 or newTabHome: {other:?}"),
+    });
 }
