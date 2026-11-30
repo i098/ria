@@ -58,14 +58,15 @@ pub trait OnboardingFlow {
 }
 
 /// The placeholder flow: seven steps after `intro`, step `layout` with three questions, steps `tabs` and `look` with
-/// six and step `home` with two (questionList.ts:42-58), two picked answers, no redo.
+/// six and step `home` with two (questionList.ts:42-58), two picked answers, no redo. The fields are public so that a
+/// store can save the flow and load it again (`ria-app` providers, issue #470).
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct FlowSeed {
-    step: OnboardingStep,
-    sub: usize,
-    redo: bool,
-    session: u32,
-    picked: Vec<(OnboardingStep, usize, usize)>,
+    pub step: OnboardingStep,
+    pub sub: usize,
+    pub redo: bool,
+    pub session: u32,
+    pub picked: Vec<(OnboardingStep, usize, usize)>,
 }
 
 const SEED_STEPS: [OnboardingStep; 8] = [
@@ -95,6 +96,17 @@ impl Default for FlowSeed {
 }
 
 impl FlowSeed {
+    /// A first run: the intro, no answer picked and no redo.
+    pub fn fresh() -> FlowSeed {
+        FlowSeed {
+            step: OnboardingStep::Intro,
+            sub: 0,
+            redo: false,
+            session: 1,
+            picked: Vec::new(),
+        }
+    }
+
     fn index(&self) -> usize {
         SEED_STEPS.iter().position(|s| *s == self.step).unwrap_or(0)
     }

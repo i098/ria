@@ -9,9 +9,12 @@
 
 mod bookmarks;
 mod downloads;
+mod extensions;
 mod history;
 mod live;
 mod omnibox;
+mod onboarding;
+mod plugins;
 mod settings;
 mod tabs;
 
@@ -26,7 +29,10 @@ const FAMILIES: &[fn(&AppData, &mut Providers)] = &[
     omnibox::register,
     downloads::register, // issue #467
     tabs::register,
-    settings::register, // issue #468
+    settings::register,   // issue #468
+    onboarding::register, // issue #470
+    plugins::register,    // issue #470
+    extensions::register, // issue #470
 ];
 
 /// Put the store of each family in the providers of a new browser window (`host_launch::run`).
