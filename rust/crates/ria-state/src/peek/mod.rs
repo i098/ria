@@ -13,6 +13,22 @@ use serde::{Deserialize, Serialize};
 use crate::kernel::Number;
 use crate::kernel::{AppState, Effects};
 
+/// `peekSourceOf` (`peek.ts:55`): the tab that a peek tab was opened from.
+pub fn peek_source_of(s: &crate::browser::BrowserState, id: &str) -> Option<String> {
+    if !s.tabs.contains_key(id) {
+        return None;
+    }
+    s.peeks
+        .values()
+        .find(|p| p.tab_id == id)
+        .map(|p| p.source_id.clone())
+}
+
+/// `isPeekTab` (`peek.ts:61`).
+pub fn is_peek_tab(s: &crate::browser::BrowserState, id: &str) -> bool {
+    peek_source_of(s, id).is_some()
+}
+
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct Peek {
     #[serde(rename = "tabId")]

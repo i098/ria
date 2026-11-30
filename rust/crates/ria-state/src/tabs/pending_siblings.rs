@@ -20,16 +20,6 @@ pub fn hand_off_pin_page(s: &mut BrowserState, id: &str, then: fn(&mut BrowserSt
     todo!("slice 2.13: handOffPinPage")
 }
 
-// shortcut: stub for peek::isPeekTab (Ardia peek/peek.ts), replace with the real call when slice 2.19 merges
-pub fn is_peek_tab(s: &BrowserState, id: &str) -> bool {
-    todo!("slice 2.19: isPeekTab")
-}
-
-// shortcut: stub for peek::peekSourceOf (Ardia peek/peek.ts), replace with the real call when slice 2.19 merges
-pub fn peek_source_of(s: &BrowserState, id: &str) -> Option<String> {
-    todo!("slice 2.19: peekSourceOf")
-}
-
 // shortcut: stub for peek::withoutPeek (Ardia peek/peek.ts), replace with the real call when slice 2.19 merges
 pub fn without_peek(s: BrowserState, source: &str) -> BrowserState {
     todo!("slice 2.19: withoutPeek")

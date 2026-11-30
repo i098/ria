@@ -145,7 +145,7 @@ pub fn closing_tabs(s: BrowserState, ids: &[String], o: Close) -> (BrowserState,
     let keep_top_apps = o.keep_top_apps.unwrap_or(s.settings.keep_top_apps_running);
     let mut next = s;
     for id in ids {
-        if let Some(source) = sib::peek_source_of(&next, id) {
+        if let Some(source) = crate::peek::peek_source_of(&next, id) {
             next = sib::without_peek(next, &source);
         }
     }
@@ -220,7 +220,7 @@ pub fn activate_in(s: &mut BrowserState, id: &str, share_live_pins: bool) {
     let Some(w) = s.windows.get(&tab.window_id) else {
         return;
     };
-    if sib::is_peek_tab(s, id) {
+    if crate::peek::is_peek_tab(s, id) {
         return;
     }
     let lazy = is_lazy(tab);
