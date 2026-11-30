@@ -57,7 +57,12 @@ pub fn pinned_child_group(s: &BrowserState, opener_id: &str, profile_id: &str) -
 }
 
 // shortcut: stub for pins::groupWithOpener (Ardia pins/tabGrouping.ts), replace with the real call when slice 2.13 merges
-pub fn group_with_opener(s: BrowserState, id: &str, opener_id: &str, background: bool) -> BrowserState {
+pub fn group_with_opener(
+    s: BrowserState,
+    id: &str,
+    opener_id: &str,
+    background: bool,
+) -> BrowserState {
     todo!("slice 2.13: groupWithOpener")
 }
 

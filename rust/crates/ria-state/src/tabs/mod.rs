@@ -1161,7 +1161,9 @@ pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
         }
         Action::Activate { id } => slice::activate(s, &id),
         Action::HandOffPin { id } => slice::hand_off_pin(s, &id),
-        Action::ActivateIndex { window_id, index } => slice::activate_index(s, &window_id, int(index)),
+        Action::ActivateIndex { window_id, index } => {
+            slice::activate_index(s, &window_id, int(index))
+        }
         Action::Cycle { window_id, delta } => slice::cycle(s, &window_id, int(delta)),
         Action::Navigate { id, input, options } => {
             let o = options.unwrap_or_default();

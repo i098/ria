@@ -61,7 +61,14 @@ pub fn scatter(app: &mut AppState, next: BrowserState) {
         };
     }
     put!(tabs::State, tabs, closed_tabs, private_site_mutes);
-    put!(windows::State, windows, window_order, window_ui, find, closed_windows);
+    put!(
+        windows::State,
+        windows,
+        window_order,
+        window_ui,
+        find,
+        closed_windows
+    );
     put!(groups::State, groups);
     put!(splits::State, splits);
     put!(pins::State, selection);

@@ -77,7 +77,11 @@ pub struct Placement {
 }
 
 /// `newTabPlacement`.
-pub fn new_tab_placement(s: &BrowserState, w: &BrowserWindow, profile_id: Option<&str>) -> Placement {
+pub fn new_tab_placement(
+    s: &BrowserState,
+    w: &BrowserWindow,
+    profile_id: Option<&str>,
+) -> Placement {
     let profile = match profile_id {
         Some(p) if w.kind != WindowKind::Private && s.profiles.contains_key(p) => p,
         _ => &w.profile_id,
@@ -108,7 +112,11 @@ fn below_current(s: &BrowserState, w: &BrowserWindow, profile_id: &str) -> Optio
 }
 
 /// `joinedWithCurrent`.
-pub fn joined_with_current(s: BrowserState, ids: &[String], opener_id: Option<&str>) -> BrowserState {
+pub fn joined_with_current(
+    s: BrowserState,
+    ids: &[String],
+    opener_id: Option<&str>,
+) -> BrowserState {
     let group = opener_id
         .filter(|o| !in_pinned_container(&s.tabs, &s.groups, o))
         .and_then(|o| group_of(&s, o));
@@ -117,13 +125,19 @@ pub fn joined_with_current(s: BrowserState, ids: &[String], opener_id: Option<&s
         .iter()
         .filter(|id| {
             !in_pinned_container(&s.tabs, &s.groups, id)
-                && s.tabs.get(*id).is_some_and(|t| t.profile_id == group.profile_id)
+                && s.tabs
+                    .get(*id)
+                    .is_some_and(|t| t.profile_id == group.profile_id)
         })
         .collect();
     if joining.is_empty() {
         return s;
     }
-    let members: HashSet<&String> = group.tab_ids.iter().chain(joining.iter().copied()).collect();
+    let members: HashSet<&String> = group
+        .tab_ids
+        .iter()
+        .chain(joining.iter().copied())
+        .collect();
     let tab_ids = s.windows[&group.window_id]
         .tab_ids
         .iter()
@@ -131,7 +145,10 @@ pub fn joined_with_current(s: BrowserState, ids: &[String], opener_id: Option<&s
         .cloned()
         .collect();
     let mut groups = s.groups.clone();
-    groups.insert(group.id.clone(), crate::browser::TabGroup { tab_ids, ..group });
+    groups.insert(
+        group.id.clone(),
+        crate::browser::TabGroup { tab_ids, ..group },
+    );
     for id in joining {
         groups = with_shown_tab(&groups, id);
     }
@@ -146,13 +163,20 @@ fn list_start(s: &BrowserState, w: &BrowserWindow, profile_id: &str) -> usize {
     }
 }
 
-fn after_family(s: &BrowserState, w: &BrowserWindow, tab: &Tab, from: usize, opener_id: &str) -> usize {
+fn after_family(
+    s: &BrowserState,
+    w: &BrowserWindow,
+    tab: &Tab,
+    from: usize,
+    opener_id: &str,
+) -> usize {
     let mut family: HashSet<String> = HashSet::from([opener_id.to_owned()]);
-    let group = if s.tabs.get(opener_id).is_some_and(|o| o.window_id == w.id) && regular(s, opener_id) {
-        group_of(s, opener_id).map(|g| g.id)
-    } else {
-        None
-    };
+    let group =
+        if s.tabs.get(opener_id).is_some_and(|o| o.window_id == w.id) && regular(s, opener_id) {
+            group_of(s, opener_id).map(|g| g.id)
+        } else {
+            None
+        };
     let mut index = from;
     for (i, id) in w.tab_ids.iter().enumerate().skip(from) {
         let Some(t) = s.tabs.get(id) else { continue };
@@ -214,7 +238,12 @@ pub fn switch_keeps_openers(s: &BrowserState, from: &str, to: &str) -> bool {
 }
 
 /// `closeSuccessor`.
-pub fn close_successor(s: &BrowserState, closed: &str, order: &[String], left: &[String]) -> Option<String> {
+pub fn close_successor(
+    s: &BrowserState,
+    closed: &str,
+    order: &[String],
+    left: &[String],
+) -> Option<String> {
     let pos = |id: &str| order.iter().position(|o| o == id).map_or(-1, |i| i as i64);
     let at = pos(closed);
     let nearest: Vec<&String> = left

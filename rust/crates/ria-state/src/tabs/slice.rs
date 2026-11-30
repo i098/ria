@@ -12,21 +12,29 @@
 //!   `null` in Ardia (for example `favicon: null`) is absent in the `UpdateTabPatch` type and changes nothing.
 
 use super::adopt_ids::clone_id;
+use super::openers::{
+    Placement, forget_openers, joined_with_current, new_tab_placement, switch_keeps_openers,
+};
 use super::opening_gate::{Verdict, cancel_opening, gate_opening, is_gated_url};
-use super::openers::{Placement, forget_openers, joined_with_current, new_tab_placement, switch_keeps_openers};
 use super::page_session::{has_page, loaded_page, navigation_of, renavigated, wake_of, with_wake};
 use super::pending_siblings::{self as sib, AppUrlAction};
 use super::tabs::{Close, activate_in, closing_tabs, with_new_tab};
-use super::{NewTabOptions, NewTabOptionsAdoptId, NewTabOptionsSnapshot, UpdateLivePatch, UpdateTabPatch};
+use super::{
+    NewTabOptions, NewTabOptionsAdoptId, NewTabOptionsSnapshot, UpdateLivePatch, UpdateTabPatch,
+};
 use crate::browser::{
-    BrowserState, Tab, TabPage, WindowKind, active_tab_id, navigation_to, pin_section, snapshot_tab,
-    view_tab_ids,
+    BrowserState, Tab, TabPage, WindowKind, active_tab_id, navigation_to, pin_section,
+    snapshot_tab, view_tab_ids,
 };
 use crate::kernel::{Effects, Number};
 
 fn tab_section(s: &BrowserState, id: &str) -> Vec<String> {
-    let Some(tab) = s.tabs.get(id) else { return vec![] };
-    let Some(w) = s.windows.get(&tab.window_id) else { return vec![] };
+    let Some(tab) = s.tabs.get(id) else {
+        return vec![];
+    };
+    let Some(w) = s.windows.get(&tab.window_id) else {
+        return vec![];
+    };
     w.tab_ids
         .iter()
         .filter(|t| {
@@ -57,18 +65,39 @@ fn truthy(s: &Option<String>) -> bool {
 }
 
 /// `newTab`: the id of the new tab, or empty when none opened.
-pub fn new_tab(s: &mut BrowserState, fx: &mut Effects, window_id: &str, o: &NewTabOptions) -> String {
+pub fn new_tab(
+    s: &mut BrowserState,
+    fx: &mut Effects,
+    window_id: &str,
+    o: &NewTabOptions,
+) -> String {
     let flag = |b: Option<bool>| b == Some(true);
-    let home = if flag(o.new_tab_command) && !truthy(&o.url) && o.adopt_id.is_none() && !flag(o.gated) {
-        sib::custom_new_tab_url(&s.settings)
-    } else {
-        None
-    };
+    let home =
+        if flag(o.new_tab_command) && !truthy(&o.url) && o.adopt_id.is_none() && !flag(o.gated) {
+            sib::custom_new_tab_url(&s.settings)
+        } else {
+            None
+        };
     if let Some(home) = home {
-        return new_tab(s, fx, window_id, &NewTabOptions { url: Some(home), ..o.clone() });
+        return new_tab(
+            s,
+            fx,
+            window_id,
+            &NewTabOptions {
+                url: Some(home),
+                ..o.clone()
+            },
+        );
     }
-    if let Some(small) = s.windows.get(window_id).filter(|w| w.kind == WindowKind::Small && !w.tab_ids.is_empty()) {
-        let profile_id = o.profile_id.clone().unwrap_or_else(|| small.profile_id.clone());
+    if let Some(small) = s
+        .windows
+        .get(window_id)
+        .filter(|w| w.kind == WindowKind::Small && !w.tab_ids.is_empty())
+    {
+        let profile_id = o
+            .profile_id
+            .clone()
+            .unwrap_or_else(|| small.profile_id.clone());
         let Some(main) = sib::main_window_for(s, &profile_id) else {
             let adopt = super::tabs::adopt_string(o.adopt_id.as_ref()).or_else(|| {
                 o.wake_adopt_id.as_ref().map(|w| match w {
@@ -240,14 +269,24 @@ pub fn cycle(s: &mut BrowserState, window_id: &str, delta: i64) {
         .and_then(|w| w.active_tab_ids.get(&w.profile_id))
         .cloned()
         .unwrap_or_default();
-    let i = view.iter().position(|x| *x == active).map_or(-1, |i| i as i64);
+    let i = view
+        .iter()
+        .position(|x| *x == active)
+        .map_or(-1, |i| i as i64);
     let len = view.len() as i64;
     let id = view[(i + delta + len).rem_euclid(len) as usize].clone();
     activate(s, &id);
 }
 
 /// `navigate`.
-pub fn navigate(s: &mut BrowserState, fx: &mut Effects, id: &str, input: &str, user_initiated: bool, gated: bool) {
+pub fn navigate(
+    s: &mut BrowserState,
+    fx: &mut Effects,
+    id: &str,
+    input: &str,
+    user_initiated: bool,
+    gated: bool,
+) {
     let copy = s.tabs.get(id).cloned();
     let holder = copy
         .as_ref()
@@ -268,7 +307,9 @@ pub fn navigate(s: &mut BrowserState, fx: &mut Effects, id: &str, input: &str, u
         return;
     }
     let url = sib::resolve_typed(&s.settings, input);
-    let Some(tab) = s.tabs.get(id).cloned() else { return };
+    let Some(tab) = s.tabs.get(id).cloned() else {
+        return;
+    };
     if url.is_empty() {
         return;
     }
@@ -279,7 +320,11 @@ pub fn navigate(s: &mut BrowserState, fx: &mut Effects, id: &str, input: &str, u
     } else {
         cancel_opening(&key);
     }
-    let panel_open = |s: &BrowserState| s.window_ui.get(&tab.window_id).is_some_and(|ui| ui.panel.open);
+    let panel_open = |s: &BrowserState| {
+        s.window_ui
+            .get(&tab.window_id)
+            .is_some_and(|ui| ui.panel.open)
+    };
     if open_outside_tab(s, fx, &url, &tab.window_id) {
         if panel_open(s) {
             sib::close_panel(s, &tab.window_id);
@@ -329,19 +374,26 @@ pub fn navigate(s: &mut BrowserState, fx: &mut Effects, id: &str, input: &str, u
 /// `{ ...tab, ...patch }` for an `UpdateTabPatch`.
 fn patched(tab: &Tab, patch: &UpdateTabPatch) -> Tab {
     let mut value = serde_json::to_value(tab).expect("a tab is JSON");
-    if let (Some(fields), serde_json::Value::Object(over)) =
-        (value.as_object_mut(), serde_json::to_value(patch).expect("a patch is JSON"))
-    {
+    if let (Some(fields), serde_json::Value::Object(over)) = (
+        value.as_object_mut(),
+        serde_json::to_value(patch).expect("a patch is JSON"),
+    ) {
         fields.extend(over);
     }
     serde_json::from_value(value).unwrap_or_else(|_| tab.clone())
 }
 
 /// `updateTab`.
-pub fn update_tab(s: &mut BrowserState, id: &str, patch: &UpdateTabPatch, live: Option<&UpdateLivePatch>) {
+pub fn update_tab(
+    s: &mut BrowserState,
+    id: &str,
+    patch: &UpdateTabPatch,
+    live: Option<&UpdateLivePatch>,
+) {
     let Some(tab) = s.tabs.get(id) else { return };
     let url = patch.url.as_deref();
-    let supersedes = wake_of(Some(tab)).is_some() && patch.page.is_none() && url.is_some_and(|u| u != tab.url);
+    let supersedes =
+        wake_of(Some(tab)).is_some() && patch.page.is_none() && url.is_some_and(|u| u != tab.url);
     let base = match url {
         Some(u) if u != tab.url => sib::on_url_change(s, tab, u),
         _ => tab.clone(),
@@ -395,7 +447,9 @@ pub fn toggle_pin(s: &mut BrowserState, id: &str) {
 /// `moveTab`.
 pub fn move_tab(s: &mut BrowserState, id: &str, to_index: f64) {
     let Some(tab) = s.tabs.get(id) else { return };
-    let Some(w) = s.windows.get(&tab.window_id) else { return };
+    let Some(w) = s.windows.get(&tab.window_id) else {
+        return;
+    };
     let section = tab_section(s, id);
     let mut moved: Vec<String> = section.iter().filter(|t| *t != id).cloned().collect();
     let at = (to_index.max(0.0) as usize).min(moved.len());

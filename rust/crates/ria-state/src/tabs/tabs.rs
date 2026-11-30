@@ -60,7 +60,9 @@ pub fn close_kind(s: &BrowserState, tab_id: &str) -> CloseKind {
 
 /// `openPages`.
 pub fn open_pages(s: &BrowserState, tab_id: &str) -> Vec<String> {
-    let Some(t) = s.tabs.get(tab_id) else { return vec![] };
+    let Some(t) = s.tabs.get(tab_id) else {
+        return vec![];
+    };
     if has_own_or_shared_page(t) {
         return vec![tab_id.to_owned()];
     }
@@ -107,7 +109,11 @@ fn without_top_apps(s: &BrowserState, ids: Vec<String>) -> Vec<String> {
     if !s.settings.keep_top_apps_running {
         return ids;
     }
-    let others: Vec<String> = ids.iter().filter(|id| !kept_with_top_app(s, id)).cloned().collect();
+    let others: Vec<String> = ids
+        .iter()
+        .filter(|id| !kept_with_top_app(s, id))
+        .cloned()
+        .collect();
     if others.is_empty() { ids } else { others }
 }
 
@@ -119,7 +125,12 @@ fn window_ids(s: &BrowserState) -> Vec<String> {
         .filter(|id| s.windows.contains_key(*id))
         .cloned()
         .collect();
-    let mut rest: Vec<String> = s.windows.keys().filter(|id| !ids.contains(id)).cloned().collect();
+    let mut rest: Vec<String> = s
+        .windows
+        .keys()
+        .filter(|id| !ids.contains(id))
+        .cloned()
+        .collect();
     rest.sort();
     ids.extend(rest);
     ids
@@ -134,7 +145,11 @@ pub fn closing_tabs(s: BrowserState, ids: &[String], o: Close) -> (BrowserState,
             next = sib::without_peek(next, &source);
         }
     }
-    let asked: Vec<String> = ids.iter().filter(|id| next.tabs.contains_key(*id)).cloned().collect();
+    let asked: Vec<String> = ids
+        .iter()
+        .filter(|id| next.tabs.contains_key(*id))
+        .cloned()
+        .collect();
     next = unload_pinned_tabs(next, &asked, keep_top_apps);
     let gone: Vec<String> = asked
         .iter()
@@ -145,7 +160,11 @@ pub fn closing_tabs(s: BrowserState, ids: &[String], o: Close) -> (BrowserState,
     let mut closed_windows: Vec<String> = vec![];
     for wid in window_ids(&next) {
         let view = view_tab_ids(&next, &wid, None);
-        let shown: Vec<String> = view.iter().filter(|id| gone_ids.contains(id)).cloned().collect();
+        let shown: Vec<String> = view
+            .iter()
+            .filter(|id| gone_ids.contains(id))
+            .cloned()
+            .collect();
         let kept_running = keep_top_apps
             && view
                 .iter()
@@ -158,7 +177,10 @@ pub fn closing_tabs(s: BrowserState, ids: &[String], o: Close) -> (BrowserState,
         if shown.is_empty() || !all_go {
             continue;
         }
-        let keeps_window = (kept_running && !shown.iter().all(|id| sib::is_empty_card_tab(&next, &next.tabs[id])))
+        let keeps_window = (kept_running
+            && !shown
+                .iter()
+                .all(|id| sib::is_empty_card_tab(&next, &next.tabs[id])))
             || !o.last_closes_window
             || {
                 let probe = if shown.len() > 1 {
@@ -191,7 +213,9 @@ fn pinned_insertion_index(s: &BrowserState, w: &BrowserWindow) -> usize {
 /// `apply(s, activated(s, id, shareLivePins))`.
 pub fn activate_in(s: &mut BrowserState, id: &str, share_live_pins: bool) {
     let Some(tab) = s.tabs.get(id) else { return };
-    let Some(w) = s.windows.get(&tab.window_id) else { return };
+    let Some(w) = s.windows.get(&tab.window_id) else {
+        return;
+    };
     if sib::is_peek_tab(s, id) {
         return;
     }
@@ -201,7 +225,8 @@ pub fn activate_in(s: &mut BrowserState, id: &str, share_live_pins: bool) {
     } else {
         None
     };
-    let frozen = lazy && (holder.is_some() || matches!(tab.page, crate::browser::TabPage::Frozen { .. }));
+    let frozen =
+        lazy && (holder.is_some() || matches!(tab.page, crate::browser::TabPage::Frozen { .. }));
     let mut next_tab = Tab {
         unseen: None,
         last_active_at: Number(now()),
@@ -222,7 +247,9 @@ pub fn activate_in(s: &mut BrowserState, id: &str, share_live_pins: bool) {
     if w.kind != WindowKind::Private {
         window.profile_id = tab.profile_id.clone();
     }
-    window.active_tab_ids.insert(tab.profile_id.clone(), id.to_owned());
+    window
+        .active_tab_ids
+        .insert(tab.profile_id.clone(), id.to_owned());
     let groups = sib::with_shown_tab(&s.groups, id);
     let wid = w.id.clone();
     s.tabs.insert(id.to_owned(), next_tab);
@@ -241,7 +268,11 @@ pub fn activate_in(s: &mut BrowserState, id: &str, share_live_pins: bool) {
 
 /// `removeTabs`.
 pub fn remove_tabs(s: BrowserState, ids: &[String], record: bool) -> BrowserState {
-    let gone: HashSet<String> = ids.iter().filter(|id| s.tabs.contains_key(*id)).cloned().collect();
+    let gone: HashSet<String> = ids
+        .iter()
+        .filter(|id| s.tabs.contains_key(*id))
+        .cloned()
+        .collect();
     if gone.is_empty() {
         return s;
     }
@@ -272,7 +303,12 @@ pub fn remove_tabs(s: BrowserState, ids: &[String], record: bool) -> BrowserStat
                 closed.push(entry);
             }
         }
-        let tab_ids: Vec<String> = w.tab_ids.iter().filter(|id| !gone.contains(*id)).cloned().collect();
+        let tab_ids: Vec<String> = w
+            .tab_ids
+            .iter()
+            .filter(|id| !gone.contains(*id))
+            .cloned()
+            .collect();
         if tab_ids.is_empty() {
             removed_windows.push(wid.clone());
             windows.remove(&wid);
@@ -291,8 +327,17 @@ pub fn remove_tabs(s: BrowserState, ids: &[String], record: bool) -> BrowserStat
                 .filter(|id| s.tabs.get(*id).is_some_and(|t| &t.profile_id == profile_id))
                 .cloned()
                 .collect();
-            let left = without_top_apps(&s, before.iter().filter(|id| !gone.contains(*id)).cloned().collect());
-            match other_pane(&s, active_id, &gone).or_else(|| close_successor(&s, active_id, &before, &left)) {
+            let left = without_top_apps(
+                &s,
+                before
+                    .iter()
+                    .filter(|id| !gone.contains(*id))
+                    .cloned()
+                    .collect(),
+            );
+            match other_pane(&s, active_id, &gone)
+                .or_else(|| close_successor(&s, active_id, &before, &left))
+            {
                 Some(next) => {
                     active_tab_ids.insert(profile_id.clone(), next);
                 }
@@ -345,8 +390,12 @@ pub fn remove_tabs(s: BrowserState, ids: &[String], record: bool) -> BrowserStat
     };
     for wid in window_ids(&next) {
         let w = &next.windows[&wid];
-        let Some(id) = w.active_tab_ids.get(&w.profile_id).cloned() else { continue };
-        let Some(t) = next.tabs.get(&id) else { continue };
+        let Some(id) = w.active_tab_ids.get(&w.profile_id).cloned() else {
+            continue;
+        };
+        let Some(t) = next.tabs.get(&id) else {
+            continue;
+        };
         let was = s.windows[&wid].active_tab_ids.get(&w.profile_id);
         if needs_page(t) || was != Some(&id) {
             activate_in(&mut next, &id, true);
@@ -385,24 +434,51 @@ fn adopt_orphans(
 }
 
 /// `unloadPinnedTabs`.
-pub fn unload_pinned_tabs(s: BrowserState, requested: &[String], keep_top_apps: bool) -> BrowserState {
+pub fn unload_pinned_tabs(
+    s: BrowserState,
+    requested: &[String],
+    keep_top_apps: bool,
+) -> BrowserState {
     let asked: Vec<String> = requested
         .iter()
         .filter(|id| in_pinned_container(&s.tabs, &s.groups, id))
         .cloned()
         .collect();
-    let with_top_app = |id: &str| pinned_panes(&s, &[id.to_owned()]).iter().any(|p| is_top_app(s.tabs.get(p)));
+    let with_top_app = |id: &str| {
+        pinned_panes(&s, &[id.to_owned()])
+            .iter()
+            .any(|p| is_top_app(s.tabs.get(p)))
+    };
     let switched_away: Vec<String> = if keep_top_apps {
-        pinned_panes(&s, &asked.iter().filter(|id| with_top_app(id)).cloned().collect::<Vec<_>>())
+        pinned_panes(
+            &s,
+            &asked
+                .iter()
+                .filter(|id| with_top_app(id))
+                .cloned()
+                .collect::<Vec<_>>(),
+        )
     } else {
         vec![]
     };
     let leaving: HashSet<&String> = switched_away.iter().collect();
     let ids = sib::with_shared_family(
         &s,
-        pinned_panes(&s, &asked.iter().filter(|id| !leaving.contains(id)).cloned().collect::<Vec<_>>()),
+        pinned_panes(
+            &s,
+            &asked
+                .iter()
+                .filter(|id| !leaving.contains(id))
+                .cloned()
+                .collect::<Vec<_>>(),
+        ),
     );
-    let closing: HashSet<String> = requested.iter().chain(&ids).chain(&switched_away).cloned().collect();
+    let closing: HashSet<String> = requested
+        .iter()
+        .chain(&ids)
+        .chain(&switched_away)
+        .cloned()
+        .collect();
     let unloading: Vec<String> = ids
         .iter()
         .filter(|id| {
@@ -446,7 +522,13 @@ pub fn unload_pinned_tabs(s: BrowserState, requested: &[String], keep_top_apps: 
         } else {
             None
         };
-        tabs.insert(id.clone(), Tab { page: with_wake(ASLEEP, pending), ..back });
+        tabs.insert(
+            id.clone(),
+            Tab {
+                page: with_wake(ASLEEP, pending),
+                ..back
+            },
+        );
     }
     let mut find = s.find.clone();
     find.retain(|id, _| !unloaded.contains(id));
@@ -518,13 +600,18 @@ pub fn unload_pinned_tabs(s: BrowserState, requested: &[String], keep_top_apps: 
 
 /// `{ ...t, ...backToPin(s, t) }`.
 fn back_to_pin(s: &BrowserState, t: &Tab) -> Tab {
-    let Some(home) = t.pinned_url.as_deref() else { return t.clone() };
+    let Some(home) = t.pinned_url.as_deref() else {
+        return t.clone();
+    };
     if home.is_empty() || t.url.is_empty() || same_page(&t.url, home) {
         return t.clone();
     }
     let mut next = sib::on_url_change(s, t, home);
     next.url = home.to_owned();
-    if let Some(entry) = sib::history_of(s, &t.profile_id).into_iter().find(|h| same_page(&h.url, home)) {
+    if let Some(entry) = sib::history_of(s, &t.profile_id)
+        .into_iter()
+        .find(|h| same_page(&h.url, home))
+    {
         next.title = entry.title;
         next.favicon = entry.favicon.or_else(|| t.favicon.clone());
     }
@@ -538,7 +625,12 @@ fn most_recent(s: &BrowserState, pool: impl Iterator<Item = String>) -> Option<S
     })
 }
 
-fn last_regular_tab(s: &BrowserState, w: &BrowserWindow, id: &str, closing: &HashSet<String>) -> Option<String> {
+fn last_regular_tab(
+    s: &BrowserState,
+    w: &BrowserWindow,
+    id: &str,
+    closing: &HashSet<String>,
+) -> Option<String> {
     let profile_id = &s.tabs[id].profile_id;
     let candidates: Vec<String> = w
         .tab_ids
@@ -555,7 +647,10 @@ fn last_regular_tab(s: &BrowserState, w: &BrowserWindow, id: &str, closing: &Has
         .into_iter()
         .filter(|t| candidates.contains(t))
         .collect();
-    most_recent(s, if panes.is_empty() { candidates } else { panes }.into_iter())
+    most_recent(
+        s,
+        if panes.is_empty() { candidates } else { panes }.into_iter(),
+    )
 }
 
 fn last_live_pinned_tab(
@@ -607,7 +702,9 @@ fn tab_pin(pin: &NewTabOptionsSnapshotPin) -> TabPin {
 
 /// `withNewTab`: the new state and the id of the new tab (empty when the window is gone).
 pub fn with_new_tab(s: BrowserState, window_id: &str, o: &NewTabOptions) -> (BrowserState, String) {
-    let Some(w) = s.windows.get(window_id) else { return (s, String::new()) };
+    let Some(w) = s.windows.get(window_id) else {
+        return (s, String::new());
+    };
     let profile_id = match &o.profile_id {
         _ if w.kind == WindowKind::Private => w.profile_id.clone(),
         Some(p) if s.profiles.contains_key(p) => p.clone(),
@@ -685,13 +782,17 @@ pub fn with_new_tab(s: BrowserState, window_id: &str, o: &NewTabOptions) -> (Bro
 pub fn adopt_string(id: Option<&super::NewTabOptionsAdoptId>) -> Option<String> {
     use super::NewTabOptionsAdoptId as A;
     id.map(|a| match a {
-        A::Other0(s) | A::Other1(s) | A::Other2(s) | A::Other3(s) | A::Other4(s) | A::Other5(s) => s.clone(),
+        A::Other0(s) | A::Other1(s) | A::Other2(s) | A::Other3(s) | A::Other4(s) | A::Other5(s) => {
+            s.clone()
+        }
     })
 }
 
 fn wake_string(id: Option<&super::NewTabOptionsWakeAdoptId>) -> Option<String> {
     use super::NewTabOptionsWakeAdoptId as A;
     id.map(|a| match a {
-        A::Other0(s) | A::Other1(s) | A::Other2(s) | A::Other3(s) | A::Other4(s) | A::Other5(s) => s.clone(),
+        A::Other0(s) | A::Other1(s) | A::Other2(s) | A::Other3(s) | A::Other4(s) | A::Other5(s) => {
+            s.clone()
+        }
     })
 }
