@@ -403,7 +403,7 @@ pub fn update_tab(
         next.page = with_wake(tab.page.clone(), None);
     }
     if let Some(live) = live {
-        sib::stage_live(id, live);
+        super::live::stage_live(s, id, live);
     }
     if next != *tab {
         s.tabs.insert(id.to_owned(), next);
@@ -411,8 +411,8 @@ pub fn update_tab(
 }
 
 /// `updateLive`.
-pub fn update_live(id: &str, patch: &UpdateLivePatch) {
-    sib::set_live(id, patch);
+pub fn update_live(s: &BrowserState, id: &str, patch: &UpdateLivePatch) {
+    super::live::set_live(s, id, patch);
 }
 
 /// `duplicateTab`: the id of the copy.

@@ -9,6 +9,7 @@
 
 use serde::{Deserialize, Serialize};
 
+use crate::browser::BrowserState;
 #[allow(unused_imports)]
 use crate::kernel::Number;
 use crate::kernel::{AppState, Effects};
@@ -16,6 +17,10 @@ use crate::kernel::{AppState, Effects};
 // shortcut: helpers for tabs sub-PRs 2-4 and sibling stubs are not all called yet; drop the allows as those merge.
 #[allow(dead_code)]
 mod adopt_ids;
+#[allow(dead_code)]
+mod live;
+#[allow(dead_code)]
+mod mute;
 #[allow(dead_code)]
 mod openers;
 #[allow(dead_code)]
@@ -1143,10 +1148,39 @@ pub enum Action {
     },
 }
 
-/// Applies `action` to `app`. Sub-PR 1 of slice 2.8 (#490) writes the core tab actions; the rest stay pending.
+/// Applies `action` to `app`. Sub-PRs 1 and 2 of slice 2.8 (#490) write the core, mute and live tab actions; the rest
+/// stay pending.
 pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
     let int = |n: Number| n.0 as i64;
-    world::with(app, |s| match action {
+    let muted_sites = world::with(app, |s| {
+        let prev = s.tabs.clone();
+        let muted_sites = run(s, action, fx, int);
+        mute::forget_closed_window_mutes(s);
+        live::after_tabs_change(s, &prev);
+        live::drain_live();
+        muted_sites
+    });
+    if let Some(sites) = muted_sites {
+        let patch =
+            crate::settings::OrderedPatch(vec![("mutedSites".into(), serde_json::json!(sites))]);
+        let update = crate::settings::Action::UpdateSettings {
+            patch,
+            options: None,
+        };
+        crate::settings::apply(app, update, fx);
+    }
+}
+
+/// One tabs action on the gathered state; `Some(mutedSites)` when `setSiteMuted` must write the setting.
+fn run(
+    s: &mut BrowserState,
+    action: Action,
+    fx: &mut Effects,
+    int: impl Fn(Number) -> i64,
+) -> Option<Vec<String>> {
+    match action {
+        Action::SetMuted { ids, muted } => mute::set_muted(s, &ids, muted),
+        Action::SetSiteMuted { tab_id, muted } => return mute::set_site_muted(s, &tab_id, muted),
         Action::NewTab { window_id, options } => {
             slice::new_tab(s, fx, &window_id, &options.unwrap_or_default());
         }
@@ -1171,7 +1205,7 @@ pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
             slice::navigate(s, fx, &id, &input, user, o.gated == Some(true));
         }
         Action::UpdateTab { id, patch, live } => slice::update_tab(s, &id, &patch, live.as_ref()),
-        Action::UpdateLive { id, patch } => slice::update_live(&id, &patch),
+        Action::UpdateLive { id, patch } => slice::update_live(s, &id, &patch),
         Action::DuplicateTab { id } => {
             slice::duplicate_tab(s, &id);
         }
@@ -1179,5 +1213,6 @@ pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
         Action::MoveTab { id, to_index } => slice::move_tab(s, &id, to_index.0),
         Action::MoveTabBy { id, delta } => slice::move_tab_by(s, &id, int(delta)),
         other => todo!("slice 2.8 tabs sub-PRs 2-4: {other:?}"),
-    });
+    }
+    None
 }

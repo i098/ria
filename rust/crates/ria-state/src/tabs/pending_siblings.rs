@@ -254,13 +254,3 @@ pub fn step_and_drop(s: &mut BrowserState, id: &str, delta: i64) {
 pub fn start_navigation(tab_id: &str, navigation: &Navigation) {
     todo!("engine slice: startNavigation")
 }
-
-// shortcut: stub for tabs::stageLive + drainLive (Ardia tabs/tabLive.ts), replace with the real call when tabs sub-PR 2 merges
-pub fn stage_live(tab_id: &str, patch: &super::UpdateLivePatch) {
-    todo!("tabs sub-PR 2: stageLive")
-}
-
-// shortcut: stub for tabs::setLive (Ardia tabs/tabLive.ts), replace with the real call when tabs sub-PR 2 merges
-pub fn set_live(tab_id: &str, patch: &super::UpdateLivePatch) {
-    todo!("tabs sub-PR 2: setLive")
-}
