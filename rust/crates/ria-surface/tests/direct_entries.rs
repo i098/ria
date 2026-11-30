@@ -136,6 +136,7 @@ mod mac {
             overlay: overlay_spec,
             page_slot: "page",
             text_snapshot: |_| None,
+            sync: |_, _| None,
         };
         let queue = ActionQueue::new();
         let host = WindowHost::new(&root, state.clone(), spec, queue.clone())

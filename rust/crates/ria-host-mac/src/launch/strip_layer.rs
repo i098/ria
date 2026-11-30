@@ -56,7 +56,7 @@ use ria_ui::route::Route;
 use ria_ui::tabstrip::chips::tokens::{CHIP_PAD_RIGHT, GAP as CHIP_GAP, ITEM_HEIGHT, MAX_CHIP};
 use ria_ui::ui::theme::icon_button;
 use ria_ui::windows::{Kind, WindowKind};
-use rune::{AppSpec, Cx, El, TextEdit, col};
+use rune::{AppSpec, Cx, El, Runtime, TextEdit, col, el};
 
 use crate::core::bindings::{Tab, Window};
 use crate::tabs::ardia_tab_strip::StripCommandResult;
@@ -196,6 +196,10 @@ struct ChromeState {
     strip: Shared,
     address: TextEdit,
     ui: Ui,
+    /// The overlay layer's copy holds the `ui` while a floating overlay shows (issue #533).
+    owns: bool,
+    /// The chrome rects that the floating overlays place themselves by, for the overlay layer's copy.
+    anchors: Vec<(&'static str, [f32; 4])>,
 }
 
 /// The live tab list of the window as the `Tabs` provider (#490): the strip and the sidebar read the rows through
@@ -231,6 +235,8 @@ impl ChromeState {
             strip,
             address: TextEdit::default(),
             ui,
+            owns: false,
+            anchors: Vec::new(),
         }
     }
 
@@ -515,14 +521,69 @@ fn show_new_tab(router: &mut Router, url: &str) {
     }
 }
 
-/// The overlay layer over the page: the open context menu, which the native page would cover in the chrome layer.
-fn overlay(_: &ChromeState, cx: &mut Cx<ChromeState>) -> El {
+/// The overlay layer over the page: the floating overlays, such as the command bar, and the open context menu, which
+/// the native page would cover in the chrome layer.
+fn overlay(state: &ChromeState, cx: &mut Cx<ChromeState>) -> El {
     let [w, h] = cx.layout_size("overlay").unwrap_or([1360.0, 860.0]);
+    let dark = cx.system_dark();
+    let shown = state.owns.then(|| ria_ui::shell::overlay(state, dark, cx));
+    // Empty copies of the chrome elements that the overlays read with `Cx::layout`.
+    let anchors = state
+        .anchors
+        .iter()
+        .map(|&(key, [x, y, w, h])| el().key(key).absolute(x, y).size(w, h));
     col()
         .key("overlay")
         .w_full()
         .h_full()
+        .children(anchors)
+        .children(shown)
         .children(ria_ui::menus::popup::popup::<ChromeState>([0.0, 0.0, w, h]))
+}
+
+/// Move the `ui` to the overlay layer while a floating overlay shows, and back when the last one closes, so the
+/// native page does not clip it to the toolbar (issue #533). The layer that holds the `ui` takes the input.
+fn sync(chrome: &mut Runtime<ChromeState>, overlay: &mut Runtime<ChromeState>) -> Option<bool> {
+    let anchors: Vec<_> = ["window", ria_ui::shell::URL_FIELD, "card"]
+        .into_iter()
+        .filter_map(|key| Some((key, chrome.presented(key)?.0)))
+        .collect();
+    let moved = move_ui(&mut chrome.state, &mut overlay.state);
+    if overlay.state.owns && overlay.state.anchors != anchors {
+        overlay.state.anchors = anchors;
+        return moved.or(Some(true));
+    }
+    moved
+}
+
+fn move_ui(chrome: &mut ChromeState, overlay: &mut ChromeState) -> Option<bool> {
+    // Only the browser window has a native page over its chrome.
+    let floats =
+        |ui: &Ui| ui.kind == WindowKind::Browser && ui.overlays.iter().any(ria_ui::shell::floats);
+    if floats(&chrome.ui) {
+        // A route that the chrome opened, such as Cmd+L from the menu, joins the overlay's routes.
+        if overlay.owns {
+            for route in chrome
+                .ui
+                .overlays
+                .iter()
+                .filter(|r| ria_ui::shell::floats(r))
+            {
+                overlay.ui.open(route.clone());
+            }
+        } else {
+            overlay.ui = chrome.ui.clone();
+            overlay.owns = true;
+        }
+        chrome.ui.overlays.retain(|r| !ria_ui::shell::floats(r));
+        return Some(true);
+    }
+    if overlay.owns && !floats(&overlay.ui) {
+        chrome.ui = overlay.ui.clone();
+        overlay.owns = false;
+        return Some(false);
+    }
+    None
 }
 
 /// The Rune layers of a window: the `ria-ui` shell over the page slot, and the overlay layer of the context menus.
@@ -546,6 +607,7 @@ fn spec() -> WindowSpec<ChromeState> {
         page_slot: PAGE_SLOT,
         // shortcut: no IME reconversion in the address field, upgrade with the Rune UI text fields (phase 4).
         text_snapshot: |_| None,
+        sync,
     }
 }
 

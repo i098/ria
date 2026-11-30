@@ -40,6 +40,9 @@ pub struct WindowSpec<S: 'static> {
     pub page_slot: &'static str,
     /// Returns the text AppKit can query for reconversion, if a field has focus.
     pub text_snapshot: TextSnapshot<S>,
+    /// Runs before each frame on the chrome's and the overlay's runtimes. It moves content between the layers and
+    /// returns whether the overlay must show for it, or None when it changed nothing.
+    pub sync: fn(chrome: &mut Runtime<S>, overlay: &mut Runtime<S>) -> Option<bool>,
 }
 
 /// Owns the native root, the two Rune hosts and a single display link.
@@ -113,6 +116,9 @@ impl<S: 'static> WindowHost<S> {
             tick_pending: Cell::new(false),
             presentation_time: Cell::new(None),
             settings: Cell::new(settings),
+            sync: spec.sync,
+            menu_shown: Cell::new(false),
+            synced_shown: Cell::new(false),
         });
         core.update_ax_order();
         container.addSubview(&core.root);
@@ -183,11 +189,8 @@ impl<S: 'static> WindowHost<S> {
 
     /// Hides and stops drawing the overlay when there is no overlay content.
     pub fn set_overlay_visible(&self, visible: bool) {
-        self.core.overlay.view.setHidden(!visible);
-        if visible {
-            self.core.overlay.invalidate();
-        }
-        self.core.update_ax_order();
+        self.core.menu_shown.set(visible);
+        self.core.show_overlay();
     }
 
     /// Marks each runtime whose input state changed during the application's drain.
@@ -240,9 +243,55 @@ struct WindowCore<S: 'static> {
     tick_pending: Cell<bool>,
     presentation_time: Cell<Option<f64>>,
     settings: Cell<Settings>,
+    sync: fn(&mut Runtime<S>, &mut Runtime<S>) -> Option<bool>,
+    /// The overlay shows for `set_overlay_visible`, for `sync`, or for both.
+    menu_shown: Cell<bool>,
+    synced_shown: Cell<bool>,
 }
 
 impl<S: 'static> WindowCore<S> {
+    fn show_overlay(&self) {
+        let visible = self.menu_shown.get() || self.synced_shown.get();
+        self.overlay.view.setHidden(!visible);
+        if visible {
+            self.overlay.invalidate();
+        }
+        self.update_ax_order();
+    }
+
+    /// Runs `WindowSpec::sync`. Content that moved to the overlay takes the keyboard with it, and gives it back.
+    fn sync(&self) {
+        let shown = {
+            let (Ok(mut chrome), Ok(mut overlay)) = (
+                self.chrome.entry.rune.try_borrow_mut(),
+                self.overlay.entry.rune.try_borrow_mut(),
+            ) else {
+                return;
+            };
+            let (Some(chrome), Some(overlay)) = (chrome.as_mut(), overlay.as_mut()) else {
+                return;
+            };
+            let Some(shown) = (self.sync)(chrome.runtime_mut(), overlay.runtime_mut()) else {
+                return;
+            };
+            shown
+        };
+        self.chrome.invalidate();
+        self.overlay.invalidate();
+        if self.synced_shown.replace(shown) == shown {
+            return;
+        }
+        self.show_overlay();
+        if let Some(window) = self.root.window() {
+            let view: &NSView = if shown {
+                &self.overlay.view
+            } else {
+                &self.chrome.view
+            };
+            window.makeFirstResponder(Some(view));
+        }
+    }
+
     fn enqueue_tick(self: &Rc<Self>, time: f64) {
         if self.tick_pending.replace(true) {
             return;
@@ -265,6 +314,7 @@ impl<S: 'static> WindowCore<S> {
         }
         self.chrome.resize();
         self.overlay.resize();
+        self.sync();
         if self.chrome.frame("Browser chrome") {
             self.place_page(self.chrome.slot(self.page_slot));
         }
