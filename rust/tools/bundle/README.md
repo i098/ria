@@ -10,6 +10,7 @@ rust/tools/bundle/bundle-mac.sh
 The command fetches the pinned Chromium engine and builds `ria-app` with Blaze.
 It puts `Ria.app` and the disk image `Ria.dmg` in a new directory under `${TMPDIR:-/tmp}`.
 It does not install or replace an application.
+It replaces the build paths in the `ria-app` binary with underscores of the same length, so the bundle names no local folder or user.
 
 To install, open `Ria.dmg` and drag Ria to Applications, or copy `Ria.app` anywhere.
 Ria then starts by a double click, with no environment variables, and uses the normal Ria profile.
@@ -24,11 +25,11 @@ Remove the new directory after you quit Ria if you no longer need the bundle or 
 From a pushed commit on the same Mac, with `gh` signed in:
 
 ```sh
-rust/tools/bundle/release-mac.sh
+rust/tools/bundle/release-mac.sh [tag]
 ```
 
-It builds the bundle and creates the draft prerelease `mac-<commit>` with the asset `Ria-mac-arm64-<commit>.dmg`.
-The release notes give the signature and the one-line command that opens the app.
+It builds the bundle and creates the public prerelease `<tag>` with the asset `Ria-<tag>-mac-arm64.dmg`. The default tag is `mac-<commit>`.
+The release notes give the kind of signature and the one-line command that opens the app. Edit them on GitHub to add what works and what does not.
 GitHub Actions cannot do this: the build needs the patched Blaze ([setup](../../../setup.md)).
 
 ## Signing limits

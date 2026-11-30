@@ -1,6 +1,6 @@
 #!/bin/bash
-# Build Ria.app and Ria.dmg from the current checkout and attach the disk image to a draft GitHub prerelease.
-# Run on an Apple silicon Mac from a checkout that has the commit pushed.
+# Build Ria.app and Ria.dmg from the current checkout and publish the disk image as a GitHub prerelease.
+# Run on an Apple silicon Mac from a checkout that has the commit pushed. Usage: release-mac.sh [tag]
 set -euo pipefail
 
 die() { printf '%s\n' "$*" >&2; exit 1; }
@@ -14,14 +14,14 @@ git -C "$here" branch -r --contains "$sha" | grep -q . || die 'Push this commit 
 out=$("$here/bundle-mac.sh")
 printf '%s\n' "$out"
 dmg=$(sed -n 's/^Disk image: //p' <<<"$out")
-identity=$(sed -n 's/^Signed: //p' <<<"$out")
+[[ $(sed -n 's/^Signed: //p' <<<"$out") == - ]] && signature='an ad hoc signature' || signature='a developer identity'
 [[ -f "$dmg" ]] || die 'bundle-mac.sh printed no disk image path.'
 
-tag="mac-${sha:0:9}"
-asset="$(dirname "$dmg")/Ria-mac-arm64-${sha:0:9}.dmg"
+tag=${1:-mac-${sha:0:9}}
+asset="$(dirname "$dmg")/Ria-$tag-mac-arm64.dmg"
 mv "$dmg" "$asset"
-gh release create "$tag" "$asset" --draft --prerelease --target "$sha" --title "Ria for Mac ${sha:0:9}" \
-  --notes "Ria.app built from $sha, signed with \`$identity\` (\`-\` is ad hoc), not notarized. Apple silicon only.
+gh release create "$tag" "$asset" --prerelease --target "$sha" --title "Ria $tag for Mac" \
+  --notes "Ria.app built from $sha, signed with $signature, not notarized. Apple silicon only.
 Open the disk image, drag Ria to Applications, then run once in Terminal:
 \`xattr -dr com.apple.quarantine /Applications/Ria.app && open /Applications/Ria.app\`"
 rm -rf "$(dirname "$dmg")"

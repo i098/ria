@@ -2,7 +2,7 @@
 
 A native Rust and [Rune](https://github.com/anomalyco/rune) port of the [Ardia](https://github.com/ardia-browser/ardia) browser for macOS.
 
-**State: early.** Phase 0 (proofs) and Phase 1 (core logic) passed their gates. A test build for the Mac is on the [releases page](https://github.com/i098/ria/releases).
+**State: early alpha.** Phase 0 (proofs) and Phase 1 (core logic) passed their gates. A test build for the Mac is on the [releases page](https://github.com/i098/ria/releases); you do not need to build from source.
 
 ## What works today
 
@@ -10,20 +10,32 @@ The macOS app starts the prebuilt Chromium engine and opens a native window with
 It uses its own profile and restores the tabs of the last window after a restart: their URLs, order, pins and selected tab.
 Use the address field to load a page.
 Use the toolbar to go back, go forward, reload, or open a tab.
-There is no settings screen yet.
+A blank tab shows the New Tab page.
 Another app can send it a page URL.
 
 The Mac proofs of Phase 0 (Rust host on the Ardia engine, Rune layers, accessibility) and the Linux proof of the port loop passed. Results: [`rust/GATES.md`](rust/GATES.md).
 
 ## Install (Mac, Apple silicon)
 
-1. Download `Ria-mac-arm64-<commit>.zip` from the newest prerelease on the [releases page](https://github.com/i098/ria/releases). The repository is private: sign in to GitHub, or run `gh release download --repo i098/ria --pattern 'Ria-mac-*.zip'`.
-2. Unzip it. Use `ditto -x -k Ria-mac-*.zip .` in a shell, or double-click the file.
-3. Open `Ria.app`. The build is unsigned (ad hoc signature, no notarization), so macOS blocks a double-click open: right-click the app, choose Open, then confirm. In a shell, run `xattr -dr com.apple.quarantine Ria.app` first.
+1. Download `Ria-<version>-mac-arm64.dmg` from the newest prerelease on the [releases page](https://github.com/i098/ria/releases), or run `gh release download --repo i098/ria --pattern '*.dmg'`.
+2. Open the disk image and drag `Ria` to `Applications`.
+3. The app is not notarized, so macOS blocks the first open of a downloaded copy. Run this command once in Terminal:
 
-The first launch opens one window with a tab strip, a toolbar and an `about:blank` tab. Type a URL in the address field and press Return to load a page.
-To test without touching a real profile, run `RIA_BACKGROUND=1 RIA_DATA_DIR="$(mktemp -d)" Ria.app/Contents/MacOS/ria-app`.
-The build is a debug build and the profile uses a mock keychain: do not use real passwords.
+   ```sh
+   xattr -dr com.apple.quarantine /Applications/Ria.app && open /Applications/Ria.app
+   ```
+
+After that, open Ria by a double click. It needs no environment variables and no Xcode.
+The first launch opens one window with a tab strip, a toolbar, a bookmarks bar and the New Tab page. Type a URL in the address field and press Return to load a page.
+To test without touching your Ria profile, run `RIA_DATA_DIR="$(mktemp -d)" /Applications/Ria.app/Contents/MacOS/ria-app`.
+
+### Known not to work yet
+
+- Most screens other than the tab strip, the toolbar and the page show placeholder data, for example the bookmarks bar. They do not save what you change. Status per screen: [`rust/UI-STATUS.md`](rust/UI-STATUS.md).
+- No automatic updates ([ADR-D3](rust/DECISIONS.md#adr-d3-the-updater-is-not-ported)). Install a newer build by hand.
+- A URL that another app sends opens in a new tab behind the current tab.
+- The build is a debug build, and the profile uses a mock keychain: do not use real passwords.
+- Apple silicon only. No Developer ID signature and no notarization.
 
 Maintainers publish a build with `rust/tools/bundle/release-mac.sh` (see [the bundle guide](rust/tools/bundle/README.md#publish-a-prerelease)).
 
