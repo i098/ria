@@ -175,7 +175,7 @@ pub fn entry_command(cmd: Cmd) -> Option<entry::Command> {
         Cmd::Back => entry::Command::Back,
         Cmd::Forward => entry::Command::Forward,
         Cmd::Reload => entry::Command::Reload,
-        Cmd::FocusCommandBar => entry::Command::FocusAddress,
+        Cmd::FocusCommandBar => entry::Command::CommandBar,
         Cmd::FindInPage => entry::Command::Find,
         Cmd::OpenSettings => entry::Command::Settings,
         Cmd::ImportBrowserData => entry::Command::Import,

@@ -43,6 +43,9 @@ use crate::windows::{Kind, WindowKind};
 /// The corner radius of an Ardia window (`ArdiaTrafficLights.mm:27-28` `WindowCornerRadius`, before it measures).
 const WINDOW_RADIUS: f64 = 19.0;
 
+/// The key of the toolbar address field plate, the anchor of the command panel (`setUrlAnchor`, `Toolbar.tsx`).
+pub const URL_FIELD: &str = "url-field";
+
 /// The routes that Ardia draws over a page, bottom first: the order of `App.tsx:103-135`, and of
 /// `PageOverlays.tsx:70-100` for the overlays of one page. A route that is not in the list draws above them.
 const OVERLAY_ORDER: &[Route] = &[
@@ -631,7 +634,9 @@ fn address_field<S: Host>(
             .key(key)
     };
     let site_controls = state.ui().overlays.contains(&Route::SiteControls);
+    // The plate is the panel's anchor; the text starts 8 points in, as `urlTextLeft` (`Toolbar.tsx:64`) adds.
     row()
+        .key(URL_FIELD)
         .h(row_.field)
         .radius(row_.field_radius)
         .pl(url_text_left(false))
