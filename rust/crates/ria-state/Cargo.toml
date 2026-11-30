@@ -14,6 +14,7 @@ sha2 = "0.11"
 url = "2"
 unicode-normalization = "0.1"
 ria-core = { path = "../ria-core" }
+ria-sync = { path = "../ria-sync" }
 
 [lints.clippy]
 all = { level = "warn", priority = -1 }

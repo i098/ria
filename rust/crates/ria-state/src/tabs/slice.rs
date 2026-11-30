@@ -440,7 +440,7 @@ pub fn duplicate_tab(s: &mut BrowserState, id: &str) -> Option<String> {
 /// `togglePin`.
 pub fn toggle_pin(s: &mut BrowserState, id: &str) {
     if let Some(pinned) = s.tabs.get(id).map(|t| t.pin.is_none()) {
-        sib::pin_tabs(s, &[id.to_owned()], pinned);
+        crate::pins::placing::pin_tabs(s, &[id.to_owned()], pinned, None);
     }
 }
 

@@ -71,7 +71,7 @@ pub fn scatter(app: &mut AppState, next: BrowserState) {
     );
     put!(groups::State, groups);
     put!(splits::State, splits);
-    put!(pins::State, selection);
+    put!(pins::State, selection, pin_choices, pin_sync);
     put!(settings::State, settings);
 }
 

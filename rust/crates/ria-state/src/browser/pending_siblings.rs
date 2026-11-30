@@ -118,11 +118,6 @@ pub fn parse_settings(settings: Option<&crate::settings::Settings>) -> crate::se
     todo!("slice 2.7: parseSettings")
 }
 
-// shortcut: stub for pins::notePinChoices (Ardia pins/pinChoices.ts), replace with the real call when slice 2.13 merges
-pub fn note_pin_choices(choices: &HashMap<String, HashMap<String, Value>>) {
-    todo!("slice 2.13: notePinChoices")
-}
-
 // shortcut: stub for splits::sanitizeSplits (Ardia splits/splits.ts), replace with the real call when slice 2.14 merges
 pub fn sanitize_splits(
     splits: &HashMap<String, SplitView>,
