@@ -9,6 +9,7 @@
 //! The handlers of every element are typed on the host state `S`, because Rune gives a handler the state of its app.
 //! The shell draws every screen, so a screen imports [`crate::host::Host`] and never this module.
 
+use ria_state::shared::window_layout::{CARD_INSET, PageFrame, page_frame_of};
 use rune::tok;
 use rune::{Color, Cx, El, TextStyle, col, edit_access, el, row, text, text_input};
 
@@ -18,7 +19,11 @@ use crate::host::{
 };
 use crate::route::Route;
 use crate::ui::theme::look::{self, TypeSize, WeightName};
+use crate::ui::theme::theme::theme_for;
 use crate::windows::{Kind, WindowKind};
+
+/// The corner radius of an Ardia window (`ArdiaTrafficLights.mm:27-28` `WindowCornerRadius`, before it measures).
+const WINDOW_RADIUS: f64 = 19.0;
 
 /// The routes that Ardia draws over a page, bottom first: the order of `App.tsx:103-135`, and of
 /// `PageOverlays.tsx:70-100` for the overlays of one page. A route that is not in the list draws above them.
@@ -145,29 +150,53 @@ pub fn poll<S: Host>(state: &mut S, _now: f64, tx: &mut rune::Tx) -> bool {
     }
 }
 
-/// `BrowserWindow`: the backdrop, the chrome column (strip area, toolbar row, bookmarks bar, the page slot or the
+/// The frame of the content card: inset `CARD_INSET` from the window edges, radius concentric with the window
+/// (`windowLayout.ts:56-66`). The host rounds the native page to it.
+pub fn content_card() -> PageFrame {
+    page_frame_of(CARD_INSET, WINDOW_RADIUS, None)
+}
+
+/// `BrowserWindow`: the backdrop, the strip area, the content card (toolbar row, bookmarks bar, the page slot or the
 /// card of the route), and the overlay stack above the page (`App.tsx:103-135`).
+///
+/// The backdrop is the plum window tint, top to bottom (`App.tsx:97` `WindowBackdrop`, `theme.windowTint` of
+/// `windowTint.ts:17-24`). The content card is the `TabPane` (`TabPane.tsx:135-143`): `theme.card` with no border
+/// and no shadow, inset `CARD_INSET` from the window edges and rounded concentric with the window
+/// (`windowLayout.ts:56-66`). Change from Ardia: no grain. The packaged Linux build of Ardia draws none
+/// (`expo-windows/src/views/backdrop.tsx:79`), and Rune has no grain fill.
 fn browser_window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let ui = state.ui();
     let dark = cx.system_dark();
     let route = ui.router.current();
+    let theme = theme_for(if dark { "plum:dark" } else { "plum:light" }, None);
+    let [top, bottom] = theme.window_tint;
+    let radius = content_card().radius as f32;
+    let inset = CARD_INSET as f32;
     let tabs = state
         .tabs()
         .into_iter()
         .fold(row().gap(GAP as f32), |tabs, tab| {
             tabs.child(tab_group::<S>(tab, dark))
         });
+    let content = col()
+        .key("content-card")
+        .w_full()
+        .grow(1.0)
+        .fill(theme.roles.card)
+        .radius(radius)
+        .clip_rounded(radius)
+        .child(toolbar(state, dark))
+        // The bookmarks bar is a child of the column (`TabPane.tsx:150`), so the page starts below it.
+        .child(crate::bookmarks::bar::view(state, cx))
+        .child(card(state, route, dark, cx));
     col()
         .key("window")
         .w_full()
         .h_full()
-        // Transparent as the host drew it: the page of the tab is a native view that shows in the page slot.
-        .fill(Color::TRANSPARENT)
+        .fill(top)
+        .gradient(top, bottom)
         .child(tabs.w_full().h(STRIP_HEIGHT).px(PAD as f32).center_y())
-        .child(toolbar(state, dark))
-        // The bookmarks bar is a child of the column (`TabPane.tsx:150`), so the page starts below it.
-        .child(crate::bookmarks::bar::view(state, cx))
-        .child(card(state, route, dark, cx))
+        .child(col().w_full().grow(1.0).px(inset).pb(inset).child(content))
         .child(overlay(state, dark, cx))
 }
 
