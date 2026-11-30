@@ -41,7 +41,7 @@ use crate::ui::theme::look::TypeSize;
 use crate::ui::theme::scope::with_theme_override;
 use crate::ui::theme::tokens::space;
 use crate::ui::theme::toolbar_colors::{EasedColor, site_scoped_theme, toolbar_palette};
-use crate::ui::theme::use_theme;
+use crate::ui::theme::{theme_for, use_scoped_theme, use_theme};
 
 /// The keys of the rectangles of the bar in [`BarUi::rects`]. A chip reports under the id of its node.
 const BAR: &str = "bar";
@@ -89,7 +89,7 @@ fn shown(bar: &PlaceholderBar) -> Shown {
 /// The bar of a window (`BookmarksBar` and `SiteColoredBar`, `BookmarksBar.tsx:21-39`), a child of the chrome
 /// column of the shell. The placeholder is the prop `placeholder` of Ardia (`BookmarksBar.tsx:24`): the height
 /// of the bar, and nothing in it.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
+pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
     let (what, height) = with_source(|bar| {
         // The handlers of the last input ran: the press of a release that ended a drag came, or will not come.
         bar.ui.drag_release = None;
@@ -101,7 +101,14 @@ pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
         // An element without height: the page keeps its place.
         Shown::Hidden => el().h(height),
         Shown::Bar => with_source(|bar| {
-            let theme = use_theme();
+            // `useTheme` follows the colour scheme of the window. The shell scopes no theme, so the bar takes the
+            // plum theme of that scheme (`theme.ts:203`), and its chips draw the `textTab` of that mode.
+            let scheme = if cx.system_dark() {
+                "plum:dark"
+            } else {
+                "plum:light"
+            };
+            let theme = use_scoped_theme().unwrap_or_else(|| theme_for(scheme, None));
             let palette = toolbar_palette(&theme, bar.site_color());
             let band = BAND.with(|band| {
                 band.borrow_mut()
