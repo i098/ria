@@ -37,8 +37,8 @@ use std::rc::{Rc, Weak};
 use std::time::Duration;
 
 use objc2::rc::Retained;
-use objc2::{MainThreadMarker, MainThreadOnly};
-use objc2_app_kit::{NSBackingStoreType, NSWindow, NSWindowStyleMask};
+use objc2::{MainThreadMarker, MainThreadOnly, msg_send};
+use objc2_app_kit::{NSBackingStoreType, NSView, NSWindow, NSWindowStyleMask};
 use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
 use ria_core::omnibox::omnibox::resolve_input;
 use ria_engine::call::{ActionQueue, main_queue};
@@ -103,10 +103,10 @@ pub enum Tool {
 }
 
 /// The window point of the center of a toolbar control, as the dev `click` action takes it. The address point is
-/// 60 points inside the field, clear of its padding.
+/// 60 points inside the field, clear of its padding. The toolbar starts at the left inset of the content card.
 pub fn toolbar_center(tool: Tool) -> (f64, f64) {
     let index = tool as usize;
-    let left = PAD + index as f64 * (NAV_W + GAP);
+    let left = ria_ui::shell::content_card().inset + PAD + index as f64 * (NAV_W + GAP);
     let x = if matches!(tool, Tool::Address) {
         left + 60.0
     } else {
@@ -489,6 +489,7 @@ impl StripLayer {
                 .map(|(window, surface)| (window, Rc::new(surface)))
         });
         surface.set_page(Some(&page));
+        round_page(&page);
         refresh(host, &surface, &state);
         let (host, surface_weak, state_weak) = (
             Rc::downgrade(host),
@@ -559,6 +560,25 @@ fn mark_selected(host: &WindowHost, rows: &[Row]) {
     }
 }
 
+/// Rounds the bottom corners of a page to the content card of the shell (`TabPane.tsx:135-143` `cardRadius`,
+/// `overflow: "hidden"`). The page fills the bottom of the card; its top edge meets the bookmarks bar.
+fn round_page(view: &NSView) {
+    view.setWantsLayer(true);
+    let Some(layer) = view.layer() else { return };
+    layer.setMasksToBounds(true);
+    // `kCALayerMinXMinYCorner | kCALayerMaxXMinYCorner`, or the `MaxY` pair when the layer's y runs down.
+    let bottom: usize = if layer.isGeometryFlipped() {
+        4 | 8
+    } else {
+        1 | 2
+    };
+    // SAFETY: CALayer takes a CGFloat corner radius and a CACornerMask on macOS.
+    unsafe {
+        let _: () = msg_send![&*layer, setCornerRadius: ria_ui::shell::content_card().radius];
+        let _: () = msg_send![&*layer, setMaskedCorners: bottom];
+    }
+}
+
 /// Read the tab list again and redraw when it changed. Stop when the layer is gone.
 fn refresh(host: &WindowHost, surface: &Surface<ChromeState>, state: &Shared) {
     let (previous, touched, want) = {
@@ -599,6 +619,7 @@ fn refresh(host: &WindowHost, surface: &Surface<ChromeState>, state: &Shared) {
         .collect();
     for view in &views {
         surface.mount_page(view);
+        round_page(view);
     }
     surface.retain_pages(&views.iter().map(|view| &**view).collect::<Vec<_>>());
     mark_selected(host, &rows);
