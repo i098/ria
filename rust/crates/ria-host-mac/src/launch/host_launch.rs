@@ -11,6 +11,7 @@ use objc2::rc::Retained;
 use objc2_app_kit::{NSApplication, NSEvent};
 use objc2_foundation::NSString;
 use ria_engine::call::main_queue;
+use ria_ui::provider::Providers;
 use serde_json::Value;
 
 use crate::core::bindings::{Engine, Profile, Tab, Window};
@@ -19,6 +20,7 @@ use crate::core::host::State;
 use crate::windows::ardia_window_full_screen::configure_acted_transition;
 
 use super::activation::{self, Observers};
+use super::app_data::{AppData, Register};
 use super::early_window::BrowserWindow;
 use super::early_window_layouts;
 use super::launch_config::LaunchConfig;
@@ -55,11 +57,12 @@ pub enum LaunchEvent {
 
 pub type Observer = Rc<dyn Fn(LaunchEvent)>;
 
-/// Start the engine from the macOS app bundle. Return its exit status after shutdown.
-pub fn run(observer: Observer) -> io::Result<i32> {
+/// Start the engine from the macOS app bundle. Return its exit status after shutdown. `register` puts the app's store
+/// providers in each browser window.
+pub fn run(observer: Observer, register: Register) -> io::Result<i32> {
     let mtm = MainThreadMarker::new()
         .ok_or_else(|| io::Error::other("launch must run on the main thread"))?;
-    objc2::rc::autoreleasepool(|_| run_in_pool(mtm, observer))
+    objc2::rc::autoreleasepool(|_| run_in_pool(mtm, observer, register))
 }
 
 /// Request an orderly shutdown from the main thread, after the engine starts.
@@ -71,7 +74,7 @@ pub fn quit() {
     }
 }
 
-fn run_in_pool(mtm: MainThreadMarker, observer: Observer) -> io::Result<i32> {
+fn run_in_pool(mtm: MainThreadMarker, observer: Observer, register: Register) -> io::Result<i32> {
     let executable = std::env::current_exe()?;
     let distribution = platform::signed_for_distribution();
     let home = std::env::home_dir().ok_or_else(|| io::Error::other("home directory not found"))?;
@@ -111,6 +114,7 @@ fn run_in_pool(mtm: MainThreadMarker, observer: Observer) -> io::Result<i32> {
         config,
         session,
         observer,
+        register,
         mtm,
         host,
         window: RefCell::default(),
@@ -161,6 +165,7 @@ struct Runtime {
     config: LaunchConfig,
     session: Option<SavedSession>,
     observer: Observer,
+    register: Register,
     mtm: MainThreadMarker,
     host: Rc<WindowHost>,
     window: RefCell<Option<BrowserWindow>>,
@@ -294,16 +299,33 @@ impl Runtime {
                 eprintln!("[ria] could not save tabs: {error}");
             }
         });
+        let data = system_signals::current().map(|signals| {
+            AppData::new(
+                signals.engine().clone(),
+                directory_name,
+                profile.path().to_string(),
+            )
+        });
+        let mut providers = Providers::default();
+        if let Some(data) = &data {
+            (self.register)(data, &mut providers);
+        }
         match StripLayer::install(
             &self.host,
             window.core(),
             window.tab(),
             changed,
             save,
+            providers,
             self.config.open.clone(),
             self.config.background,
         ) {
-            Ok(strip) => *self.strip.borrow_mut() = Some(strip),
+            Ok(strip) => {
+                if let Some(data) = &data {
+                    data.on_redraw(strip.redraw());
+                }
+                *self.strip.borrow_mut() = Some(strip);
+            }
             Err(error) => eprintln!("[ria] tab strip layer: {error}"),
         }
         *self.window.borrow_mut() = Some(window);

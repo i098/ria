@@ -48,6 +48,7 @@ use ria_ui::host::{
     CLOSE_W, GAP, Host, INNER_GAP, NAV_W, PAD, PAGE_SLOT, PIN_W, Router, STRIP_HEIGHT, StripAction,
     TAB_W, TOOLBAR_HEIGHT, TabAction, Ui,
 };
+use ria_ui::provider::Providers;
 use ria_ui::route::Route;
 use ria_ui::windows::{Kind, WindowKind};
 use rune::{AppSpec, Cx, El, TextEdit, col};
@@ -291,6 +292,7 @@ fn spec() -> WindowSpec<ChromeState> {
 fn utility_window(
     mtm: MainThreadMarker,
     kind: Kind,
+    providers: Providers,
     background: bool,
     queue: Rc<ActionQueue>,
 ) -> Result<(Retained<NSWindow>, Surface<ChromeState>), String> {
@@ -321,6 +323,7 @@ fn utility_window(
     let state = ChromeState {
         ui: Ui {
             kind: WindowKind::Utility(kind),
+            providers,
             ..Ui::default()
         },
         ..ChromeState::default()
@@ -426,22 +429,23 @@ fn read_rows(host: &WindowHost, previous: &[Row]) -> Option<Vec<Row>> {
 
 /// The strip layer and the surface it owns. Drop it before the engine shuts down.
 pub struct StripLayer {
-    /// Keeps the surface alive until drop.
-    _surface: Rc<Surface<ChromeState>>,
+    surface: Rc<Surface<ChromeState>>,
     /// The window of its own that `RIA_OPEN` opened, such as Settings.
-    _utility: Option<(Retained<NSWindow>, Surface<ChromeState>)>,
+    utility: Option<(Retained<NSWindow>, Rc<Surface<ChromeState>>)>,
     state: Shared,
 }
 
 impl StripLayer {
-    /// Key the launch tab, host the Rune layers in the window, and show the page inside them. `open` is the route of
-    /// `RIA_OPEN`: it shows over the page, or in a window of its own.
+    /// Key the launch tab, host the Rune layers in the window, and show the page inside them. The screens read
+    /// `providers`. `open` is the route of `RIA_OPEN`: it shows over the page, or in a window of its own.
+    #[allow(clippy::too_many_arguments)]
     pub(super) fn install(
         host: &Rc<WindowHost>,
         core: &Window,
         tab: &Tab,
         changed: ChangedFn,
         save: ChangedFn,
+        providers: Providers,
         open: Option<Route>,
         background: bool,
     ) -> Result<Self, String> {
@@ -466,7 +470,10 @@ impl StripLayer {
                 }
             }));
         });
-        let mut ui = Ui::default();
+        let mut ui = Ui {
+            providers: providers.clone(),
+            ..Ui::default()
+        };
         let kind = open.and_then(|route| ui.open(route));
         let chrome_state = ChromeState {
             strip: state.clone(),
@@ -476,9 +483,10 @@ impl StripLayer {
         let view = core.host_view();
         let surface = Rc::new(Surface::new(&view, chrome_state, spec(), queue.clone())?);
         let utility = kind.and_then(|kind| {
-            utility_window(view.mtm(), kind, background, queue)
+            utility_window(view.mtm(), kind, providers, background, queue)
                 .inspect_err(|error| eprintln!("[ria] RIA_OPEN window: {error}"))
                 .ok()
+                .map(|(window, surface)| (window, Rc::new(surface)))
         });
         surface.set_page(Some(&page));
         refresh(host, &surface, &state);
@@ -494,10 +502,23 @@ impl StripLayer {
         ));
         poll(host, surface_weak, state_weak);
         Ok(Self {
-            _surface: surface,
-            _utility: utility,
+            surface,
+            utility,
             state,
         })
+    }
+
+    /// Mark every Rune layer of the window, and of its `RIA_OPEN` window, to draw again. Does nothing after drop.
+    pub(super) fn redraw(&self) -> impl Fn() + 'static {
+        let surfaces: Vec<_> = std::iter::once(&self.surface)
+            .chain(self.utility.as_ref().map(|(_, surface)| surface))
+            .map(Rc::downgrade)
+            .collect();
+        move || {
+            for surface in surfaces.iter().filter_map(Weak::upgrade) {
+                surface.mark_dirty(true, false);
+            }
+        }
     }
 
     pub(super) fn save_session(&self, host: &WindowHost) {
