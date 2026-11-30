@@ -1,0 +1,25 @@
+context-menus alive=yes windows=       1 shots=1
+find alive=yes windows=       1 shots=1
+icon-picker alive=yes windows=       1 shots=1
+kit-gallery alive=yes windows=       1 shots=1
+media-players alive=yes windows=       1 shots=1
+onboarding alive=yes windows=       1 shots=1
+onboarding-layout alive=yes windows=       1 shots=1
+onboarding-look alive=yes windows=       1 shots=1
+onboarding-preview-gallery alive=yes windows=       1 shots=1
+onboarding-privacy alive=yes windows=       1 shots=1
+onboarding-tabs alive=yes windows=       1 shots=1
+plugin-side-panel alive=yes windows=       1 shots=1
+profile-icon-picker alive=yes windows=       1 shots=1
+report-sheet alive=yes windows=       1 shots=1
+settings alive=yes windows=       2 shots=2
+settings-profiles alive=yes windows=       1 shots=1
+sidebar alive=yes windows=       1 shots=1
+sidebar-icon-picker alive=yes windows=       1 shots=1
+site-controls alive=yes windows=       1 shots=1
+site-prompts alive=yes windows=       1 shots=1
+tab-strip-chips alive=yes windows=       1 shots=1
+tab-strip-groups alive=yes windows=       1 shots=1
+tab-switcher alive=yes windows=       1 shots=1
+window-dock alive=yes windows=       1 shots=1
+ALLDONE
