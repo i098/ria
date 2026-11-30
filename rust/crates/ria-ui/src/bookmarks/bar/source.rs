@@ -7,7 +7,9 @@
 //! Changes from Ardia:
 //! - The stores (`state/bookmarks`, `state/settings`, `state/browser`, `state/sidebar`) are not ported yet. The bar
 //!   reads them through [`BookmarkBarSource`] and posts its requests as [`BookmarkBarAction`]s. [`PlaceholderBar`]
-//!   is the in-memory fixture; it applies moves and drops in memory and saves nothing.
+//!   is the in-memory fixture; it applies moves and drops in memory and saves nothing. Its mode is
+//!   `useBookmarksBarMode` (`hooks.ts:21-22`) over the settings of the Settings form, so the bar follows the
+//!   Appearance pane and starts hidden (`bookmarksBar: "never"`, `settings.ts:142`). Ria has no private window yet.
 //! - `barFit` (`barFit.ts:12-29`), `zoneHitAt`, `roomOffsets`, `moveTarget`, `insertTarget` and `linkTitle`
 //!   `dropLineX` (`BookmarksBar.tsx:245-257`) are here, with the bar's view state ([`BarUi`]): the measured
 //!   rectangles, the drag, the drop spot and the spring timer. Ardia keeps those in module maps, `useBarDrag` and refs.
@@ -22,6 +24,9 @@ use ria_state::settings::SettingsBookmarksBar;
 use rune::{Color, Mods};
 
 use super::tokens::bookmarks_bar::SPRING_OPEN_MS;
+use crate::settings::appearance::placeholder::{
+    AppearanceSettingsSource, placeholder_appearance_settings,
+};
 
 /// The bookmark bar root and the Other Bookmarks root of a profile (`useBookmarkRoots`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -495,7 +500,6 @@ pub fn spring_open() -> f64 {
 #[derive(Clone, Debug)]
 pub struct PlaceholderBar {
     pub bookmarks: Bookmarks,
-    pub mode: SettingsBookmarksBar,
     pub tab_url: Option<String>,
     pub import_dismissed: bool,
     /// The window asks for the layout placeholder: the bar keeps its height and draws nothing.
@@ -587,7 +591,6 @@ impl PlaceholderBar {
                     .map(|n| (node_id(&n).to_owned(), n))
                     .collect(),
             },
-            mode: SettingsBookmarksBar::Always,
             tab_url: Some("https://github.com/i098/ria".into()),
             import_dismissed: false,
             placeholder: false,
@@ -638,8 +641,14 @@ impl BookmarkBarSource for PlaceholderBar {
         })
     }
 
+    /// `useBookmarksBarMode` (`hooks.ts:21-22`): "never" while bookmarks are hidden, else the setting.
     fn mode(&self) -> SettingsBookmarksBar {
-        self.mode
+        let settings = placeholder_appearance_settings().settings();
+        if settings.show_bookmarks {
+            settings.bookmarks_bar
+        } else {
+            SettingsBookmarksBar::Never
+        }
     }
 
     fn tab_url(&self) -> Option<String> {
