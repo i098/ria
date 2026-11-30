@@ -62,6 +62,7 @@ use crate::core::bindings::{Tab, Window};
 use crate::tabs::ardia_tab_strip::StripCommandResult;
 
 use super::host_launch::after;
+use super::open_shot;
 use super::saved_session::{BLANK_URL, StripTab};
 use super::window_host::WindowHost;
 
@@ -882,6 +883,7 @@ impl StripLayer {
             providers: providers.clone(),
             ..Ui::default()
         };
+        let shot_name = open.as_ref().map(Route::name);
         let kind = open.and_then(|route| ui.open(route));
         let chrome_state = ChromeState::browser(state.clone(), ui);
         let view = core.host_view();
@@ -911,6 +913,12 @@ impl StripLayer {
             state_weak.clone(),
         ));
         poll(host, surface_weak, state_weak);
+        if let Some(name) = shot_name {
+            let own = Rc::downgrade(&utility);
+            open_shot::after_launch(name, view.window(), move || {
+                Some(own.upgrade()?.borrow().first()?.1.clone())
+            });
+        }
         Ok(Self {
             surface,
             utility,

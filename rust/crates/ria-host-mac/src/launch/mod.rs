@@ -9,6 +9,7 @@ pub mod launch_config;
 mod launch_picture;
 pub mod launch_sequence;
 mod main_menu;
+mod open_shot;
 mod open_urls;
 mod platform;
 mod profile;
