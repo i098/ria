@@ -616,7 +616,7 @@ mod mac {
         /// Pin the second tab as a user does in Ardia (`TabChip.tsx` has no pin button): a secondary click on its
         /// chip opens the tab menu, and a click on its first row, the pin toggle (`tabMenu.ts:77`), pins it.
         fn pin_second(self: &Rc<Self>) {
-            let at = button_center(1, Button::Select);
+            let at = self.tab_point(1, Button::Select);
             println!(
                 "tabMenu {}",
                 self.dev(&format!("click:{},{},right", at.0, at.1))
@@ -624,9 +624,23 @@ mod mac {
             let this = self.clone();
             host_launch::after(Duration::from_millis(800), move || {
                 this.shot(&format!("{}-tab-menu", std::process::id()));
-                let row =
-                    f64::from(ria_ui::menus::geometry::PAD + ria_ui::menus::geometry::ROW / 2.0);
-                this.click((at.0 + 40.0, at.1 + row));
+                use ria_ui::menus::geometry::{PAD, ROW, menu_size, place_root};
+                // The menu moves up when it does not fit below the press, as `popup` places it.
+                let size = this
+                    .host
+                    .main()
+                    .expect("browser window")
+                    .window()
+                    .frame()
+                    .size;
+                let room = [size.width as f32, size.height as f32 - TITLE_BAR as f32];
+                let top = ria_ui::menus::source::read(|m| {
+                    m.open
+                        .as_ref()
+                        .map(|open| place_root(open.at, menu_size(&open.items, open.alt), room)[1])
+                })
+                .expect("the tab menu is open");
+                this.click((at.0 + 40.0, TITLE_BAR + f64::from(top + PAD + ROW / 2.0)));
             });
         }
 
@@ -702,7 +716,7 @@ mod mac {
                         })
                         .count();
                     println!("mountedPages {mounted}");
-                    self.shot_then("three-tabs", 2, Some(button_center(2, Button::Select)));
+                    self.shot_then("three-tabs", 2, Some(self.tab_point(2, Button::Select)));
                 }
                 2 if rows.get(2).is_some_and(|row| row.active) => {
                     println!("stripSelected");
@@ -713,7 +727,7 @@ mod mac {
                 3 if rows.first().is_some_and(|row| row.pinned) => {
                     println!("stripPinned");
                     self.pinned.set(true);
-                    self.shot_then("pinned", 4, Some(button_center(2, Button::Close)));
+                    self.shot_then("pinned", 4, Some(self.tab_point(2, Button::Close)));
                 }
                 4 if rows.len() == 2 => {
                     println!("stripClosed");
@@ -784,7 +798,7 @@ mod mac {
             select_all: bool,
             then: impl FnOnce(&Rc<Self>) + 'static,
         ) {
-            self.click(toolbar_center(Tool::Address));
+            self.click(tool_point(Tool::Address));
             let this = self.clone();
             host_launch::after(Duration::from_millis(700), move || {
                 if select_all {
@@ -824,7 +838,7 @@ mod mac {
                     // The toolbar reads the tab every 500 ms; wait for it to draw the button enabled.
                     let this = this.clone();
                     host_launch::after(Duration::from_millis(1000), move || {
-                        this.click(toolbar_center(tool));
+                        this.click(tool_point(tool));
                         this.until("history step", Instant::now(), ready, then);
                     });
                 },
@@ -839,7 +853,7 @@ mod mac {
                 .expect("the toolbar check has the fixture address");
             let (a, b) = (format!("{base}/nav-a"), format!("{base}/nav-b"));
             let tabs = self.rows.borrow().len();
-            self.click(new_tab_center(tabs));
+            self.click(self.new_tab_point());
             let opened = move |d: &Drive| {
                 d.rows.borrow().len() == tabs + 1
                     && d.tab_is(|tab| tab.url().to_string() == "about:blank")
@@ -851,7 +865,7 @@ mod mac {
                     println!("navLoaded");
                     this.go_to(b2.clone(), true, move |this| {
                         println!("navEdited");
-                        this.click(toolbar_center(Tool::Reload));
+                        this.click(tool_point(Tool::Reload));
                         let reloaded =
                             |d: &Drive| d.tab_is(|tab| tab.title().to_string() == "/nav-b hit 2");
                         this.until("reload", Instant::now(), reloaded, move |this| {
@@ -897,6 +911,79 @@ mod mac {
                 });
             });
         }
+
+        /// The window point of a part of the tab at `index`: its sidebar row (`ria_ui::sidebar::window`) by default,
+        /// its top-strip chip when the tab menu turned the sidebar off. In the sidebar a pinned tab is a Top Apps
+        /// tile, so `index` must name a tab that is not pinned.
+        fn tab_point(&self, index: usize, button: Button) -> (f64, f64) {
+            if !in_sidebar() {
+                return button_center(index, button);
+            }
+            let pinned = self.rows.borrow().iter().filter(|row| row.pinned).count();
+            let x = match button {
+                Button::Select => SIDEBAR_WIDTH / 2.0,
+                Button::Close => {
+                    SIDEBAR_WIDTH
+                        - f64::from(
+                            ria_ui::ui::theme::layout::SIDEBAR_INSET
+                                + ria_ui::sidebar::kit::tokens::tab_row::TRAILING
+                                + ria_ui::ui::theme::icon_button::S.box_ / 2.0,
+                        )
+                }
+            };
+            (x, sidebar_row_y(pinned, index - pinned))
+        }
+
+        /// The window point of the New Tab row under the sidebar rows, or of the strip's plus.
+        fn new_tab_point(&self) -> (f64, f64) {
+            let rows = self.rows.borrow();
+            if !in_sidebar() {
+                return new_tab_center(rows.len());
+            }
+            let pinned = rows.iter().filter(|row| row.pinned).count();
+            (
+                SIDEBAR_WIDTH / 2.0,
+                sidebar_row_y(pinned, rows.len() - pinned),
+            )
+        }
+    }
+
+    /// The Rune layer starts under the title bar, as in `strip_layer::button_center`.
+    const TITLE_BAR: f64 = 40.0;
+    const SIDEBAR_WIDTH: f64 = ria_state::shared::window_layout::DEFAULT_SIDEBAR_WIDTH;
+
+    /// `tabLayout` (`settings.ts:68`), as `ria_ui::shell` reads it.
+    fn in_sidebar() -> bool {
+        ria_ui::menus::source::read(|s| s.settings.tabs_in_sidebar)
+    }
+
+    /// The window y of the center of sidebar row `row`: the rows start at `pinnedTop`, or under the tile row and the
+    /// divider when `pinned` tabs show as tiles (`sidebar::window` test geometry).
+    fn sidebar_row_y(pinned: usize, row: usize) -> f64 {
+        use ria_ui::ui::theme::layout;
+        let first = if pinned == 0 {
+            layout::PINNED_TOP
+        } else {
+            layout::PINNED_TOP
+                + layout::pinned_height()
+                + ria_ui::sidebar::list::clear_divider::band_height()
+        };
+        let pitch = layout::row_height() + layout::row_gap();
+        TITLE_BAR + f64::from(first + pitch * row as f32 + layout::row_height() / 2.0)
+    }
+
+    /// The window point of a toolbar control. In the sidebar layout the content card sits right of the sidebar at
+    /// the card inset from the top, not under the strip.
+    fn tool_point(tool: Tool) -> (f64, f64) {
+        let (x, y) = toolbar_center(tool);
+        if !in_sidebar() {
+            return (x, y);
+        }
+        let inset = ria_ui::shell::content_card().inset;
+        (
+            x - inset + SIDEBAR_WIDTH,
+            y - f64::from(ria_ui::host::STRIP_HEIGHT) + inset,
+        )
     }
 
     fn print_session_strip(rows: &[Row]) {
