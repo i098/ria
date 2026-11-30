@@ -175,7 +175,7 @@ pub fn new_tab(
     }
     if !id.is_empty() {
         if let Some(opener) = &o.opener_id {
-            next = sib::group_with_opener(next, &id, opener, flag(o.background));
+            next = crate::pins::grouping::group_with_opener(next, &id, opener, flag(o.background));
         } else if let Some(b) = &beside {
             if let Some(t) = next.tabs.get_mut(&id) {
                 t.link_opener_id = None;
@@ -395,7 +395,7 @@ pub fn update_tab(
     let supersedes =
         wake_of(Some(tab)).is_some() && patch.page.is_none() && url.is_some_and(|u| u != tab.url);
     let base = match url {
-        Some(u) if u != tab.url => sib::on_url_change(s, tab, u),
+        Some(u) if u != tab.url => crate::pins::organize::on_url_change(s, tab, u),
         _ => tab.clone(),
     };
     let mut next = patched(&base, patch);

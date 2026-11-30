@@ -55,11 +55,6 @@ step!(
     "2.19"
 );
 step!(
-    settle_pin_homes,
-    "pins::settlePinHomes (Ardia pins/pinHomes.ts)",
-    "2.13"
-);
-step!(
     unshare_tabs,
     "tabs::unshareTabs (Ardia tabs/tabShare.ts)",
     "2.8"
@@ -93,11 +88,6 @@ step!(
     mirror_tabs,
     "tabs::mirrorTabs (Ardia tabs/tabShare.ts)",
     "2.8"
-);
-step!(
-    pinned_tabs_leave_live,
-    "pins::pinnedTabsLeaveLive (Ardia pins/pinHomes.ts)",
-    "2.13"
 );
 
 // shortcut: stub for splits::splitTabIds (Ardia splits/splits.ts:61), replace with the real call when slice 2.14 merges
@@ -133,11 +123,6 @@ pub fn note_pin_choices(choices: &HashMap<String, HashMap<String, Value>>) {
     todo!("slice 2.13: notePinChoices")
 }
 
-// shortcut: stub for pins::pinHome (Ardia pins/pinHomes.ts), replace with the real call when slice 2.13 merges
-pub fn pin_home(tab: &Tab, pinned: bool) -> Option<String> {
-    todo!("slice 2.13: pinHome")
-}
-
 // shortcut: stub for splits::sanitizeSplits (Ardia splits/splits.ts), replace with the real call when slice 2.14 merges
 pub fn sanitize_splits(
     splits: &HashMap<String, SplitView>,
@@ -154,16 +139,6 @@ pub fn engine_profiles(profiles: &HashMap<String, Profile>) -> Vec<String> {
 // shortcut: stub for bookmarks::ensureRoots (Ardia bookmarks/bookmarks.ts), replace with the real call when slice 2.16 merges
 pub fn ensure_roots(bookmarks: Bookmarks, engine: &str) -> Bookmarks {
     todo!("slice 2.16: ensureRoots")
-}
-
-// shortcut: stub for pins::keptDeletedGroups (Ardia pins/closedTabs.ts), replace with the real call when slice 2.13 merges
-pub fn kept_deleted_groups(groups: Vec<ClosedGroup>) -> Vec<ClosedGroup> {
-    todo!("slice 2.13: keptDeletedGroups")
-}
-
-// shortcut: stub for pins::keptCleanedTabs (Ardia pins/closedTabs.ts), replace with the real call when slice 2.13 merges
-pub fn kept_cleaned_tabs(tabs: Vec<ClosedTab>) -> Vec<ClosedTab> {
-    todo!("slice 2.13: keptCleanedTabs")
 }
 
 // shortcut: stub for tabs::apply(s, activated(s, tabId)) (Ardia tabs/tabs.ts), replace with the real call when slice 2.8 merges

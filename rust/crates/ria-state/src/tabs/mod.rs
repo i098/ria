@@ -16,7 +16,7 @@ use crate::kernel::{AppState, Effects};
 
 // shortcut: helpers for tabs sub-PRs 2-4 and sibling stubs are not all called yet; drop the allows as those merge.
 #[allow(dead_code)]
-mod adopt_ids;
+pub(crate) mod adopt_ids;
 #[allow(dead_code)]
 mod live;
 #[allow(dead_code)]

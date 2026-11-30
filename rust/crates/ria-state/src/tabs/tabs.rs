@@ -15,13 +15,16 @@ use std::collections::{HashMap, HashSet};
 use super::adopt_ids::{pending_restore, restore_id};
 use super::openers::{close_successor, forget_openers, insertion_index};
 use super::page_session::*;
-use super::pending_siblings::{self as sib, MAX_CLOSED_TABS};
+use super::pending_siblings as sib;
 use super::{NewTabOptions, NewTabOptionsSnapshot, NewTabOptionsSnapshotPin};
 use crate::browser::{
     BrowserState, BrowserWindow, ClosedTab, Tab, TabPin, WindowKind, by_recent_use,
     in_pinned_container, make_tab, navigation_to, new_id, view_tab_ids,
 };
 use crate::kernel::Number;
+use crate::pins::closed::{MAX_CLOSED_TABS, closed_tab_entry};
+use crate::pins::homes::pin_home;
+use crate::pins::organize::{on_url_change, prune_selection};
 use crate::shared::url::same_page;
 use crate::splits::splits::{remove_from_splits, split_of, split_tab_ids_of, with_pinned_panes};
 
@@ -293,7 +296,7 @@ pub fn remove_tabs(s: BrowserState, ids: &[String], record: bool) -> BrowserStat
                 if !gone.contains(id) || (t.url.is_empty() && t.pin.is_none()) {
                     continue;
                 }
-                let mut entry = sib::closed_tab_entry(&s, t, &w.id, index, now, false);
+                let mut entry = closed_tab_entry(&s, t, &w.id, index, now, false);
                 if close_batch.is_some() {
                     entry.close_batch = close_batch.clone();
                 }
@@ -384,7 +387,7 @@ pub fn remove_tabs(s: BrowserState, ids: &[String], record: bool) -> BrowserStat
         find,
         groups: crate::groups::leave_groups(&s.groups, &gone, None),
         splits: remove_from_splits(&s.splits, &gone),
-        selection: sib::prune_selection(&s.selection, &gone),
+        selection: prune_selection(&s.selection, &gone),
         closed_tabs,
         ..s.clone()
     };
@@ -509,7 +512,7 @@ pub fn unload_pinned_tabs(
                 .get(&t.window_id)
                 .and_then(|w| w.tab_ids.iter().position(|x| x == id))
                 .unwrap_or(0);
-            let mut entry = sib::closed_tab_entry(&s, t, &t.window_id, index, now, true);
+            let mut entry = closed_tab_entry(&s, t, &t.window_id, index, now, true);
             entry.pinned_tile = Some(true);
             if t.pin_key.is_some() {
                 entry.pin_key = t.pin_key.clone();
@@ -550,7 +553,7 @@ pub fn unload_pinned_tabs(
         tabs,
         find,
         splits: remove_from_splits(&s.splits, &leave_splits),
-        selection: sib::prune_selection(&s.selection, &gone),
+        selection: prune_selection(&s.selection, &gone),
         closed_tabs,
         ..s.clone()
     };
@@ -606,7 +609,7 @@ fn back_to_pin(s: &BrowserState, t: &Tab) -> Tab {
     if home.is_empty() || t.url.is_empty() || same_page(&t.url, home) {
         return t.clone();
     }
-    let mut next = sib::on_url_change(s, t, home);
+    let mut next = on_url_change(s, t, home);
     next.url = home.to_owned();
     if let Some(entry) = sib::history_of(s, &t.profile_id)
         .into_iter()
@@ -744,7 +747,7 @@ pub fn with_new_tab(s: BrowserState, window_id: &str, o: &NewTabOptions) -> (Bro
         tab.unseen = Some(true);
     }
     tab.pinned_url = if tab.pin.is_some() {
-        sib::pin_home(tab.pinned_url.as_deref(), &url, true)
+        pin_home(tab.pinned_url.as_deref(), &url, true)
     } else {
         tab.pinned_url.clone().filter(|u| !u.is_empty())
     };

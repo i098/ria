@@ -11,6 +11,7 @@
 use super::pending_siblings::*;
 use super::types::BrowserState;
 use crate::groups::{settle_nesting, settle_shown_tabs};
+use crate::pins::homes::{pinned_tabs_leave_live, settle_pin_homes};
 
 pub const SETTLE_ROUNDS: usize = 8;
 
