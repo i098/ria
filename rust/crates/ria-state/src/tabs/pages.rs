@@ -1,10 +1,12 @@
-// Ported from ardia apps/browser/src/state/tabs/pageState.ts and popoverDismiss.ts at 551d3c13c.
+// Ported from ardia apps/browser/src/state/tabs/pageState.ts at 551d3c13c.
 // Copyright 2026 Mantra Patel, Apache-2.0.
-// This file is a Rust port of those files, with changes.
+// This file is a Rust port of that file, with changes.
 
 //! The page state of each tab (status, prompts, new-tab view), its ready mark and its open popover.
 //!
 //! Changes from Ardia:
+//! - The popover functions of `popoverDismiss.ts` (`togglePopover`, `dismissPopoverByPress`, `closeEveryPopover`)
+//!   are here too.
 //! - `usePages` is the `pages`, `ready` and `popover` fields of `tabs::State`, so these functions take that state.
 //! - `startPopoverEscape` (focus capture and app events) stays with the platform slice that owns `captureEscape`.
 
