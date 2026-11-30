@@ -19,7 +19,6 @@
 use std::collections::{HashMap, HashSet};
 
 use super::lanes::{crosses_lane, is_pinned_row};
-use super::pending_siblings as siblings;
 use crate::browser::{
     BrowserWindow, Orientation as SplitViewOrientation, SplitSlot, SplitView, Tab, TabGroup,
 };
