@@ -119,8 +119,17 @@ fn name_draft<'a>(ui: &'a mut ProfilesUi, id: &str, saved: &str) -> &'a mut Text
     &mut ui.name
 }
 
+/// The pane at the Settings window's place: the chosen profile, or the default one, and its detail page.
+pub fn body<S: Host>(state: &S) -> El {
+    seed();
+    let (chosen, detail) = place_of(state);
+    let profile_id = selected_profile(chosen.as_deref());
+    profiles::profiles_pane::<S>(state, &profile_id, detail.as_deref())
+}
+
 /// The screen of the route `settings-profiles`.
 pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
+    // `body` seeds the placeholder too; the drag scene needs it first.
     seed();
     if scene_has("drag") && !DRAG_SCENE.with(|d| d.replace(true)) {
         // Work, short of School's midpoint: no neighbour moves on the guessed widths of the first frame.
@@ -136,8 +145,6 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         &format!("{color}:{}", if dark { "dark" } else { "light" }),
         None,
     );
-    let (chosen, detail) = place_of(state);
-    let profile_id = selected_profile(chosen.as_deref());
     begin_frame();
     with_theme_override(theme, || {
         with_settings_pane(SettingsPane::Profiles, || {
@@ -155,11 +162,7 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
                         .max_w(settings_layout::PANE_MAX_WIDTH + 2.0 * space::XXL)
                         .padding(space::XXL)
                         .pb(settings_layout::PANE_BOTTOM)
-                        .child(profiles::profiles_pane::<S>(
-                            state,
-                            &profile_id,
-                            detail.as_deref(),
-                        )),
+                        .child(body::<S>(state)),
                 )
         })
     })

@@ -7,8 +7,6 @@
 //!   [`warn_window_empty`]: state/telemetry (`choice.ts`, `usage.ts`, `track.ts`, `logs.ts`). They append a line to
 //!   a log that a test reads with [`take_notes`].
 //! - [`prepare_pane`] and [`pane_loaded`]: state/settings/paneData. A pane loads when it is prepared.
-//! - [`placeholder_pane_body`]: the rows of each pane until the pane issues land, so the window draws its panes,
-//!   and search reveals land on real anchors.
 //! - [`plugin_title`]: state/plugins/hooks `usePluginTitle`, over the placeholder official catalogue.
 //! - [`placeholder_menu_commands`]: state/commands/commandShortcuts `shortcutItems`, over the fixture menus.
 //! - [`stamp`]: `Date.now()` of the stores, a new number per call.
@@ -20,16 +18,13 @@ use std::collections::BTreeSet;
 use std::sync::LazyLock;
 
 use ria_state::telemetry::ConsentToken;
-use rune::{El, col};
 
 use crate::commands::key_notation::Shortcut;
 use crate::commands::main_menu::{Kind, MenuItem, main_menu};
 use crate::commands::menu_state::menu_state;
 use crate::commands::source::{CommandSource, Fixture};
-use crate::settings::form::{Row, SectionHeader, group};
 use crate::settings::index::placeholder::placeholder_official_catalogue;
-use crate::settings::index::{PANES, SETTINGS, SettingsPane};
-use crate::ui::theme::tokens::space;
+use crate::settings::index::{PANES, SettingsPane};
 
 thread_local! {
     static NOTES: RefCell<Vec<String>> = const { RefCell::new(Vec::new()) };
@@ -136,29 +131,6 @@ pub fn prepare_pane(pane: SettingsPane, profile_id: Option<&str>) {
 /// `usePaneLoaded` (state/settings/paneData.ts): whether the data of the pane is ready.
 pub fn pane_loaded(pane: SettingsPane, profile_id: Option<&str>) -> bool {
     PREPARED.with(|p| p.borrow().contains(&(pane, profile_id.map(str::to_owned))))
-}
-
-/// The rows of `pane` from the settings index: each section's header, then a group of its rows with their anchors.
-/// The pane issues replace it with the real pane.
-pub fn placeholder_pane_body<S: 'static>(pane: SettingsPane) -> El {
-    let mut sections: Vec<&'static str> = Vec::new();
-    for entry in SETTINGS.iter().filter(|e| e.pane == pane) {
-        if !sections.contains(&entry.section) {
-            sections.push(entry.section);
-        }
-    }
-    col()
-        .w_full()
-        .gap(space::XL)
-        .children(sections.into_iter().filter_map(|section| {
-            let rows = SETTINGS
-                .iter()
-                .filter(|e| e.pane == pane && e.section == section)
-                .map(|e| Row::<S>::new().anchor(e.id).build());
-            let rows = group(None, rows)?;
-            let header = SectionHeader::new().title(section).build::<S>();
-            Some(col().w_full().gap(space::M).children(header).child(rows))
-        }))
 }
 
 /// `usePluginTitle(name)` (state/plugins/hooks.ts): the title of an official plugin.
