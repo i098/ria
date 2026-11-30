@@ -62,6 +62,7 @@ use crate::core::bindings::{Tab, Window};
 use crate::tabs::ardia_tab_strip::StripCommandResult;
 
 use super::host_launch::after;
+use super::open_shot;
 use super::saved_session::{BLANK_URL, StripTab};
 use super::window_host::WindowHost;
 
@@ -789,30 +790,6 @@ fn open_utility(
     }
 }
 
-/// `RIA_LIVE_SHOT` for the route of `RIA_OPEN`: once the screen has drawn, write `<dir>/open-<route>.png` of the
-/// browser window and `<dir>/open-<route>-window.png` of its own window, rendered offscreen so nothing comes to the front.
-fn shot_open(
-    view: &NSView,
-    utility: &Rc<RefCell<Vec<Utility>>>,
-    name: String,
-    dir: std::path::PathBuf,
-) {
-    let (window, utility) = (view.window(), Rc::downgrade(utility));
-    after(Duration::from_millis(1500), move || {
-        let own = utility
-            .upgrade()
-            .and_then(|list| list.borrow().first().map(|(_, w, _)| w.clone()));
-        for (window, suffix) in [(window, ""), (own, "-window")] {
-            let Some(window) = window else { continue };
-            let path = dir.join(format!("open-{name}{suffix}.png"));
-            match ria_surface::shot(&window, &path) {
-                Ok(()) => eprintln!("[ria] shot {}", path.display()),
-                Err(error) => eprintln!("[ria] shot {}: {error}", path.display()),
-            }
-        }
-    });
-}
-
 /// `TabAction` of an entry that runs on the active tab.
 fn tab_action(command: entry::Command) -> Option<TabAction> {
     match command {
@@ -936,8 +913,11 @@ impl StripLayer {
             state_weak.clone(),
         ));
         poll(host, surface_weak, state_weak);
-        if let (Some(name), Some(dir)) = (shot_name, std::env::var_os("RIA_LIVE_SHOT")) {
-            shot_open(&view, &utility, name, dir.into());
+        if let Some(name) = shot_name {
+            let own = Rc::downgrade(&utility);
+            open_shot::after_launch(name, view.window(), move || {
+                Some(own.upgrade()?.borrow().first()?.1.clone())
+            });
         }
         Ok(Self {
             surface,
