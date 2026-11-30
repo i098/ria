@@ -5,8 +5,8 @@
 //! State module `sidebar` (`apps/browser/src/state/sidebar`).
 //!
 //! `State` has the data fields of the TypeScript store, `Action` has one variant for each exported store action, and
-//! `apply` is the reducer. Slice 2.18 writes the body of `apply`; the tab switcher actions are in `switcher`, the rest
-//! stay pending.
+//! `apply` is the reducer. Slice 2.18 writes the body of `apply`; the tab switcher actions are in `switcher`, the row
+//! actions in `rename`; the rest stay pending.
 
 use serde::{Deserialize, Serialize};
 
@@ -14,6 +14,7 @@ use serde::{Deserialize, Serialize};
 use crate::kernel::Number;
 use crate::kernel::{AppState, Effects};
 
+pub mod rename;
 pub mod switcher;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default, Serialize, Deserialize)]
@@ -920,6 +921,22 @@ pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
         Action::CloseSwitcherRow => switcher::close_switcher_row(app, fx),
         Action::CommitSwitcher { index } => switcher::commit_switcher(app, index.map(int)),
         Action::CancelSwitcher => switcher::cancel_switcher(app),
+        Action::StartRename { window_id, target } => rename::start_rename(app, &window_id, &target),
+        Action::CommitRename { target, text } => rename::commit_rename(app, &target, &text),
+        Action::EndRename { target } => rename::end_rename(app, &target),
+        Action::OpenIconPicker { window_id, target } => {
+            rename::open_icon_picker(app, &window_id, &target)
+        }
+        Action::SetIcon { target, icon } => rename::set_icon(app, fx, &target, icon),
+        Action::MuteAll { window_id, muted } => rename::mute_all(app, fx, &window_id, muted),
+        Action::ReturnShownTabToPinnedUrl { window_id, tab_id } => {
+            rename::return_shown_tab_to_pinned_url(app, fx, &window_id, &tab_id)
+        }
+        Action::ResetSidebarWidth => rename::reset_sidebar_width(app, fx),
+        Action::SetLiveSidebarWidth { window_id, width } => {
+            rename::set_live_sidebar_width(app, &window_id, width)
+        }
+        Action::SetSidebarUi { patch } => rename::set_sidebar_ui(app, patch),
         other => todo!("slice 2.18 sidebar sub-PRs: {other:?}"),
     }
 }
