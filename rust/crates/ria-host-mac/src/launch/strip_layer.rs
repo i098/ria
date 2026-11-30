@@ -56,7 +56,7 @@ use ria_ui::route::Route;
 use ria_ui::tabstrip::chips::tokens::{CHIP_PAD_RIGHT, GAP as CHIP_GAP, ITEM_HEIGHT, MAX_CHIP};
 use ria_ui::ui::theme::icon_button;
 use ria_ui::windows::{Kind, WindowKind};
-use rune::{AppSpec, Cx, El, TextEdit, col};
+use rune::{AppSpec, Cx, El, Runtime, TextEdit, col, el};
 
 use crate::core::bindings::{Tab, Window};
 use crate::tabs::ardia_tab_strip::StripCommandResult;
@@ -198,6 +198,8 @@ struct ChromeState {
     ui: Ui,
     /// The overlay layer's copy holds the `ui` while a floating overlay shows (issue #533).
     owns: bool,
+    /// The chrome rects that the floating overlays place themselves by, for the overlay layer's copy.
+    anchors: Vec<(&'static str, [f32; 4])>,
 }
 
 /// The live tab list of the window as the `Tabs` provider (#490): the strip and the sidebar read the rows through
@@ -234,6 +236,7 @@ impl ChromeState {
             address: TextEdit::default(),
             ui,
             owns: false,
+            anchors: Vec::new(),
         }
     }
 
@@ -524,17 +527,36 @@ fn overlay(state: &ChromeState, cx: &mut Cx<ChromeState>) -> El {
     let [w, h] = cx.layout_size("overlay").unwrap_or([1360.0, 860.0]);
     let dark = cx.system_dark();
     let shown = state.owns.then(|| ria_ui::shell::overlay(state, dark, cx));
+    // Empty copies of the chrome elements that the overlays read with `Cx::layout`.
+    let anchors = state
+        .anchors
+        .iter()
+        .map(|&(key, [x, y, w, h])| el().key(key).absolute(x, y).size(w, h));
     col()
         .key("overlay")
         .w_full()
         .h_full()
+        .children(anchors)
         .children(shown)
         .children(ria_ui::menus::popup::popup::<ChromeState>([0.0, 0.0, w, h]))
 }
 
 /// Move the `ui` to the overlay layer while a floating overlay shows, and back when the last one closes, so the
 /// native page does not clip it to the toolbar (issue #533). The layer that holds the `ui` takes the input.
-fn sync(chrome: &mut ChromeState, overlay: &mut ChromeState) -> Option<bool> {
+fn sync(chrome: &mut Runtime<ChromeState>, overlay: &mut Runtime<ChromeState>) -> Option<bool> {
+    let anchors: Vec<_> = ["window", ria_ui::shell::URL_FIELD, "card"]
+        .into_iter()
+        .filter_map(|key| Some((key, chrome.presented(key)?.0)))
+        .collect();
+    let moved = move_ui(&mut chrome.state, &mut overlay.state);
+    if overlay.state.owns && overlay.state.anchors != anchors {
+        overlay.state.anchors = anchors;
+        return moved.or(Some(true));
+    }
+    moved
+}
+
+fn move_ui(chrome: &mut ChromeState, overlay: &mut ChromeState) -> Option<bool> {
     // Only the browser window has a native page over its chrome.
     let floats =
         |ui: &Ui| ui.kind == WindowKind::Browser && ui.overlays.iter().any(ria_ui::shell::floats);

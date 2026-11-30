@@ -40,9 +40,9 @@ pub struct WindowSpec<S: 'static> {
     pub page_slot: &'static str,
     /// Returns the text AppKit can query for reconversion, if a field has focus.
     pub text_snapshot: TextSnapshot<S>,
-    /// Runs before each frame on the chrome's and the overlay's own state. It moves content between the layers and
+    /// Runs before each frame on the chrome's and the overlay's runtimes. It moves content between the layers and
     /// returns whether the overlay must show for it, or None when it changed nothing.
-    pub sync: fn(chrome: &mut S, overlay: &mut S) -> Option<bool>,
+    pub sync: fn(chrome: &mut Runtime<S>, overlay: &mut Runtime<S>) -> Option<bool>,
 }
 
 /// Owns the native root, the two Rune hosts and a single display link.
@@ -243,7 +243,7 @@ struct WindowCore<S: 'static> {
     tick_pending: Cell<bool>,
     presentation_time: Cell<Option<f64>>,
     settings: Cell<Settings>,
-    sync: fn(&mut S, &mut S) -> Option<bool>,
+    sync: fn(&mut Runtime<S>, &mut Runtime<S>) -> Option<bool>,
     /// The overlay shows for `set_overlay_visible`, for `sync`, or for both.
     menu_shown: Cell<bool>,
     synced_shown: Cell<bool>,
@@ -271,10 +271,7 @@ impl<S: 'static> WindowCore<S> {
             let (Some(chrome), Some(overlay)) = (chrome.as_mut(), overlay.as_mut()) else {
                 return;
             };
-            let Some(shown) = (self.sync)(
-                &mut chrome.runtime_mut().state,
-                &mut overlay.runtime_mut().state,
-            ) else {
+            let Some(shown) = (self.sync)(chrome.runtime_mut(), overlay.runtime_mut()) else {
                 return;
             };
             shown
