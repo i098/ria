@@ -12,6 +12,7 @@ mod downloads;
 mod history;
 mod live;
 mod omnibox;
+mod settings;
 mod tabs;
 
 use ria_host_mac::launch::app_data::AppData;
@@ -25,6 +26,7 @@ const FAMILIES: &[fn(&AppData, &mut Providers)] = &[
     omnibox::register,
     downloads::register, // issue #467
     tabs::register,
+    settings::register, // issue #468
 ];
 
 /// Put the store of each family in the providers of a new browser window (`host_launch::run`).

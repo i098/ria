@@ -160,6 +160,8 @@ struct Store {
     tabs_on: bool,
     folders: HashMap<String, String>,
     preload: HashMap<String, bool>,
+    /// The store that keeps each change of `profiles`, set by [`set_source`]; `None` keeps them in memory only.
+    save: Option<Box<dyn Fn(&[Profile])>>,
 }
 
 thread_local! {
@@ -171,6 +173,7 @@ thread_local! {
         tabs_on: true,
         folders: HashMap::new(),
         preload: HashMap::new(),
+        save: None,
     });
     static SEEDED: Cell<bool> = const { Cell::new(false) };
 }
@@ -223,8 +226,28 @@ fn with_store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     STORE.with(|s| f(&mut s.borrow_mut()))
 }
 
-fn edit(id: &str, change: impl FnOnce(&mut Profile)) {
+/// Change the profiles and hand them to the store of [`set_source`].
+fn write_store<R>(f: impl FnOnce(&mut Store) -> R) -> R {
     with_store(|s| {
+        let result = f(s);
+        if let Some(save) = &s.save {
+            save(&s.profiles);
+        }
+        result
+    })
+}
+
+/// Replace the in-memory profiles with those of a store, in `profileOrder`: the pane reads `profiles`, and each
+/// change goes to `save`. The app calls it when a window opens (`ria-app` providers); the tests keep the placeholder.
+pub fn set_source(profiles: Vec<Profile>, save: impl Fn(&[Profile]) + 'static) {
+    with_store(|s| {
+        s.profiles = profiles;
+        s.save = Some(Box::new(save));
+    });
+}
+
+fn edit(id: &str, change: impl FnOnce(&mut Profile)) {
+    write_store(|s| {
         if let Some(p) = s.profiles.iter_mut().find(|p| p.id == id) {
             change(p);
         }
@@ -272,7 +295,7 @@ impl ProfilesSource for Placeholder {
         edit(id, |p| p.icon = icon);
     }
     fn reorder(&self, order: &[String]) {
-        with_store(|s| {
+        write_store(|s| {
             s.profiles.sort_by_key(|p| {
                 order
                     .iter()
@@ -282,7 +305,7 @@ impl ProfilesSource for Placeholder {
         });
     }
     fn delete(&self, id: &str) {
-        let first = with_store(|s| {
+        let first = write_store(|s| {
             if s.profiles.len() > 1 {
                 s.profiles.retain(|p| p.id != id);
             }
@@ -293,9 +316,15 @@ impl ProfilesSource for Placeholder {
         }
     }
     fn create(&self) -> String {
-        with_store(|s| {
-            s.created += 1;
-            let id = format!("p-new-{}", s.created);
+        write_store(|s| {
+            // A saved store keeps the ids of an earlier run, so skip an id that is taken.
+            let id = loop {
+                s.created += 1;
+                let id = format!("p-new-{}", s.created);
+                if s.profiles.iter().all(|p| p.id != id) {
+                    break id;
+                }
+            };
             let name = format!("Profile {}", s.profiles.len() + 1);
             s.profiles
                 .push(profile(&id, &name, None, ProfileColor::Orange));
