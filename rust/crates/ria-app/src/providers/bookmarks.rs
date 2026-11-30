@@ -1,6 +1,6 @@
-// Ported from ardia apps/browser/src/state/bookmarks/engineSync.ts and flatBookmarks.ts at 551d3c13c.
+// Ported from ardia apps/browser/src/state/bookmarks/engineSync.ts at 551d3c13c.
 // Copyright 2026 Mantra Patel, Apache-2.0.
-// This file is a Rust port of those files, with changes.
+// This file is a Rust port of that file, with changes.
 
 //! The bookmarks store behind the bookmarks bar, the bookmark dialogs, the folder menus and the Bookmarks page
 //! (issue #466): the engine's bookmarks of the profile, which Chromium saves in the profile folder, so they stay after
@@ -14,7 +14,8 @@
 //! - The screens give no change callback, so the store polls the tree instead of subscribing to the store.
 //! - Ardia merges the edits that arrive during a read into the read tree (`applyOps`). Ria keeps the edited tree and
 //!   sends it on the next poll; the user's edit wins over an engine change at the same moment.
-//! - The ops move each child that is out of place, not the fewest children (`childPlaces`, `longestRising`).
+//! - The ops move each child that is out of place, not the fewest children (`childPlaces`, `longestRising` of
+//!   `flatBookmarks.ts`).
 //! - A new node of the screens has an id such as `added-3`; the engine needs a UUID, so the store gives it one
 //!   (`bookmarkUuidFor`) and the next read puts the UUID in the tree.
 
@@ -324,72 +325,67 @@ fn bookmark_ops(from: &Bookmarks, to: &Bookmarks) -> Vec<Value> {
                 BookmarkNode::Url { url, title, .. } => (Some(url), title),
                 BookmarkNode::Folder { title, .. } => (None, title),
             };
-            match parent_of.get(id).cloned() {
+            let placed = match parent_of.get(id).cloned() {
                 None => {
-                    let added_at = match node {
-                        BookmarkNode::Url { added_at, .. }
-                        | BookmarkNode::Folder { added_at, .. } => added_at.0,
-                    };
-                    let mut op = json!({
-                        "op": "add", "id": id, "k": if url.is_some() { "u" } else { "f" }, "t": title, "a": added_at,
-                        "parent": folder, "index": index,
-                    });
-                    if let Some(url) = url {
-                        op["u"] = json!(url);
-                    }
-                    ops.push(op);
+                    ops.push(add_op(id, node, &folder, index));
                     if url.is_none() {
                         have.insert(id.clone(), Vec::new());
                     }
+                    true
                 }
                 Some(old) => {
-                    if old != folder || have[&folder].get(index) != Some(id) {
+                    let in_place = old == folder && have[&folder].get(index) == Some(id);
+                    if !in_place {
                         ops.push(
                             json!({ "op": "move", "id": id, "parent": folder, "index": index }),
                         );
                         have.get_mut(&old).unwrap().retain(|c| c != id);
-                    } else {
-                        // In place.
-                        if let Some(op) = update_op(from, id, title, url) {
-                            ops.push(op);
-                        }
-                        if url.is_none() {
-                            queue.push(id.clone());
-                        }
-                        continue;
                     }
-                    if let Some(op) = update_op(from, id, title, url) {
-                        ops.push(op);
-                    }
+                    ops.extend(update_op(from, id, title, url));
+                    !in_place
                 }
+            };
+            if placed {
+                let list = have.get_mut(&folder).unwrap();
+                list.insert(index.min(list.len()), id.clone());
+                parent_of.insert(id.clone(), folder.clone());
             }
-            let list = have.get_mut(&folder).unwrap();
-            list.insert(index.min(list.len()), id.clone());
-            parent_of.insert(id.clone(), folder.clone());
             if url.is_none() {
                 queue.push(id.clone());
             }
         }
     }
-    // A node that `to` drops, unless a dropped folder above it takes it along.
-    for id in from.nodes.keys() {
-        if to.nodes.contains_key(id) || id == BAR_ROOT || id == OTHER_ROOT {
-            continue;
-        }
-        let mut at = parent_of.get(id);
-        let mut under = false;
-        while let Some(p) = at {
-            if !to.nodes.contains_key(p) {
-                under = true;
-                break;
-            }
-            at = parent_of.get(p);
-        }
-        if !under {
-            ops.push(json!({ "op": "remove", "id": id }));
-        }
-    }
+    ops.extend(remove_ops(from, to, &parent_of));
     ops
+}
+
+fn add_op(id: &str, node: &BookmarkNode, parent: &str, index: usize) -> Value {
+    match node {
+        BookmarkNode::Url {
+            url,
+            title,
+            added_at,
+            ..
+        } => json!({
+            "op": "add", "id": id, "k": "u", "t": title, "u": url, "a": added_at.0, "parent": parent, "index": index,
+        }),
+        BookmarkNode::Folder {
+            title, added_at, ..
+        } => json!({
+            "op": "add", "id": id, "k": "f", "t": title, "a": added_at.0, "parent": parent, "index": index,
+        }),
+    }
+}
+
+/// A remove op for each node that `to` drops, unless a dropped folder above it takes it along.
+fn remove_ops(from: &Bookmarks, to: &Bookmarks, parent_of: &HashMap<String, String>) -> Vec<Value> {
+    let dropped = |id: &String| !to.nodes.contains_key(id);
+    from.nodes
+        .keys()
+        .filter(|id| dropped(id) && *id != BAR_ROOT && *id != OTHER_ROOT)
+        .filter(|id| !std::iter::successors(parent_of.get(*id), |p| parent_of.get(*p)).any(dropped))
+        .map(|id| json!({ "op": "remove", "id": id }))
+        .collect()
 }
 
 fn update_op(from: &Bookmarks, id: &str, title: &str, url: Option<&String>) -> Option<Value> {
