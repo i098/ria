@@ -43,6 +43,9 @@ pub fn placeholder_profiles() -> Vec<ProfileSummary> {
     ]
 }
 
+/// The store that keeps each change of the settings.
+type Save = Box<dyn Fn(&Settings)>;
+
 struct Store {
     settings: Settings,
     /// The env the `shown` rules read: the index's placeholder env.
@@ -50,7 +53,7 @@ struct Store {
     /// The setting that search flashed last, and a stamp that changes on each flash (`flash.at`).
     flash: Option<(SettingId, u64)>,
     /// The store that keeps each change, set by [`set_source`]; `None` keeps the settings in memory only.
-    save: Option<Box<dyn Fn(&Settings)>>,
+    save: Option<Save>,
 }
 
 thread_local! {

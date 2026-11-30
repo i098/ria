@@ -152,6 +152,9 @@ pub fn placeholder_profiles() -> Vec<Profile> {
 
 const HOME: &str = "/Users/you";
 
+/// The store that keeps each change of the profiles.
+type Save = Box<dyn Fn(&[Profile])>;
+
 struct Store {
     profiles: Vec<Profile>,
     created: usize,
@@ -161,7 +164,7 @@ struct Store {
     folders: HashMap<String, String>,
     preload: HashMap<String, bool>,
     /// The store that keeps each change of `profiles`, set by [`set_source`]; `None` keeps them in memory only.
-    save: Option<Box<dyn Fn(&[Profile])>>,
+    save: Option<Save>,
 }
 
 thread_local! {
