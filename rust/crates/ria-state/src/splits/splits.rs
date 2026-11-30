@@ -5,9 +5,9 @@
 //! The split view helpers and the store methods of `splits.ts`.
 //!
 //! Changes from Ardia:
-//! - TypeScript functions take and return one `BrowserState`. Here a `Work` holds a copy of the 4 modules that a split
-//!   action reads (`tabs`, `windows`, `groups`, `splits`). `Work::commit` writes back only the modules that differ, so
-//!   a failed action changes nothing and the change counters stay exact.
+//! - TypeScript functions take and return one `BrowserState`. Here a `Work` is a copy of it from the tabs world.
+//!   `Work::commit` writes back only the modules that differ, so a failed action changes nothing and the change
+//!   counters stay exact.
 //! - `Object.values(splits)` runs in insertion order in TypeScript. `splits::State.splits` is a `HashMap`, so `splits_in_order`
 //!   sorts by id. The result differs only when one tab is in two splits, which `sanitize_splits` removes.
 //! - `activated(s, id)` and `apply` run inside the same `set` in TypeScript. Here the caller runs `tabs::Action::Activate`
@@ -19,11 +19,12 @@
 use std::collections::{HashMap, HashSet};
 
 use super::lanes::{crosses_lane, is_pinned_row};
-use super::pending_siblings::{self as siblings, Placement};
+use super::pending_siblings as siblings;
 use crate::browser::{
     BrowserWindow, Orientation as SplitViewOrientation, SplitSlot, SplitView, Tab, TabGroup,
 };
 use crate::kernel::{AppState, Number};
+use crate::pins::TabPlacement;
 use crate::shared::platform_features::PLATFORM_FEATURES;
 use crate::{groups, tabs, windows};
 
@@ -250,7 +251,7 @@ pub fn with_pinned_panes(
     let mut out = ids.to_vec();
     for id in ids {
         for pane in split_tab_ids_of(split_of(splits, Some(id))).unwrap_or_default() {
-            if siblings::in_pinned_container(tabs, groups, &pane) && !out.contains(&pane) {
+            if crate::browser::in_pinned_container(tabs, groups, &pane) && !out.contains(&pane) {
                 out.push(pane);
             }
         }
@@ -378,39 +379,25 @@ pub fn window_active_tab(w: &BrowserWindow) -> Option<&String> {
     w.active_tab_ids.get(&w.profile_id)
 }
 
-/// A copy of the 4 modules that a split action reads and writes.
-#[derive(Debug, Clone, Default)]
-pub struct Work {
-    pub tabs: HashMap<String, Tab>,
-    pub windows: HashMap<String, BrowserWindow>,
-    pub groups: HashMap<String, TabGroup>,
-    pub splits: HashMap<String, SplitView>,
+/// The `BrowserState` that a split action reads and writes.
+pub use crate::browser::BrowserState as Work;
+
+/// Reading and writing back the `Work` of a split action.
+pub trait WorkExt {
+    fn read(app: &AppState) -> Self;
+    /// Writes each module that differs from `app`.
+    fn commit(self, app: &mut AppState);
+    fn tab_pin(&self, id: &str) -> Option<&crate::browser::TabPin>;
+    fn sync_groups(&mut self, window_id: &str);
 }
 
-impl Work {
-    pub fn read(app: &AppState) -> Self {
-        Self {
-            tabs: app.get::<tabs::State>().tabs.clone(),
-            windows: app.get::<windows::State>().windows.clone(),
-            groups: app.get::<groups::State>().groups.clone(),
-            splits: app.get::<State>().splits.clone(),
-        }
+impl WorkExt for Work {
+    fn read(app: &AppState) -> Self {
+        tabs::world::gather(app)
     }
 
-    /// Writes each module that differs from `app`.
-    pub fn commit(self, app: &mut AppState) {
-        if self.tabs != app.get::<tabs::State>().tabs {
-            app.get_mut::<tabs::State>().tabs = self.tabs;
-        }
-        if self.windows != app.get::<windows::State>().windows {
-            app.get_mut::<windows::State>().windows = self.windows;
-        }
-        if self.groups != app.get::<groups::State>().groups {
-            app.get_mut::<groups::State>().groups = self.groups;
-        }
-        if self.splits != app.get::<State>().splits {
-            app.get_mut::<State>().splits = self.splits;
-        }
+    fn commit(self, app: &mut AppState) {
+        tabs::world::scatter(app, self);
     }
 
     fn tab_pin(&self, id: &str) -> Option<&crate::browser::TabPin> {
@@ -460,13 +447,14 @@ fn gather_pinned(w: &mut Work, anchor_id: &str, members: &[String]) {
     if newcomers.is_empty() || settled < 2 {
         return;
     }
-    siblings::placing(
+    crate::pins::placing::placing(
         w,
         &newcomers,
-        Placement {
+        &TabPlacement {
             pinned: true,
-            row: true,
-            before_id: anchor_id.to_string(),
+            row: Some(true),
+            before_id: Some(anchor_id.to_string()),
+            ..TabPlacement::default()
         },
     );
     let wid = w.tabs[anchor_id].window_id.clone();
@@ -526,7 +514,8 @@ fn gather_lane(w: &mut Work, anchor_id: &str, members: &[String]) {
     splice(tab_ids, at, 1, block);
     let moving_set: HashSet<String> = moving.iter().cloned().collect();
     let mut groups = groups::leave_groups(&w.groups, &moving_set, None);
-    if let Some(group) = siblings::innermost_group_of(&w.groups, anchor_id)
+    if let Some(group) =
+        crate::groups::nesting::innermost_group_of(&w.groups, anchor_id).map(|g| g.id.clone())
         && let Some(g) = groups.get_mut(&group)
     {
         g.tab_ids.extend(moving);
@@ -569,13 +558,14 @@ pub fn gather(w: &mut Work, anchor_id: &str, members: &[String], joining: &[Stri
     };
     if !crossing.is_empty() {
         let pinned = is_pinned_row(w.tab_pin(anchor_id));
-        siblings::placing(
+        crate::pins::placing::placing(
             w,
             &crossing,
-            Placement {
+            &TabPlacement {
                 pinned,
-                row: true,
-                before_id: anchor_id.to_string(),
+                row: Some(true),
+                before_id: Some(anchor_id.to_string()),
+                ..TabPlacement::default()
             },
         );
     }
@@ -621,7 +611,7 @@ fn with_pane(
     let Some(existing) = existing else {
         let ids = if before { [tab, anchor] } else { [anchor, tab] };
         return Some(SplitView {
-            id: siblings::new_id("split"),
+            id: crate::browser::new_id("split"),
             window_id: window_id.to_string(),
             orientation,
             slots: even_slots(&ids),
@@ -709,7 +699,7 @@ pub fn create_split(
     let ids: Vec<String> = tabs.iter().map(|t| t.id.clone()).collect();
     let mut splits = remove_from_splits(&w.splits, &ids.iter().cloned().collect());
     let split = SplitView {
-        id: siblings::new_id("split"),
+        id: crate::browser::new_id("split"),
         window_id,
         orientation,
         slots: even_slots(&ids),
@@ -778,13 +768,20 @@ pub fn open_split_pane(app: &mut AppState, window_id: &str, o: &OpenPaneOpts) ->
         }
         None => {
             let url = o.url.clone().filter(|u| !u.is_empty());
-            let new_tab = siblings::NewTab {
-                adopt_id: url.as_ref().and(o.adopt_id.clone()),
+            let new_tab = tabs::NewTabOptions {
+                adopt_id: url
+                    .as_ref()
+                    .and(o.adopt_id.clone())
+                    .map(tabs::NewTabOptionsAdoptId::Other0),
                 opener_id: url.as_ref().map(|_| anchor.id.clone()),
                 url,
-                profile_id: anchor.profile_id.clone(),
+                profile_id: Some(anchor.profile_id.clone()),
+                background: Some(true),
+                ..tabs::NewTabOptions::default()
             };
-            siblings::with_new_tab(&mut s, window_id, new_tab)
+            let (next, id) = tabs::tabs::with_new_tab(std::mem::take(&mut s), window_id, &new_tab);
+            s = next;
+            id
         }
     };
     let joining: Vec<String> =
@@ -850,7 +847,7 @@ pub fn replace_split_pane(app: &mut AppState, pane_tab_id: &str, tab_id: &str) -
         .collect();
     s.splits
         .insert(split.id.clone(), with_pane_ids(&current, &ids));
-    siblings::remove_tabs(&mut s, &[pane_tab_id.to_string()], false);
+    s = tabs::tabs::remove_tabs(s, &[pane_tab_id.to_string()], false);
     s.commit(app);
     Some(tab_id.to_string())
 }
@@ -983,12 +980,13 @@ pub fn pane_to_focus(app: &AppState, window_id: &str, delta: i64) -> Option<Stri
 }
 
 /// `toggleTabLayout` (`splits.ts:397`).
-pub fn toggle_tab_layout(app: &mut AppState, window_id: &str) {
+pub fn toggle_tab_layout(app: &mut AppState, window_id: &str, fx: &mut crate::kernel::Effects) {
     use crate::browser::TabLayout;
     if !app.get::<windows::State>().windows.contains_key(window_id) {
         return;
     }
-    let to_sidebar = siblings::tab_layout_of(app, window_id) != "sidebar";
+    let to_sidebar = crate::browser::tab_layout_of(&tabs::world::gather(app), Some(window_id))
+        != TabLayout::Sidebar;
     if let Some(w) = app.get_mut::<windows::State>().windows.get_mut(window_id) {
         w.tab_layout = Some(if to_sidebar {
             TabLayout::Sidebar
@@ -996,5 +994,12 @@ pub fn toggle_tab_layout(app: &mut AppState, window_id: &str) {
             TabLayout::Top
         });
     }
-    siblings::choose_tab_layout(app, if to_sidebar { "sidebar" } else { "top" });
+    let layout = if to_sidebar { "sidebar" } else { "top" };
+    let patch =
+        crate::settings::OrderedPatch(vec![("tabLayout".into(), serde_json::json!(layout))]);
+    let update = crate::settings::Action::UpdateSettings {
+        patch,
+        options: None,
+    };
+    crate::settings::apply(app, update, fx);
 }

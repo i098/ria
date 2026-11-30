@@ -356,7 +356,7 @@ pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
         Action::ToggleSplitOrientation { split_id } => {
             splits::toggle_split_orientation(app, &split_id)
         }
-        Action::ToggleTabLayout { window_id } => splits::toggle_tab_layout(app, &window_id),
+        Action::ToggleTabLayout { window_id } => splits::toggle_tab_layout(app, &window_id, fx),
         Action::UpdateSplit { id, patch } => splits::update_split(app, &id, &patch),
     }
 }

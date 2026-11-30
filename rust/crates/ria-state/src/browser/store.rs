@@ -133,7 +133,7 @@ pub fn hydrate(s: &BrowserState, data: HydrateData) -> BrowserState {
         .filter(|g| !g.tab_ids.is_empty())
         .map(|g| (g.id.clone(), g))
         .collect();
-    let splits = sanitize_splits(&data.splits.unwrap_or_default(), &tabs);
+    let splits = crate::splits::splits::sanitize_splits(&data.splits.unwrap_or_default(), &tabs);
     let mut bookmarks = s.bookmarks.clone();
     for engine in engine_profiles(&profiles) {
         bookmarks = ensure_roots(bookmarks, &engine);
