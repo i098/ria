@@ -32,6 +32,8 @@ mod pages;
 #[allow(dead_code)]
 mod pending_siblings;
 mod slice;
+#[allow(dead_code)]
+mod strip_ui;
 #[allow(clippy::module_inception, dead_code)]
 mod tabs;
 mod world;
@@ -1168,6 +1170,54 @@ pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
             return pages::dismiss_popover_by_press(app.get_mut(), &tab_id);
         }
         A::CloseEveryPopover => return pages::close_every_popover(app.get_mut()),
+        A::DismissStripHover => return strip_ui::dismiss_strip_hover(app.get_mut()),
+        A::DismissStripHoverIn { window_id } => {
+            return strip_ui::dismiss_strip_hover_in(app.get_mut(), &window_id);
+        }
+        A::StripChipGone { window_id, tab_id } => {
+            return strip_ui::strip_chip_gone(app.get_mut(), &window_id, &tab_id);
+        }
+        A::StripChipPressed { tab_id } => {
+            return strip_ui::strip_chip_pressed(app.get_mut(), &tab_id);
+        }
+        A::StripChipEntered { window_id, tab_id } => {
+            let s = world::gather(app);
+            strip_ui::strip_chip_entered(app.get_mut(), &s, &window_id, &tab_id);
+            return;
+        }
+        A::StripPageOffstage {
+            window_id,
+            profile_id,
+        } => {
+            let s = world::gather(app);
+            return strip_ui::strip_page_offstage(app.get_mut(), &s, &window_id, &profile_id);
+        }
+        A::NoteBackgroundTab {
+            window_id,
+            tab_id,
+            source_id,
+        } => {
+            let s = world::gather(app);
+            return strip_ui::note_background_tab(
+                app.get_mut(),
+                &s,
+                &window_id,
+                &tab_id,
+                &source_id,
+            );
+        }
+        // The hold only steers the host's hide timer; the state does not change.
+        A::HoldNewTabNotice { .. } => return,
+        A::ClearNewTabNotice { window_id, id } => {
+            return strip_ui::clear_new_tab_notice(app.get_mut(), &window_id, id);
+        }
+        A::GoToNoticedTab { window_id, notice } => A::Activate {
+            id: strip_ui::go_to_noticed_tab(app.get_mut(), &window_id, &notice),
+        },
+        A::CloseHistoryMenu => return strip_ui::close_history_menu(app.get_mut()),
+        A::CloseHistoryMenuOf { tab_id } => {
+            return strip_ui::close_history_menu_of(app.get_mut(), &tab_id);
+        }
         other => other,
     };
     let int = |n: Number| n.0 as i64;
