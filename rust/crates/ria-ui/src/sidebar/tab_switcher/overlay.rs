@@ -160,7 +160,7 @@ mod headless {
         with_source,
     };
     use super::*;
-    use crate::host::{StripAction, StripTab, TabAction, Ui};
+    use crate::host::{StripAction, TabAction, Ui};
     use crate::route::Route;
 
     #[derive(Default)]
@@ -187,9 +187,6 @@ mod headless {
         }
         fn can_go_forward(&self) -> bool {
             false
-        }
-        fn tabs(&self) -> Vec<StripTab> {
-            Vec::new()
         }
         fn strip(&mut self, _: StripAction) {}
         fn tab(&mut self, _: TabAction) {}

@@ -157,8 +157,22 @@ pub trait Host: 'static {
     /// Whether the active tab can go back and forward.
     fn can_go_back(&self) -> bool;
     fn can_go_forward(&self) -> bool;
-    /// The tabs of the window, in the order of the strip.
-    fn tabs(&self) -> Vec<StripTab>;
+    /// The tabs of the browser window (window 1), in the order of the strip, read through `Providers::tabs` (#490).
+    fn tabs(&self) -> Vec<StripTab> {
+        self.ui()
+            .providers
+            .tabs()
+            .tabs_of(1)
+            .into_iter()
+            .map(|t| StripTab {
+                key: t.row.id,
+                title: t.row.title,
+                url: t.url,
+                active: t.active,
+                pinned: t.pinned,
+            })
+            .collect()
+    }
     /// Run a press of the strip or of the toolbar. The host posts it to its action queue.
     fn strip(&mut self, action: StripAction);
     fn tab(&mut self, action: TabAction);

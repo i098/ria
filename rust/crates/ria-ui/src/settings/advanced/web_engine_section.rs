@@ -453,7 +453,7 @@ pub fn engines_differ_sheet<S: Host>() -> El {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::host::{StripAction, StripTab, TabAction, Ui};
+    use crate::host::{StripAction, TabAction, Ui};
 
     #[test]
     fn a_site_is_the_lower_case_web_origin() {
@@ -518,9 +518,6 @@ mod tests {
         }
         fn can_go_forward(&self) -> bool {
             false
-        }
-        fn tabs(&self) -> Vec<StripTab> {
-            Vec::new()
         }
         fn strip(&mut self, _: StripAction) {}
         fn tab(&mut self, _: TabAction) {}

@@ -189,7 +189,42 @@ struct ChromeState {
     ui: Ui,
 }
 
+/// The live tab list of the window as the `Tabs` provider (#490): the strip and the sidebar read the rows through
+/// `Providers::tabs`, like every other screen.
+struct LiveTabs(Shared);
+
+impl ria_ui::provider::Tabs for LiveTabs {
+    fn tabs(&self) -> Vec<ria_ui::provider::Tab> {
+        self.0
+            .borrow()
+            .rows
+            .iter()
+            .map(|row| ria_ui::provider::Tab {
+                row: ria_ui::provider::Row {
+                    id: row.key.clone(),
+                    title: row.title.clone(),
+                    detail: row.url.clone(),
+                },
+                window: 1,
+                url: row.url.clone(),
+                pinned: row.pinned,
+                active: row.active,
+            })
+            .collect()
+    }
+}
+
 impl ChromeState {
+    /// The state of the browser window's layer, with the live rows of `strip` as its tab provider.
+    fn browser(strip: Shared, mut ui: Ui) -> Self {
+        ui.providers.set_tabs(Rc::new(LiveTabs(strip.clone())));
+        ChromeState {
+            strip,
+            address: TextEdit::default(),
+            ui,
+        }
+    }
+
     fn send(&self, action: Action) {
         if let Some(send) = &self.strip.borrow().send {
             send(action);
@@ -220,21 +255,6 @@ impl Host for ChromeState {
 
     fn can_go_forward(&self) -> bool {
         self.strip.borrow().nav.forward
-    }
-
-    fn tabs(&self) -> Vec<ria_ui::host::StripTab> {
-        self.strip
-            .borrow()
-            .rows
-            .iter()
-            .map(|row| ria_ui::host::StripTab {
-                key: row.key.clone(),
-                title: row.title.clone(),
-                url: row.url.clone(),
-                active: row.active,
-                pinned: row.pinned,
-            })
-            .collect()
     }
 
     fn strip(&mut self, action: StripAction) {
@@ -482,11 +502,7 @@ impl StripLayer {
             ..Ui::default()
         };
         let kind = open.and_then(|route| ui.open(route));
-        let chrome_state = ChromeState {
-            strip: state.clone(),
-            address: TextEdit::default(),
-            ui,
-        };
+        let chrome_state = ChromeState::browser(state.clone(), ui);
         let view = core.host_view();
         let surface = Rc::new(Surface::new(&view, chrome_state, spec(), queue.clone())?);
         let utility = kind.and_then(|kind| {
@@ -956,11 +972,7 @@ mod tests {
         }));
         let mut ui = Ui::default();
         ui.router.replace(Route::NewTab);
-        let state = ChromeState {
-            strip,
-            address: TextEdit::default(),
-            ui,
-        };
+        let state = ChromeState::browser(strip, ui);
         let mut rt = Runtime::new(
             state,
             ria_ui::shell::view,

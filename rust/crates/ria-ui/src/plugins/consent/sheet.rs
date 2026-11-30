@@ -303,7 +303,7 @@ mod tests {
     use rune::{Cx, Env, Mods, Runtime, TextEdit};
 
     use super::*;
-    use crate::host::{StripAction, StripTab, TabAction, Ui};
+    use crate::host::{StripAction, TabAction, Ui};
     use crate::plugins::consent::ask;
     use crate::plugins::consent::fixture::plugin_consent_fixture;
 
@@ -409,9 +409,6 @@ mod tests {
         }
         fn can_go_forward(&self) -> bool {
             false
-        }
-        fn tabs(&self) -> Vec<StripTab> {
-            Vec::new()
         }
         fn strip(&mut self, _: StripAction) {}
         fn tab(&mut self, _: TabAction) {}
