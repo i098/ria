@@ -17,6 +17,8 @@ use std::collections::{HashMap, HashSet};
 use super::model::{engine_profile, is_incognito_profile};
 use super::pending_siblings::*;
 use super::types::*;
+use crate::pins::closed::{kept_cleaned_tabs, kept_deleted_groups};
+use crate::pins::homes::pin_home;
 
 fn sorted_keys<T>(map: &HashMap<String, T>) -> Vec<String> {
     let mut keys: Vec<String> = map.keys().cloned().collect();
@@ -70,7 +72,7 @@ pub fn hydrate(s: &BrowserState, data: HydrateData) -> BrowserState {
         let pinned_url = t
             .pinned_url
             .clone()
-            .or_else(|| pin_home(&t, t.pin.is_some()));
+            .or_else(|| pin_home(t.pinned_url.as_deref(), &t.url, t.pin.is_some()));
         tabs.insert(t.id.clone(), Tab { pinned_url, ..t });
     }
     let groups_in = data.groups.unwrap_or_default();

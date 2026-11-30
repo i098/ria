@@ -8,47 +8,11 @@
 
 #![allow(unused_variables)]
 
-use std::collections::{HashMap, HashSet};
-
 use serde_json::Value;
 
-use crate::browser::{BrowserState, ClosedTab, Navigation, Tab, TabGroup};
+use crate::browser::{BrowserState, Navigation, Tab};
 use crate::kernel::Effects;
 use crate::settings::Settings;
-
-// shortcut: stub for pins::groupOf (Ardia pins/tabGrouping.ts), replace with the real call when slice 2.13 merges
-pub fn group_of(s: &BrowserState, id: &str) -> Option<TabGroup> {
-    todo!("slice 2.13: groupOf")
-}
-
-// shortcut: stub for pins::pinnedChildGroup (Ardia pins/tabGrouping.ts), replace with the real call when slice 2.13 merges
-pub fn pinned_child_group(s: &BrowserState, opener_id: &str, profile_id: &str) -> Option<TabGroup> {
-    todo!("slice 2.13: pinnedChildGroup")
-}
-
-// shortcut: stub for pins::groupWithOpener (Ardia pins/tabGrouping.ts), replace with the real call when slice 2.13 merges
-pub fn group_with_opener(
-    s: BrowserState,
-    id: &str,
-    opener_id: &str,
-    background: bool,
-) -> BrowserState {
-    todo!("slice 2.13: groupWithOpener")
-}
-
-// shortcut: stub for pins::onUrlChange (Ardia pins/organize.ts), replace with the real call when slice 2.13 merges
-/// `{ ...tab, ...onUrlChange(s, tab, url) }`: the tab with the fields that a new URL changes.
-pub fn on_url_change(s: &BrowserState, tab: &Tab, url: &str) -> Tab {
-    todo!("slice 2.13: onUrlChange")
-}
-
-// shortcut: stub for pins::pruneSelection (Ardia pins/organize.ts), replace with the real call when slice 2.13 merges
-pub fn prune_selection(
-    selection: &HashMap<String, Vec<String>>,
-    gone: &HashSet<String>,
-) -> HashMap<String, Vec<String>> {
-    todo!("slice 2.13: pruneSelection")
-}
 
 // shortcut: stub for pins::isClosedPin (Ardia pins/tabCleanup.ts), replace with the real call when slice 2.13 merges
 pub fn is_closed_pin(s: &BrowserState, id: &str) -> bool {
@@ -80,27 +44,6 @@ pub fn hand_off_pin_page(s: &mut BrowserState, id: &str, then: fn(&mut BrowserSt
 // shortcut: stub for pins::pinTabs (Ardia pins/pins.ts), replace with the real call when slice 2.13 merges
 pub fn pin_tabs(s: &mut BrowserState, ids: &[String], pinned: bool) {
     todo!("slice 2.13: pinTabs")
-}
-
-// shortcut: stub for pins::closedTabEntry (Ardia pins/closedTabs.ts), replace with the real call when slice 2.13 merges
-/// `no_group` is the `null` group argument of `unloadPinnedTabs`.
-pub fn closed_tab_entry(
-    s: &BrowserState,
-    t: &Tab,
-    window_id: &str,
-    index: usize,
-    now: f64,
-    no_group: bool,
-) -> ClosedTab {
-    todo!("slice 2.13: closedTabEntry")
-}
-
-/// `MAX_CLOSED_TABS` (`pins/closedTabs.ts:10`).
-pub const MAX_CLOSED_TABS: usize = 50;
-
-// shortcut: stub for pins::pinHome (Ardia pins/pinHomes.ts), replace with the real call when slice 2.13 merges
-pub fn pin_home(pinned_url: Option<&str>, url: &str, pinned: bool) -> Option<String> {
-    todo!("slice 2.13: pinHome")
 }
 
 // shortcut: stub for peek::isPeekTab (Ardia peek/peek.ts), replace with the real call when slice 2.19 merges
