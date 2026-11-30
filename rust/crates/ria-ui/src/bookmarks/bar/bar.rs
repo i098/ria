@@ -470,6 +470,8 @@ pub fn track(
 mod tests {
     use ria_state::settings::SettingsBookmarksBar;
 
+    use crate::settings::appearance::placeholder::update_settings;
+
     use super::*;
     use crate::bookmarks::bar::source::BarDrag;
 
@@ -545,6 +547,21 @@ mod tests {
     fn the_page_reserves_the_height_of_the_bar_only_when_the_bar_shows() {
         // `TabPane.tsx:150`: the bar is in the column of the tab pane, so the page starts below it.
         with_source(|bar| {
+            assert_eq!(
+                shown(bar).height(),
+                0.0,
+                "a fresh window: `bookmarksBar` is never"
+            );
+            update_settings(|s| {
+                s.bookmarks_bar = SettingsBookmarksBar::Always;
+                s.show_bookmarks = false;
+            });
+            assert_eq!(
+                shown(bar).height(),
+                0.0,
+                "always, bookmarks hidden entirely"
+            );
+            update_settings(|s| s.show_bookmarks = true);
             for (mode, tab_url, placeholder, reserved, case) in [
                 (
                     SettingsBookmarksBar::Always,
@@ -583,7 +600,7 @@ mod tests {
                     "never, layout placeholder",
                 ),
             ] {
-                bar.mode = mode;
+                update_settings(|s| s.bookmarks_bar = mode);
                 bar.tab_url = tab_url.map(str::to_owned);
                 bar.placeholder = placeholder;
                 assert_eq!(shown(bar).height(), reserved, "{case}");
