@@ -7,7 +7,9 @@
 //!
 //! The seed providers of `ria-ui` stay the fallback of the tests and of a window that the engine cannot serve.
 
+mod bookmarks;
 mod downloads;
+mod history;
 mod live;
 mod omnibox;
 
@@ -16,6 +18,8 @@ use ria_ui::provider::Providers;
 
 /// The `register` function of each family, in the order the launch runs them.
 const FAMILIES: &[fn(&AppData, &mut Providers)] = &[
+    bookmarks::register,
+    history::register,
     live::register,
     omnibox::register,
     downloads::register, // issue #467

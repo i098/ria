@@ -6,6 +6,8 @@ mod app_launch;
 
 #[cfg(target_os = "macos")]
 #[path = "../providers/mod.rs"]
+// The live target builds the unit tests of the providers with no test harness, so their helpers look unused.
+#[allow(dead_code, unused_imports)]
 mod providers;
 
 #[cfg(not(target_os = "macos"))]
