@@ -109,10 +109,10 @@ fn answers<Q: Debug>(draft: &Settings, picked: Vec<(Q, Vec<String>)>) -> Value {
     json!({"draft": draft, "picked": picked})
 }
 
-fn read_answers<Q: Debug + Copy>(
-    value: &Value,
-    questions: &[Q],
-) -> Option<(Settings, Vec<(Q, Vec<String>)>)> {
+/// The draft of a step and the picked lines of each question.
+type Answers<Q> = (Settings, Vec<(Q, Vec<String>)>);
+
+fn read_answers<Q: Debug + Copy>(value: &Value, questions: &[Q]) -> Option<Answers<Q>> {
     let draft = serde_json::from_value(value["draft"].clone()).ok()?;
     let picked: Vec<(String, Vec<String>)> =
         serde_json::from_value(value["picked"].clone()).ok()?;
