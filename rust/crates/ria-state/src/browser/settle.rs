@@ -10,6 +10,7 @@
 
 use super::pending_siblings::*;
 use super::types::BrowserState;
+use crate::groups::{settle_nesting, settle_shown_tabs};
 
 pub const SETTLE_ROUNDS: usize = 8;
 

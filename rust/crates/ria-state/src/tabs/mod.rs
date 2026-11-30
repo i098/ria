@@ -26,7 +26,7 @@ mod openers;
 #[allow(dead_code)]
 mod opening_gate;
 #[allow(dead_code)]
-mod page_session;
+pub(crate) mod page_session;
 #[allow(dead_code)]
 mod pages;
 #[allow(dead_code)]
@@ -35,8 +35,8 @@ mod slice;
 #[allow(dead_code)]
 mod strip_ui;
 #[allow(clippy::module_inception, dead_code)]
-mod tabs;
-mod world;
+pub(crate) mod tabs;
+pub(crate) mod world;
 
 #[derive(Debug, Clone, PartialEq, Default, Serialize, Deserialize)]
 pub struct OpeningContext {

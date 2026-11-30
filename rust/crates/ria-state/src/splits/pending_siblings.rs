@@ -68,26 +68,6 @@ pub fn remove_tabs(_w: &mut Work, ids: &[String], _record: bool) {
     todo!("tabs: removeTabs({ids:?})")
 }
 
-/// `leaveGroups` (`groups/groups.ts:94`).
-pub fn leave_groups(
-    _groups: &HashMap<String, TabGroup>,
-    ids: &HashSet<String>,
-    _keep: Option<&HashSet<String>>,
-) -> HashMap<String, TabGroup> {
-    todo!("groups: leaveGroups({ids:?})")
-}
-
-/// `syncGroupOrder` (`groups/groups.ts:41`).
-pub fn sync_group_order(
-    _groups: &HashMap<String, TabGroup>,
-    window: &BrowserWindow,
-) -> HashMap<String, TabGroup> {
-    todo!(
-        "groups: syncGroupOrder({})",
-        super::splits::window_id(window)
-    )
-}
-
 /// `innermostGroupOf` (`groups/groupNesting.ts`): the id of the group.
 pub fn innermost_group_of(_groups: &HashMap<String, TabGroup>, id: &str) -> Option<String> {
     todo!("groups: innermostGroupOf({id})")

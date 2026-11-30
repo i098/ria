@@ -7,8 +7,9 @@
 use std::collections::HashSet;
 
 use super::page_session::is_asleep;
-use super::pending_siblings::{group_of, pinned_child_group, with_shown_tab};
+use super::pending_siblings::{group_of, pinned_child_group};
 use crate::browser::{BrowserState, BrowserWindow, Tab, WindowKind, in_pinned_container};
+use crate::groups::with_shown_tab;
 use crate::settings::SettingsNewTabPosition;
 use crate::splits::splits::{split_of, split_tab_ids, split_tab_ids_of};
 

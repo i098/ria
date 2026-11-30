@@ -16,36 +16,6 @@ use crate::browser::{BrowserState, BrowserWindow, ClosedTab, Navigation, Tab, Ta
 use crate::kernel::Effects;
 use crate::settings::Settings;
 
-// shortcut: stub for groups::leaveGroups (Ardia groups/groups.ts), replace with the real call when slice 2.23 merges
-pub fn leave_groups(
-    groups: &HashMap<String, TabGroup>,
-    gone: &HashSet<String>,
-) -> HashMap<String, TabGroup> {
-    todo!("slice 2.23: leaveGroups")
-}
-
-// shortcut: stub for groups::withShownTab (Ardia groups/shownTabs.ts), replace with the real call when slice 2.23 merges
-pub fn with_shown_tab(groups: &HashMap<String, TabGroup>, id: &str) -> HashMap<String, TabGroup> {
-    todo!("slice 2.23: withShownTab")
-}
-
-// shortcut: stub for groups::orderSections (Ardia groups/groups.ts:54), replace with the real call when slice 2.23 merges
-pub fn order_sections(
-    ids: Vec<String>,
-    tabs: &HashMap<String, Tab>,
-    groups: &HashMap<String, TabGroup>,
-) -> Vec<String> {
-    todo!("slice 2.23: orderSections")
-}
-
-// shortcut: stub for groups::syncGroupOrder (Ardia groups/groups.ts), replace with the real call when slice 2.23 merges
-pub fn sync_group_order(
-    groups: &HashMap<String, TabGroup>,
-    window: &BrowserWindow,
-) -> HashMap<String, TabGroup> {
-    todo!("slice 2.23: syncGroupOrder")
-}
-
 // shortcut: stub for pins::groupOf (Ardia pins/tabGrouping.ts), replace with the real call when slice 2.13 merges
 pub fn group_of(s: &BrowserState, id: &str) -> Option<TabGroup> {
     todo!("slice 2.13: groupOf")
