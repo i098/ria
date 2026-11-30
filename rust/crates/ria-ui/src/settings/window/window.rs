@@ -201,7 +201,9 @@ fn poll_empty_check(ui: &mut SettingsUi, now: f64, wake: &mut Vec<f64>) {
                 );
             }
         }
-        Some(at) => wake.push(at),
+        // A done check is infinite: no wake, as `Duration::from_secs_f64` panics on it.
+        Some(at) if at.is_finite() => wake.push(at),
+        Some(_) => {}
     }
 }
 
