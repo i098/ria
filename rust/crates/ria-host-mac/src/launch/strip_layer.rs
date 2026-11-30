@@ -177,6 +177,9 @@ pub struct StripState {
     nav: Nav,
     /// A tab that a press opened: it becomes active when the next read lists it.
     want_active: Option<String>,
+    /// The `ria_state` stores of the window: the tabs and windows stores mirror `rows` before each action, and the
+    /// strip reads its groups and splits from the `groups` and `splits` stores.
+    app: ria_state::kernel::AppState,
 }
 
 type ChangedFn = Rc<dyn Fn(&[Row])>;
@@ -259,10 +262,30 @@ impl Host for ChromeState {
         self.strip.borrow().nav.forward
     }
 
+    fn tabs(&self) -> Vec<ria_ui::host::StripTab> {
+        let state = self.strip.borrow();
+        state
+            .rows
+            .iter()
+            .map(|row| ria_ui::host::StripTab {
+                key: row.key.clone(),
+                title: row.title.clone(),
+                url: row.url.clone(),
+                active: row.active,
+                pinned: row.pinned,
+                group: strip_group(&state.app, &row.key),
+                split: split_id(&state.app, &row.key),
+            })
+            .collect()
+    }
+
     fn strip(&mut self, action: StripAction) {
         // A selected tab shows its page; the next read shows the New Tab page again when that tab is blank.
         if matches!(action, StripAction::Select(_)) && self.ui.router.current() != Route::NewTab {
             self.ui.router.home();
+        }
+        if apply_store(&self.strip, &action) {
+            return;
         }
         self.send(Action::Strip(action));
     }
@@ -278,6 +301,204 @@ impl Host for ChromeState {
     fn context_menu(&mut self, open: bool) {
         self.send(Action::Menu(open));
     }
+}
+
+/// The window and profile that the mirror of the live rows uses in the `ria_state` stores.
+const STORE_WINDOW: &str = "1";
+const STORE_PROFILE: &str = "personal";
+
+/// Writes the live rows into the `tabs` and `windows` stores, and drops the group members and split panes of
+/// tabs that closed, so that the `groups` and `splits` actions run on the tabs that the window shows.
+fn mirror_rows(app: &mut ria_state::kernel::AppState, rows: &[Row]) {
+    use ria_state::browser::{BrowserWindow, Tab, TabPin};
+    use std::collections::HashMap;
+    let open = |id: &String| rows.iter().any(|r| &r.key == id);
+    let tabs: HashMap<String, Tab> = rows
+        .iter()
+        .map(|r| {
+            (
+                r.key.clone(),
+                Tab {
+                    id: r.key.clone(),
+                    window_id: STORE_WINDOW.into(),
+                    profile_id: STORE_PROFILE.into(),
+                    url: r.url.clone(),
+                    title: r.title.clone(),
+                    pin: r.pinned.then_some(TabPin::Row),
+                    ..Tab::default()
+                },
+            )
+        })
+        .collect();
+    if app.get::<ria_state::tabs::State>().tabs != tabs {
+        app.get_mut::<ria_state::tabs::State>().tabs = tabs;
+    }
+    let window = BrowserWindow {
+        id: STORE_WINDOW.into(),
+        profile_id: STORE_PROFILE.into(),
+        tab_ids: rows.iter().map(|r| r.key.clone()).collect(),
+        active_tab_ids: rows
+            .iter()
+            .find(|r| r.active)
+            .map(|r| HashMap::from([(STORE_PROFILE.to_string(), r.key.clone())]))
+            .unwrap_or_default(),
+        ..BrowserWindow::default()
+    };
+    let windows = &app.get::<ria_state::windows::State>().windows;
+    if windows.get(STORE_WINDOW) != Some(&window) {
+        let w = app.get_mut::<ria_state::windows::State>();
+        w.windows.insert(STORE_WINDOW.into(), window);
+        if !w.window_order.iter().any(|id| id == STORE_WINDOW) {
+            w.window_order.push(STORE_WINDOW.into());
+        }
+    }
+    let groups = &app.get::<ria_state::groups::State>().groups;
+    if groups.values().any(|g| !g.tab_ids.iter().all(open)) {
+        let g = app.get_mut::<ria_state::groups::State>();
+        for group in g.groups.values_mut() {
+            group.tab_ids.retain(|id| open(id));
+        }
+        g.groups.retain(|_, group| !group.tab_ids.is_empty());
+    }
+    let splits = &app.get::<ria_state::splits::State>().splits;
+    let whole = |s: &ria_state::browser::SplitView| {
+        ria_state::splits::splits::split_tab_ids(s).iter().all(open)
+    };
+    if !splits.values().all(whole) {
+        app.get_mut::<ria_state::splits::State>()
+            .splits
+            .retain(|_, s| whole(s));
+    }
+}
+
+/// Runs a group or split pick of the tab menu on the `ria_state` stores (`tabMenu.ts:244-288`), then redraws the
+/// strip. Returns false for an action that the engine runs.
+fn apply_store(strip: &Shared, action: &StripAction) -> bool {
+    use ria_state::{groups, splits};
+    let mut state = strip.borrow_mut();
+    let StripState { rows, app, .. } = &mut *state;
+    mirror_rows(app, rows);
+    let mut fx = ria_state::kernel::Effects::default();
+    match action {
+        StripAction::NewGroup(key) => groups::apply(
+            app,
+            groups::Action::CreateGroup {
+                tab_ids: vec![key.clone()],
+                options: None,
+            },
+            &mut fx,
+        ),
+        StripAction::Ungroup(key) => groups::apply(
+            app,
+            groups::Action::RemoveTabsFromGroup {
+                tab_ids: vec![key.clone()],
+            },
+            &mut fx,
+        ),
+        StripAction::ToggleGroup(id) => {
+            let Some(collapsed) = app
+                .get::<groups::State>()
+                .groups
+                .get(id)
+                .map(|g| g.collapsed)
+            else {
+                return true;
+            };
+            groups::apply(
+                app,
+                groups::Action::UpdateGroup {
+                    id: id.clone(),
+                    patch: groups::UpdateGroupPatch {
+                        collapsed: Some(!collapsed),
+                        ..Default::default()
+                    },
+                },
+                &mut fx,
+            );
+        }
+        // Changes from Ardia: `openAsSplit` opens a new tab as the second pane when the tab is the shown one; the
+        // host opens no tab here, so the tab splits with the shown tab, or with the next tab when it is the shown one.
+        StripAction::Split(key) => {
+            let at = rows.iter().position(|r| &r.key == key);
+            let other = rows
+                .iter()
+                .find(|r| r.active && &r.key != key)
+                .or_else(|| {
+                    at.and_then(|i| {
+                        rows.get(i + 1)
+                            .or(i.checked_sub(1).and_then(|j| rows.get(j)))
+                    })
+                })
+                .map(|r| r.key.clone());
+            let Some(other) = other else {
+                return true;
+            };
+            splits::apply(
+                app,
+                splits::Action::CreateSplit {
+                    tab_ids: vec![key.clone(), other],
+                    orientation: None,
+                },
+                &mut fx,
+            );
+        }
+        StripAction::Unsplit(key) => splits::apply(
+            app,
+            splits::Action::RemoveTabFromSplit {
+                tab_id: key.clone(),
+            },
+            &mut fx,
+        ),
+        _ => return false,
+    }
+    let (rows, changed) = (state.rows.clone(), state.changed.clone());
+    drop(state);
+    if let Some(changed) = changed {
+        changed(&rows);
+    }
+    true
+}
+
+/// The innermost group that holds `key` (`innermostGroupOf`), as the strip draws its header.
+fn strip_group(app: &ria_state::kernel::AppState, key: &str) -> Option<ria_ui::host::StripGroup> {
+    use ria_ui::sidebar::kit::tokens::GroupColor;
+    let groups = &app.get::<ria_state::groups::State>().groups;
+    let g = groups
+        .values()
+        .filter(|g| g.tab_ids.iter().any(|id| id == key))
+        .min_by_key(|g| g.tab_ids.len())?;
+    let color = g.color.as_deref().map(|c| match c {
+        "grey" => GroupColor::Grey,
+        "blue" => GroupColor::Blue,
+        "red" => GroupColor::Red,
+        "yellow" => GroupColor::Yellow,
+        "green" => GroupColor::Green,
+        "pink" => GroupColor::Pink,
+        "purple" => GroupColor::Purple,
+        "cyan" => GroupColor::Cyan,
+        "orange" => GroupColor::Orange,
+        _ => GroupColor::None,
+    });
+    Some(ria_ui::host::StripGroup {
+        id: g.id.clone(),
+        name: g.name.clone(),
+        color,
+        collapsed: g.collapsed,
+        tab_count: g.tab_ids.len(),
+    })
+}
+
+/// The ID of the split view that holds `key`.
+fn split_id(app: &ria_state::kernel::AppState, key: &str) -> Option<String> {
+    app.get::<ria_state::splits::State>()
+        .splits
+        .values()
+        .find(|s| {
+            ria_state::splits::splits::split_tab_ids(s)
+                .iter()
+                .any(|id| id == key)
+        })
+        .map(|s| s.id.clone())
 }
 
 /// Ardia shows the New Tab page in place of a blank tab's page; a tab that loads a URL shows its page again. Another

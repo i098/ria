@@ -257,6 +257,7 @@ mod tests {
             title: format!("Title {key}"),
             active,
             pinned,
+            ..StripTab::default()
         }
     }
 

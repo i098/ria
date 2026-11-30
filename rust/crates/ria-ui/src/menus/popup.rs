@@ -74,6 +74,8 @@ fn sync_host_tabs(m: &mut ContextMenuSource, tabs: &[StripTab]) {
         if h.pinned {
             tab.pin = Pin::Row;
         }
+        tab.group = h.group.as_ref().map(|g| g.id.clone());
+        tab.split = h.split.is_some();
         if h.active {
             m.active.clone_from(&h.key);
         }
@@ -115,6 +117,10 @@ fn route<S: Host>(state: &mut S, kind: &MenuKind, id: &str) {
         (MenuKind::Tab(key), "pin" | "pinRow" | "pinTile" | "unpinMember") => {
             state.strip(StripAction::TogglePin(key.clone()));
         }
+        (MenuKind::Tab(key), "newGroup") => state.strip(StripAction::NewGroup(key.clone())),
+        (MenuKind::Tab(key), "ungroupTab") => state.strip(StripAction::Ungroup(key.clone())),
+        (MenuKind::Tab(key), "split") => state.strip(StripAction::Split(key.clone())),
+        (MenuKind::Tab(key), "unsplit") => state.strip(StripAction::Unsplit(key.clone())),
         _ => {}
     }
 }
@@ -550,6 +556,7 @@ mod tests {
             url: "https://example.com/".into(),
             active: key == "launch",
             pinned,
+            ..StripTab::default()
         }
     }
 
