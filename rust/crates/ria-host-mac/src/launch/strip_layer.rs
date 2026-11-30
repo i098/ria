@@ -229,6 +229,7 @@ impl Host for ChromeState {
             .iter()
             .map(|row| ria_ui::host::StripTab {
                 key: row.key.clone(),
+                url: row.url.clone(),
                 title: row.title.clone(),
                 url: row.url.clone(),
                 active: row.active,

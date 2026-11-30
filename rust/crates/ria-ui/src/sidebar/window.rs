@@ -16,11 +16,11 @@ use rune::{El, ScrollSpec, TextEdit, col, el};
 
 use super::kit::geometry::{LIGHTS_CENTER, list_top_gap, sidebar_header_of};
 use super::kit::hover::RowHoverCell;
-use super::kit::placeholder::FixtureImages;
 use super::kit::row_look::SidebarRowLook;
 use super::kit::tokens::sidebar_tokens;
 use super::list::clear_divider::{DividerParts, band_height, clear_divider};
 use super::list::model;
+use super::list::page_layout::GLOW_ROOM;
 use super::pinned::pinned_grid::pinned_grid;
 use super::pinned::placeholder::{self as pinned, PinnedFixture, TileData, TileEntry};
 use super::rows::new_tab_row::new_tab_row;
@@ -30,6 +30,8 @@ use super::rows::placeholder::{
 };
 use super::rows::tab_row_view::{press_actions, tab_row};
 use super::rows::{ACTIVE, HOST_WINDOW, RowCx};
+use super::search_tabs::result_row::Favicons;
+use crate::favicon::source::PlaceholderFavicons;
 use crate::host::{Host, StripTab};
 use crate::ui::theme::{layout, use_theme};
 
@@ -49,6 +51,7 @@ impl RowSource for HostTabs {
     fn row(&self, tab_id: &str) -> Option<RowData> {
         self.tab(tab_id).map(|t| RowData {
             title: t.title.clone(),
+            url: t.url.clone(),
             close_control: Some(CloseControl::close()),
             ..RowData::default()
         })
@@ -109,15 +112,13 @@ fn tiles(tabs: &[StripTab]) -> PinnedFixture {
             .map(|t| {
                 let data = TileData {
                     title: t.title.clone(),
+                    url: t.url.clone(),
                     active: t.active,
                     ..TileData::default()
                 };
                 (t.key.clone(), data)
             })
             .collect(),
-        folders: Vec::new(),
-        panel: None,
-        menu: None,
         hovered: pinned::fixture().hovered,
         ..PinnedFixture::default()
     }
@@ -129,9 +130,10 @@ pub fn view<S: Host>(state: &S) -> El {
     let width = DEFAULT_SIDEBAR_WIDTH as f32;
     let inset = layout::SIDEBAR_INSET;
     let tabs = state.tabs();
+    let images = Favicons(PlaceholderFavicons::themed(theme.dark));
     let grid = pinned_grid::<S>(
         &theme,
-        &FixtureImages,
+        &images,
         &tiles(&tabs),
         press_actions::<S>(HOST_WINDOW),
         width - inset * 2.0,
@@ -157,7 +159,7 @@ pub fn view<S: Host>(state: &S) -> El {
         source: &host,
         flags: &host,
         ui: &host,
-        images: &FixtureImages,
+        images: &images,
         width,
     };
     let divider = clear_divider::<S>(
@@ -169,9 +171,13 @@ pub fn view<S: Host>(state: &S) -> El {
             pinned: None,
         },
     );
+    // The list keeps `GLOW_ROOM` around the rows, so the scroll view does not cut the glow of the selected row
+    // (`SidebarPage.tsx:194,214`).
     let list = col()
         .key("window-sidebar-rows")
         .w_full()
+        .px(inset)
+        .pt(GLOW_ROOM)
         .gap(layout::row_gap())
         .children(host.rows().into_iter().map(|entry| match entry {
             RowEntry::Tab(id) | RowEntry::Split(id) => tab_row::<S>(&cx, &id),
@@ -181,14 +187,13 @@ pub fn view<S: Host>(state: &S) -> El {
         .key("window-sidebar")
         .w(width)
         .h_full()
-        .px(inset)
         .pt(top)
-        .children(grid)
-        .child(divider)
+        .child(col().w_full().px(inset).children(grid).child(divider))
         .child(
             el().w_full()
                 .grow(1.0)
                 .min_h(0.0)
+                .mt(-GLOW_ROOM)
                 .scroll(ScrollSpec {
                     stick_bottom: false,
                 })
@@ -247,6 +252,7 @@ mod tests {
     fn tab(key: &str, active: bool, pinned: bool) -> StripTab {
         StripTab {
             key: key.into(),
+            url: format!("https://{key}.example/"),
             title: format!("Title {key}"),
             active,
             pinned,

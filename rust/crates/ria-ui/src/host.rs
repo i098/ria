@@ -120,6 +120,8 @@ impl Router {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct StripTab {
     pub key: String,
+    /// The address of the page; the sidebar draws its favicon from it.
+    pub url: String,
     pub title: String,
     pub url: String,
     pub active: bool,
