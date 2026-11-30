@@ -191,12 +191,11 @@ impl<'a> Lineage<'a> {
             chain.push(a);
             at = g.parent_id.clone();
         }
-        let mut size = at
+        let base = at
             .and_then(|a| self.size_of.get(&a).map(|n| n + 1))
             .unwrap_or(0);
-        for a in chain.into_iter().rev() {
-            self.size_of.insert(a, size);
-            size += 1;
+        for (i, a) in chain.into_iter().rev().enumerate() {
+            self.size_of.insert(a, base + i);
         }
     }
 
@@ -208,7 +207,7 @@ impl<'a> Lineage<'a> {
     fn closes_loop(&mut self, id: &str, parent_id: &str) -> bool {
         self.visit(parent_id);
         let same =
-            self.walk_of.get(id).is_some() && self.walk_of.get(id) == self.walk_of.get(parent_id);
+            self.walk_of.contains_key(id) && self.walk_of.get(id) == self.walk_of.get(parent_id);
         same && self.index_of[id] > self.index_of[parent_id]
     }
 
@@ -254,7 +253,7 @@ pub fn nest_groups(groups: &Groups) -> Groups {
     for entry in &mut by_depth {
         entry.1 = ancestors.depth(&entry.0);
     }
-    by_depth.sort_by(|a, z| z.1.cmp(&a.1));
+    by_depth.sort_by_key(|e| std::cmp::Reverse(e.1));
     for (id, _) in &by_depth {
         let g = next[id].clone();
         let p = next
