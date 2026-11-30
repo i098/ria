@@ -641,6 +641,16 @@ pub fn poll<S: Host>(s: &mut S, tx: &mut Tx) -> bool {
     fired
 }
 
+/// The pane at the Settings window's place: its detail page, or its sections.
+pub fn body<S: Host>(state: &S) -> El {
+    SHOWN.with(|s| *s.borrow_mut() = Some(state.ui().general.clone()));
+    let place = &state.ui().settings.nav.place;
+    let place_detail = (place.pane == SettingsPane::General)
+        .then_some(place.detail.as_deref())
+        .flatten();
+    general_pane::<S>(state, place_detail)
+}
+
 /// The screen of the route `settings-general`.
 pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let dark = match general_settings().appearance {
@@ -653,12 +663,6 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         &format!("{color}:{}", if dark { "dark" } else { "light" }),
         None,
     );
-    let ui = &state.ui().general;
-    SHOWN.with(|s| *s.borrow_mut() = Some(ui.clone()));
-    let place = &state.ui().settings.nav.place;
-    let place_detail = (place.pane == SettingsPane::General)
-        .then_some(place.detail.as_deref())
-        .flatten();
     begin_frame();
     with_theme_override(theme, || {
         with_settings_pane(SettingsPane::General, || {
@@ -678,7 +682,7 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
                         .max_w(settings_layout::PANE_MAX_WIDTH + 2.0 * space::XXL)
                         .padding(space::XXL)
                         .pb(settings_layout::PANE_BOTTOM)
-                        .child(general_pane::<S>(state, place_detail)),
+                        .child(body::<S>(state)),
                 );
             let mut root = el().w_full().h_full().child(pane);
             if let Some(sheet) = &state.ui().settings.sheet {

@@ -12,8 +12,8 @@
 //!   note and the empty-window warning. Their timers are clock deadlines in [`super::Timers`].
 //! - The window controls and the traffic lights are the platform's: the titlebar band is the toolbar's height, so
 //!   the lights sit at its middle (`setTrafficLightsCenter`, SettingsWindow.tsx:79).
-//! - `NativeFormContext` and `SettingsPaneContext` are [`with_settings_pane`]. The panes are
-//!   [`super::placeholder::placeholder_pane_body`] until the pane issues land.
+//! - `NativeFormContext` and `SettingsPaneContext` are [`with_settings_pane`]. Each pane is its pane module's view,
+//!   on that module's placeholder stores ([`pane_body`]); a pane's own sheets cover the window with the others.
 //! - The profile icon picker is the `Route::ProfileIconPicker` overlay; it is not part of this window.
 
 use std::cell::Cell;
@@ -22,8 +22,8 @@ use rune::{Cx, El, Key, KeyEvent, ScrollPos, ScrollSpec, Titlebar, Tx, col, el, 
 
 use super::nav::{SETTINGS_WINDOW_ID, SettingsPlace};
 use super::placeholder::{
-    consent_token, every_pane, pane_loaded, placeholder_pane_body, plugin_title, prepare_pane,
-    track_settings_section, warn_window_empty,
+    consent_token, every_pane, pane_loaded, plugin_title, prepare_pane, track_settings_section,
+    warn_window_empty,
 };
 use super::result_layout::PREVIEW_DELAY;
 use super::search::{
@@ -40,7 +40,9 @@ use crate::pages::layout::{PageToolbarSize, page_toolbar};
 use crate::settings::form::anchors::anchor_view;
 use crate::settings::form::placeholder::placeholder_profiles;
 use crate::settings::form::tokens::settings_layout;
-use crate::settings::form::{use_settings_colors, use_unshown_settings, with_settings_pane};
+use crate::settings::form::{
+    begin_frame, use_settings_colors, use_unshown_settings, with_settings_pane,
+};
 use crate::settings::index::{SettingsPane, pane_title, setting};
 use crate::ui::controls::button::IconButton;
 use crate::ui::controls::{IconSize, Lit};
@@ -199,7 +201,9 @@ fn poll_empty_check(ui: &mut SettingsUi, now: f64, wake: &mut Vec<f64>) {
                 );
             }
         }
-        Some(at) => wake.push(at),
+        // A done check is infinite: no wake, as `Duration::from_secs_f64` panics on it.
+        Some(at) if at.is_finite() => wake.push(at),
+        Some(_) => {}
     }
 }
 
@@ -393,9 +397,10 @@ pub fn window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         [back, forward, heading],
     );
 
+    begin_frame();
     let body = shown.map(|place| {
         let pane = place.pane;
-        with_settings_pane(pane, || placeholder_pane_body::<S>(pane)).key(page_key(&place))
+        with_settings_pane(pane, || pane_body(state, &place)).key(page_key(&place))
     });
     let column = col()
         .w_full()
@@ -450,10 +455,40 @@ pub fn window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         });
     // The sheets cover the window; as row children they would take the pane's width.
     let cover = |sheet: El| el().absolute(0.0, 0.0).w_full().h_full().child(sheet);
-    if let Some(sheet) = &settings.sheet {
-        root = root.child(cover(sheet()));
+    let sheets = [
+        settings.sheet.as_ref().map(|sheet| sheet()),
+        crate::settings::advanced::open_sheet::<S>(state),
+        state
+            .ui()
+            .tabs_pane
+            .clean_up
+            .as_ref()
+            .map(crate::settings::tabs::clean_up_sheet::view::<S>),
+    ];
+    for sheet in sheets.into_iter().flatten() {
+        root = root.child(cover(sheet));
     }
     root.child(cover(crate::plugins::consent::settings_sheet::view::<S>()))
+}
+
+/// The pane of `place`, as its pane module builds it.
+fn pane_body<S: Host>(state: &S, place: &SettingsPlace) -> El {
+    use crate::settings as panes;
+    let ui = state.ui();
+    match place.pane {
+        SettingsPane::General => panes::general::body::<S>(state),
+        SettingsPane::Profiles => panes::profiles::body::<S>(state),
+        SettingsPane::Tabs => panes::tabs::tabs::tabs_pane::<S>(&ui.tabs_pane),
+        SettingsPane::Appearance => panes::appearance::appearance_pane::<S>(),
+        SettingsPane::Automations => {
+            panes::automations::automations_pane::<S>(&ui.automations, place.profile_id.as_deref())
+        }
+        SettingsPane::Plugins => {
+            panes::plugins::plugins_pane::<S>(&ui.plugins_pane, place.detail.as_deref())
+        }
+        SettingsPane::Shortcuts => panes::shortcuts::body::<S>(state),
+        SettingsPane::Advanced => panes::advanced::advanced_pane::<S>(),
+    }
 }
 
 #[cfg(test)]

@@ -526,6 +526,15 @@ fn keep_site_sheet<S: Host>(state: &SiteSheet) -> El {
         .build("advanced-keep-site-sheet", || body)
 }
 
+/// The open sheet of the pane, if any.
+pub fn open_sheet<S: Host>(state: &S) -> Option<El> {
+    Some(match state.ui().advanced.sheet.as_ref()? {
+        AdvancedSheet::KeepSite(sheet) => keep_site_sheet::<S>(sheet),
+        AdvancedSheet::Rule(sheet) => rule_sheet::<S>(sheet),
+        AdvancedSheet::EnginesDiffer => engines_differ_sheet::<S>(),
+    })
+}
+
 /// The screen of the route `settings-advanced`.
 pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let dark = match placeholder_advanced_settings().settings().appearance {
@@ -538,7 +547,6 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
         &format!("{color}:{}", if dark { "dark" } else { "light" }),
         None,
     );
-    let ui = &state.ui().advanced;
     begin_frame();
     with_theme_override(theme, || {
         with_settings_pane(SettingsPane::Advanced, || {
@@ -559,12 +567,7 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
                         .child(advanced_pane::<S>()),
                 );
             let mut root = el().w_full().h_full().child(pane);
-            if let Some(open) = &ui.sheet {
-                let sheet = match open {
-                    AdvancedSheet::KeepSite(sheet) => keep_site_sheet::<S>(sheet),
-                    AdvancedSheet::Rule(sheet) => rule_sheet::<S>(sheet),
-                    AdvancedSheet::EnginesDiffer => engines_differ_sheet::<S>(),
-                };
+            if let Some(sheet) = open_sheet::<S>(state) {
                 root = root.child(el().absolute(0.0, 0.0).w_full().h_full().child(sheet));
             }
             root

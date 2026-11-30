@@ -82,42 +82,40 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     with_theme_override(theme, || {
         with_settings_pane(SettingsPane::Shortcuts, || {
             col()
-                .key(PANE_KEY)
                 .w_full()
                 .h_full()
                 .fill(use_settings_colors().window_fill)
-                .focusable(true)
-                .no_focus_ring()
-                .on_key(take_key::<S>)
-                .on_middle_press(|s: &mut S, _: &mut Tx| {
-                    let ui = &mut s.ui_mut().shortcuts;
-                    if ui.recording.is_some() || ui.key_searching {
-                        finish_recording(
-                            ui,
-                            Some(Shortcut::new("mouse:middle", [])),
-                            Instant::now(),
-                        );
-                    }
+                .scroll(ScrollSpec {
+                    stick_bottom: false,
                 })
-                .child(mount_effect::<S>())
                 .child(
                     col()
                         .w_full()
-                        .h_full()
-                        .scroll(ScrollSpec {
-                            stick_bottom: false,
-                        })
-                        .child(
-                            col()
-                                .w_full()
-                                .max_w(settings_layout::PANE_MAX_WIDTH + 2.0 * space::XXL)
-                                .padding(space::XXL)
-                                .pb(settings_layout::PANE_BOTTOM)
-                                .child(shortcuts_pane::<S>(state)),
-                        ),
+                        .max_w(settings_layout::PANE_MAX_WIDTH + 2.0 * space::XXL)
+                        .padding(space::XXL)
+                        .pb(settings_layout::PANE_BOTTOM)
+                        .child(body::<S>(state)),
                 )
         })
     })
+}
+
+/// The pane with the keys and the middle click that a recording or a key search waits for.
+pub fn body<S: Host>(state: &S) -> El {
+    col()
+        .key(PANE_KEY)
+        .w_full()
+        .focusable(true)
+        .no_focus_ring()
+        .on_key(take_key::<S>)
+        .on_middle_press(|s: &mut S, _: &mut Tx| {
+            let ui = &mut s.ui_mut().shortcuts;
+            if ui.recording.is_some() || ui.key_searching {
+                finish_recording(ui, Some(Shortcut::new("mouse:middle", [])), Instant::now());
+            }
+        })
+        .child(mount_effect::<S>())
+        .child(shortcuts_pane::<S>(state))
 }
 
 /// `ShortcutsPane` (Shortcuts.tsx:50-57).
