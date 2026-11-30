@@ -63,7 +63,7 @@ fn shared_list_tab(s: &BrowserState, t: &Tab) -> bool {
         && t.live_item.is_none()
         && is_regular_window(s.windows.get(&t.window_id))
         && !in_pinned_container(&s.tabs, &s.groups, &t.id)
-        && !crate::tabs::pending_siblings::is_peek_tab(s, &t.id)
+        && !crate::peek::is_peek_tab(s, &t.id)
 }
 
 /// `shares`: whether `t` may share its page with a copy.
