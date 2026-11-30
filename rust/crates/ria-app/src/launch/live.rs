@@ -41,7 +41,6 @@ mod mac {
     use objc2::{MainThreadMarker, Message};
     use objc2::{class, msg_send};
     use objc2_foundation::{NSPoint, NSRect, NSSize, NSString};
-    use ria_engine::types::{Number, TabStripCommand};
     use ria_host_mac::core::bindings::{Engine, Tab, Window};
     use ria_host_mac::diagnostics::ardia_field_timing;
     use ria_host_mac::launch::host_launch::{self, LaunchEvent};
@@ -614,28 +613,21 @@ mod mac {
             });
         }
 
-        /// Pin the second tab with the `arrange` command that Ardia's tab menu sends: the strip shows no pin button
-        /// (`TabChip.tsx`).
-        fn pin_second(&self) {
-            let Some(window) = self.host.main() else {
-                return;
-            };
-            let profile = window.active_profile().expect("window profile");
-            let mut keys: Vec<_> = self
-                .rows
-                .borrow()
-                .iter()
-                .map(|row| row.key.clone())
-                .collect();
-            keys.swap(0, 1);
-            self.host.strip_command(
-                Number(1.0),
-                TabStripCommand::Arrange {
-                    strip: Number(f64::from(window.chrome_window_id_for_profile(&profile))),
-                    keys,
-                    pinned: Number(1.0),
-                },
+        /// Pin the second tab as a user does in Ardia (`TabChip.tsx` has no pin button): a secondary click on its
+        /// chip opens the tab menu, and a click on its first row, the pin toggle (`tabMenu.ts:77`), pins it.
+        fn pin_second(self: &Rc<Self>) {
+            let at = button_center(1, Button::Select);
+            println!(
+                "tabMenu {}",
+                self.dev(&format!("click:{},{},right", at.0, at.1))
             );
+            let this = self.clone();
+            host_launch::after(Duration::from_millis(800), move || {
+                this.shot(&format!("{}-tab-menu", std::process::id()));
+                let row =
+                    f64::from(ria_ui::menus::geometry::PAD + ria_ui::menus::geometry::ROW / 2.0);
+                this.click((at.0 + 40.0, at.1 + row));
+            });
         }
 
         fn shot(&self, name: &str) {

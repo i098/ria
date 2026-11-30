@@ -17,10 +17,10 @@ use rune::{El, KeyEvent, PointerPress, ScrollSpec, Tx, col, el, row, text};
 use super::geometry::{PAD, ROW, menu_size, place_child, place_root, row_tops};
 use super::keyboard::{nav_of, step};
 use super::source::{
-    ContextMenuSource, MenuAction, MenuBookmark, MenuItem, MenuKind, Nav, OpenMenu, items_by_id,
-    level_items, read, shown, submenu, update_by_id, write,
+    ContextMenuSource, MenuAction, MenuBookmark, MenuItem, MenuKind, Nav, OpenMenu, Pin,
+    items_by_id, level_items, read, shown, submenu, tab as host_tab, update_by_id, write,
 };
-use crate::host::{Host, TabAction};
+use crate::host::{Host, StripAction, StripTab, TabAction};
 use crate::ui::floating::{MenuRow, menu_separator, popover_surface};
 use crate::ui::primitives::{Swatch, symbol};
 use crate::ui::theme::look::{TypeSize, text_style};
@@ -32,14 +32,48 @@ pub const MENU_KEY: &str = "context-menu";
 
 /// `ContextMenuArea`: a secondary press or Control-click on `body` opens the menu of `kind` at the pointer.
 pub fn context_area<S: Host>(body: El, kind: MenuKind) -> El {
-    body.on_secondary_press(move |_: &mut S, p: PointerPress, _: &mut Tx| {
-        write(|m| {
-            m.apply(MenuAction::Open {
-                kind: kind.clone(),
-                at: [p.x, p.y],
-            })
-        });
+    body.on_secondary_press(move |s: &mut S, p: PointerPress, _: &mut Tx| {
+        open::<S>(s, kind.clone(), p);
     })
+}
+
+/// The area of a tab of the host window (`TabPressArea.tsx:60-63` `openTabMenu`): the press first copies the host's
+/// tabs into the menu data, so the tab menu reads the live tab and its pin.
+pub fn tab_area<S: Host>(body: El, key: String) -> El {
+    body.on_secondary_press(move |s: &mut S, p: PointerPress, _: &mut Tx| {
+        let tabs = s.tabs();
+        write(|m| sync_host_tabs(m, &tabs));
+        open::<S>(s, MenuKind::Tab(key.clone()), p);
+    })
+}
+
+fn open<S: Host>(s: &mut S, kind: MenuKind, p: PointerPress) {
+    let opened = write(|m| {
+        m.apply(MenuAction::Open {
+            kind,
+            at: [p.x, p.y],
+        });
+        m.open.is_some()
+    });
+    if opened {
+        s.context_menu(true);
+    }
+}
+
+/// Put the host's tabs in the menu data, in place of earlier rows with the same keys. A pinned strip tab is a pinned
+/// row (`pin.as == "row"`), so its toggle reads "Unpin". The active tab is the menu's active tab.
+fn sync_host_tabs(m: &mut ContextMenuSource, tabs: &[StripTab]) {
+    m.tabs.retain(|t| tabs.iter().all(|h| h.key != t.id));
+    for h in tabs {
+        let mut tab = host_tab(&h.key, &h.title, &h.url);
+        if h.pinned {
+            tab.pin = Pin::Row;
+        }
+        if h.active {
+            m.active.clone_from(&h.key);
+        }
+        m.tabs.push(tab);
+    }
 }
 
 /// `ContextMenuArea(capturesDescendants:)`: the kind a child area opens. A parent that captures its descendants
@@ -50,8 +84,12 @@ pub fn captured(own: MenuKind, parent: Option<&MenuKind>) -> MenuKind {
 
 /// Run a menu action and route a choice that closes the menu to the window.
 fn apply<S: Host>(state: &mut S, action: MenuAction) {
-    if let Some((kind, id)) = write(|m| m.apply(action)) {
+    let (chosen, closed) = write(|m| (m.apply(action), m.open.is_none()));
+    if let Some((kind, id)) = chosen {
         route(state, &kind, &id);
+    }
+    if closed {
+        state.context_menu(false);
     }
 }
 
@@ -68,6 +106,10 @@ fn route<S: Host>(state: &mut S, kind: &MenuKind, id: &str) {
             }
         }
         (MenuKind::Sidebar, "newTab") => state.tab(TabAction::NewTab),
+        // `tabMenu.ts:277` `togglePin`: the host strip has one pinned group, so each pin row toggles its pin.
+        (MenuKind::Tab(key), "pin" | "pinRow" | "pinTile" | "unpinMember") => {
+            state.strip(StripAction::TogglePin(key.clone()));
+        }
         _ => {}
     }
 }
@@ -488,5 +530,43 @@ impl ContextMenuSource {
             MenuKind::Download(download) => super::downloads::run(self, download, id),
             MenuKind::History(rows) => super::history::run(self, rows, id),
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::menus::source::context_menus_fixture;
+
+    fn host(key: &str, pinned: bool) -> StripTab {
+        StripTab {
+            key: key.into(),
+            title: key.into(),
+            url: "https://example.com/".into(),
+            active: key == "launch",
+            pinned,
+        }
+    }
+
+    fn pin_title(m: &ContextMenuSource, key: &str) -> String {
+        m.items_for(&MenuKind::Tab(key.into()))
+            .into_iter()
+            .find(|i| i.id == "pin")
+            .map(|i| i.title)
+            .unwrap_or_default()
+    }
+
+    #[test]
+    fn host_tabs_replace_their_rows_and_carry_the_pin() {
+        let mut m = context_menus_fixture();
+        let fixture = m.tabs.len();
+        sync_host_tabs(&mut m, &[host("launch", false), host("tab:2", true)]);
+        assert_eq!(pin_title(&m, "tab:2"), "Unpin");
+        assert_eq!(pin_title(&m, "launch"), "Move to Top Apps");
+        assert_eq!(m.active, "launch");
+        // A second read after the pin changed replaces the rows instead of adding them.
+        sync_host_tabs(&mut m, &[host("launch", true), host("tab:2", false)]);
+        assert_eq!(m.tabs.len(), fixture + 2);
+        assert_eq!(pin_title(&m, "launch"), "Unpin");
     }
 }

@@ -150,6 +150,8 @@ impl Row {
 enum Action {
     Strip(StripAction),
     Tab(TabAction),
+    /// A context menu opened or closed: the overlay layer over the page shows it.
+    Menu(bool),
 }
 
 /// What the active tab shows in the toolbar.
@@ -272,6 +274,10 @@ impl Host for ChromeState {
         }
         self.send(Action::Tab(action));
     }
+
+    fn context_menu(&mut self, open: bool) {
+        self.send(Action::Menu(open));
+    }
 }
 
 /// Ardia shows the New Tab page in place of a blank tab's page; a tab that loads a URL shows its page again. Another
@@ -284,13 +290,17 @@ fn show_new_tab(router: &mut Router, url: &str) {
     }
 }
 
-fn overlay(_: &ChromeState, _: &mut Cx<ChromeState>) -> El {
-    col().w_full().h_full()
+/// The overlay layer over the page: the open context menu, which the native page would cover in the chrome layer.
+fn overlay(_: &ChromeState, cx: &mut Cx<ChromeState>) -> El {
+    let [w, h] = cx.layout_size("overlay").unwrap_or([1360.0, 860.0]);
+    col()
+        .key("overlay")
+        .w_full()
+        .h_full()
+        .children(ria_ui::menus::popup::popup::<ChromeState>([0.0, 0.0, w, h]))
 }
 
-/// The Rune layers of a window: the `ria-ui` shell over the page slot, and an empty overlay layer.
-// shortcut: overlay routes draw in the shell's column, under a loaded page; move them to the overlay layer when a
-// user path opens an overlay over a page.
+/// The Rune layers of a window: the `ria-ui` shell over the page slot, and the overlay layer of the context menus.
 fn spec() -> WindowSpec<ChromeState> {
     WindowSpec {
         chrome: AppSpec {
@@ -702,6 +712,11 @@ fn sender(
             else {
                 return;
             };
+            if let Action::Menu(open) = action {
+                surface.set_overlay_visible(open);
+                surface.mark_dirty(true, true);
+                return;
+            }
             run(&host, &state, action);
             refresh(&host, &surface, &state);
         }));
@@ -831,6 +846,7 @@ fn run(host: &WindowHost, state: &Shared, action: Action) {
                 navigate_tab(&tab, action);
             }
         }
+        Action::Menu(_) => {}
     }
 }
 

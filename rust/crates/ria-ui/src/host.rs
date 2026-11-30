@@ -176,6 +176,9 @@ pub trait Host: 'static {
     /// Run a press of the strip or of the toolbar. The host posts it to its action queue.
     fn strip(&mut self, action: StripAction);
     fn tab(&mut self, action: TabAction);
+    /// A context menu opened or closed. A host whose native page covers the chrome layer draws the open menu in a
+    /// layer over the page.
+    fn context_menu(&mut self, _open: bool) {}
 }
 
 /// The state of one Rune window: the route stack, the overlays that show and the providers.

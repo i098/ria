@@ -487,7 +487,7 @@ pub struct ContextMenuSource {
     pub last: String,
 }
 
-fn tab(id: &str, title: &str, url: &str) -> MenuTab {
+pub(super) fn tab(id: &str, title: &str, url: &str) -> MenuTab {
     MenuTab {
         id: id.into(),
         title: title.into(),

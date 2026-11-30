@@ -28,7 +28,7 @@ Check N runs the native launch unit tests.
 Check L makes a temporary app bundle with a new profile and a saved launch tab.
 It serves the fixture page over loopback HTTP.
 It checks engine start, one native window, one engine tab, the fixture page title, and engine shutdown.
-It opens two more tabs and requires the Rune strip to show three. It clicks the strip to select a tab, pin a tab (the pinned tab moves first) and close a tab, and requires each result.
+It opens two more tabs and requires the Rune strip to show three. It clicks the strip to select a tab, pin a tab through its tab menu (a secondary click on the tab, then the pin row; the pinned tab moves first) and close a tab, and requires each result.
 It then drives the toolbar with real pointer and key events, not engine calls: a click in the address field and typed text, with Return, load a loopback page (`navLoaded`); the new-tab button adds a tab (`navNewTab`); back and forward move through history (`navBack`, `navForward`); reload loads the page again (`navReload`).
 It then relaunches on the same profile with a saved window layout and checks the restored frame (`windowFrame 1000x700`) and that the strip layer is present.
 It also downloads a `file:` payload and moves it into an approved folder through `system_signals::current()`, the app's host of `setApprovedDownloadFolders` and `moveCompletedDownload`.
