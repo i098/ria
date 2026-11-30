@@ -59,7 +59,7 @@ pub fn face_look(settings: &dyn PinnedSettings) -> FaceLook {
 
 /// What a press on a tile does in the fixture: the middle button closes the page of the top app, a press makes
 /// the tab active.
-fn tile_actions<S: 'static>() -> Rc<TabPressActions<S>> {
+pub fn tile_actions<S: 'static>() -> Rc<TabPressActions<S>> {
     Rc::new(TabPressActions {
         middle_click: Rc::new(|_: &mut S, id: &str| {
             placeholder::update(|f| {
@@ -88,6 +88,7 @@ pub fn pinned_tile<S: 'static>(
     theme: &Theme,
     images: &dyn IconImages,
     fixture: &PinnedFixture,
+    actions: Rc<TabPressActions<S>>,
     id: &str,
     place: TilePlace,
     look: FaceLook,
@@ -111,15 +112,9 @@ pub fn pinned_tile<S: 'static>(
         title: tile.title.clone(),
         host: display_host_of(&tile.url),
     };
-    let mut press = tab_press_area(
-        &area,
-        &HeldPress::default(),
-        tile_actions::<S>(),
-        None,
-        face,
-    )
-    .key(format!("tile-press-{id}"))
-    .radius(radius(RadiusName::Pinned));
+    let mut press = tab_press_area(&area, &HeldPress::default(), actions, None, face)
+        .key(format!("tile-press-{id}"))
+        .radius(radius(RadiusName::Pinned));
     if !tile.active {
         press = press.press(theme.tab_pressed);
     }
@@ -166,11 +161,12 @@ pub fn pinned_tile<S: 'static>(
 }
 
 /// `PinnedGrid` (`PinnedGrid.tsx:26-58`): nothing with no tiles, else the tiles at their slots in a box of the
-/// grid height, under the top gap of the list unless the grid is `flush`.
+/// grid height, under the top gap of the list unless the grid is `flush`. A press on a tile runs `actions`.
 pub fn pinned_grid<S: 'static>(
     theme: &Theme,
     images: &dyn IconImages,
     fixture: &PinnedFixture,
+    actions: Rc<TabPressActions<S>>,
     inner_width: f32,
     flush: bool,
     field_on_top: bool,
@@ -191,7 +187,9 @@ pub fn pinned_grid<S: 'static>(
             sliding: false,
         };
         match cell {
-            TileEntry::Tab(id) => pinned_tile::<S>(theme, images, fixture, id, place, look),
+            TileEntry::Tab(id) => {
+                pinned_tile::<S>(theme, images, fixture, actions.clone(), id, place, look)
+            }
             TileEntry::Folder { id } => folder_tile::<S>(theme, images, fixture, id, place, look),
         }
     });

@@ -8,7 +8,8 @@
 //! Changes from Ardia:
 //! - The row flags are the bits of `rowState.ts`, plus [`AWAY_FROM_PIN`], which Ardia reads from `awayFromPin`.
 //! - A row reads its facts from the traits of [`placeholder`] through a [`RowCx`]; its presses change the
-//!   placeholder store [`placeholder::RowsUi`] of the window.
+//!   placeholder store [`placeholder::RowsUi`] of the window, or the host's tabs in the sidebar of the browser
+//!   window ([`HOST_WINDOW`]).
 
 pub mod fold;
 pub mod new_tab_row;
@@ -27,7 +28,7 @@ use rune::{Cx, El, col, el, text};
 
 use self::fold::FoldMember;
 use self::placeholder::{FIXTURE_WINDOW, RowEntry, RowFlags, RowSource, RowUi, RowsUi};
-use crate::host::Host;
+use crate::host::{Host, StripAction};
 use crate::sidebar::kit::labels::section_label;
 use crate::sidebar::kit::placeholder::{FixtureImages, IconImages};
 use crate::sidebar::kit::row_look::SidebarRowLook;
@@ -84,6 +85,28 @@ pub struct RowCx<'a> {
 /// The placeholder store of the window, which the presses of a row change.
 pub fn store<S: Host>(state: &mut S) -> &mut RowsUi {
     &mut state.ui_mut().rows
+}
+
+/// The window id of the sidebar of the browser window ([`crate::sidebar::window`]): its rows are the host's tabs,
+/// so their presses go to the host and not to the placeholder store.
+pub const HOST_WINDOW: &str = "browser";
+
+/// Activate the tab of a row: the host's tab in the browser window, else the placeholder row.
+pub fn activate<S: Host>(state: &mut S, window_id: &str, tab_id: &str) {
+    if window_id == HOST_WINDOW {
+        state.strip(StripAction::Select(tab_id.to_owned()));
+    } else {
+        store(state).activate(tab_id);
+    }
+}
+
+/// Close the tab of a row, in the store that [`activate`] picks.
+pub fn close<S: Host>(state: &mut S, window_id: &str, tab_id: &str) {
+    if window_id == HOST_WINDOW {
+        state.strip(StripAction::Close(tab_id.to_owned()));
+    } else {
+        store(state).close(tab_id);
+    }
 }
 
 /// The width of the column of the route, as a sidebar of the default width.

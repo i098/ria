@@ -234,7 +234,7 @@ fn split_pane<S: Host>(cx: &RowCx, tab_id: &str, row_active: bool) -> Option<El>
     let pressable = tab_press_area(
         &area,
         &HeldPress::default(),
-        press_actions::<S>(),
+        press_actions::<S>(cx.window_id),
         None,
         face,
     )

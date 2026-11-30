@@ -23,9 +23,9 @@ use std::rc::Rc;
 use rune::{Color, El, Phase, Tx, col, el, row};
 
 use super::placeholder::{NewTabInfo, RowsUi};
-use super::{RowCx, store};
+use super::{HOST_WINDOW, RowCx, store};
 use crate::find::find_bar::with_shortcut;
-use crate::host::Host;
+use crate::host::{Host, TabAction};
 use crate::sidebar::kit::row::sidebar_row_label;
 use crate::sidebar::kit::tokens::{SidebarTokens, row_glyph, tab_row};
 use crate::ui::controls::button::{IconButton, IconSize, Lit, hover_fill};
@@ -322,6 +322,7 @@ pub fn new_tab_row<S: Host>(cx: &RowCx, info: &dyn NewTabInfo) -> El {
         theme,
         tokens,
     );
+    let host = cx.window_id == HOST_WINDOW;
     let press_area = face
         .grow(1.0)
         .help(format!(
@@ -330,9 +331,12 @@ pub fn new_tab_row<S: Host>(cx: &RowCx, info: &dyn NewTabInfo) -> El {
         ))
         .on_secondary_press(|s: &mut S, _, _: &mut Tx| store(s).note("Sidebar menu"))
         .on_press_tx(move |s: &mut S, tx: &mut Tx| {
-            let rows = store(s);
-            rows.note_row_press_in();
-            press_row(rows, tx.mods().alt, split);
+            store(s).note_row_press_in();
+            if host {
+                s.tab(TabAction::NewTab);
+            } else {
+                press_row(store(s), tx.mods().alt, split);
+            }
         });
 
     let chevron = open_tabs_button::<S>(theme, hovered, &lit, quiet);

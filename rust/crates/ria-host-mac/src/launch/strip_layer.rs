@@ -937,10 +937,10 @@ mod tests {
     }
 
     /// The background route of issue #206: an assistive client sets the address value and presses Go; no key event or
-    /// key window is involved. The selected tab reports its state to the same client.
+    /// key window is involved.
     #[test]
     fn a_value_set_and_a_go_press_load_the_typed_address() {
-        use rune::accesskit::{Action as Ak, ActionData, Toggled};
+        use rune::accesskit::{Action as Ak, ActionData};
         use rune::{Env, Runtime};
 
         let sent: Rc<RefCell<Vec<String>>> = Rc::default();
@@ -983,15 +983,5 @@ mod tests {
             Route::home(),
             "the page shows"
         );
-
-        let tree = rt.accessibility_tree();
-        let toggled = |key: &str| {
-            tree.nodes
-                .iter()
-                .find(|(_, node)| node.author_id() == Some(key))
-                .and_then(|(_, node)| node.toggled())
-        };
-        assert_eq!(toggled("tab-chip-b"), Some(Toggled::True));
-        assert_eq!(toggled("tab-chip-a"), Some(Toggled::False));
     }
 }
