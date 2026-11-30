@@ -6,10 +6,10 @@
 //! until then a replay that reaches one stops at its `todo!` and is listed in `rust/replay/splits/PENDING.md`.
 //! This file holds no logic of its own.
 
-use std::collections::{HashMap, HashSet};
+use std::collections::HashMap;
 
 use super::splits::Work;
-use crate::browser::{BrowserWindow, Tab, TabGroup};
+use crate::browser::{Tab, TabGroup};
 use crate::kernel::AppState;
 
 /// The `TabPlacement` that `gather` passes to `placing` (`pins/placing.ts`).

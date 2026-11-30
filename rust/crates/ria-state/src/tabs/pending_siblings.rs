@@ -12,7 +12,7 @@ use std::collections::{HashMap, HashSet};
 
 use serde_json::Value;
 
-use crate::browser::{BrowserState, BrowserWindow, ClosedTab, Navigation, Tab, TabGroup};
+use crate::browser::{BrowserState, ClosedTab, Navigation, Tab, TabGroup};
 use crate::kernel::Effects;
 use crate::settings::Settings;
 

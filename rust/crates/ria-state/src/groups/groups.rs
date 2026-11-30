@@ -278,9 +278,11 @@ pub fn settle_nesting(s: &BrowserState, prev: &BrowserState) -> Option<BrowserSt
         .filter(|g| g.parent_id.is_some())
         .map(|g| g.window_id.clone())
         .collect();
-    for window_id in windows.into_iter().filter(|w| next.windows.contains_key(w)) {
-        let groups = next.groups.clone();
-        with_groups_placed(&mut next, &window_id, groups);
+    for window_id in windows {
+        if next.windows.contains_key(&window_id) {
+            let groups = next.groups.clone();
+            with_groups_placed(&mut next, &window_id, groups);
+        }
     }
     (next.groups != s.groups || next.windows != s.windows).then_some(next)
 }
