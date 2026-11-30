@@ -41,6 +41,7 @@ use crate::kernel::{AppState, Effects};
 mod pending_siblings;
 #[cfg(test)]
 mod replay_tests;
+mod siblings;
 mod store;
 
 pub use store::{

@@ -11,6 +11,7 @@ use std::collections::{BTreeMap, BTreeSet, HashMap};
 use serde_json::{Value, json};
 
 use super::pending_siblings as sib;
+use super::siblings;
 use super::{
     Action, CreateProfileOptions, CreateProfilePreset, CreateProfileRequest, IconPickerAnchor,
     ProfileIconPicker, ProfileMenuPlace, SetProfileLookLook, ShowProfileMenuArg1, State,
@@ -115,7 +116,7 @@ fn create_profile(app: &mut AppState, options: CreateProfileOptions, now: Option
         trimmed.to_owned()
     };
     let data_id = source.map(|p| data_id_of(p).to_owned());
-    let id = sib::new_id("p");
+    let id = crate::browser::new_id("p");
     let profile = Profile {
         id: id.clone(),
         name,
@@ -132,7 +133,7 @@ fn create_profile(app: &mut AppState, options: CreateProfileOptions, now: Option
     let state = app.get_mut::<State>();
     state.profiles.insert(id.clone(), profile);
     state.profile_order.push(id.clone());
-    let engine = sib::engine_profile(app, &id);
+    let engine = siblings::engine_profile(app, &id);
     sib::ensure_roots(app, &engine);
 }
 
@@ -279,7 +280,7 @@ fn windows_in_order(app: &AppState) -> Vec<BrowserWindow> {
     ids.into_iter().map(|id| w.windows[id].clone()).collect()
 }
 
-fn delete_profile(app: &mut AppState, id: &str) {
+fn delete_profile(app: &mut AppState, fx: &mut Effects, id: &str) {
     {
         let s = app.get::<State>();
         if !s.profiles.contains_key(id) || s.profile_order.len() <= 1 {
@@ -288,7 +289,7 @@ fn delete_profile(app: &mut AppState, id: &str) {
     }
     for w in windows_in_order(app) {
         if w.kind == crate::browser::WindowKind::Private
-            && sib::incognito_original(window_profile_id(&w)) == id
+            && crate::browser::incognito_original(window_profile_id(&w)) == id
         {
             sib::close_window(app, window_id(&w));
         }
@@ -319,8 +320,10 @@ fn delete_profile(app: &mut AppState, id: &str) {
         &app.get::<settings::State>().settings,
         json!({ "defaultProfileId": fallback, "neverTranslateSites": never_translate }),
     );
-    let engine = sib::engine_profile(app, id);
-    let engine_left = !order.iter().any(|p| sib::engine_profile(app, p) == engine);
+    let engine = siblings::engine_profile(app, id);
+    let engine_left = !order
+        .iter()
+        .any(|p| siblings::engine_profile(app, p) == engine);
     let known = app.get::<State>().orphaned_profile_data.contains(&engine);
     let orphaned_add = engine_left && !known;
 
@@ -344,9 +347,9 @@ fn delete_profile(app: &mut AppState, id: &str) {
             let target = tab_profile
                 .and_then(|p| window_active_tab_ids(&w).get(&p).cloned())
                 .unwrap_or_else(|| other.clone());
-            sib::activate_tab(app, &target);
+            siblings::activate_tab(app, &target);
         } else {
-            sib::new_background_tab_activated(app, window_id(&w), &fallback);
+            siblings::new_background_tab_activated(app, window_id(&w), &fallback);
         }
     }
     let doomed: Vec<String> = app
@@ -356,7 +359,7 @@ fn delete_profile(app: &mut AppState, id: &str) {
         .filter(|t| t.profile_id == id)
         .map(|t| t.id.clone())
         .collect();
-    sib::remove_tabs(app, &doomed, false);
+    siblings::remove_tabs(app, &doomed, false);
     for w in app.get_mut::<windows::State>().windows.values_mut() {
         window_active_tab_ids_mut(w).remove(id);
     }
@@ -402,8 +405,8 @@ fn delete_profile(app: &mut AppState, id: &str) {
     w.closed_windows.retain(|c| !c.tabs.is_empty());
     w.parked_pins.remove(id);
     for w in windows_in_order(app) {
-        if sib::view_tab_ids(app, window_id(&w)).is_empty() {
-            sib::new_tab(app, window_id(&w));
+        if siblings::view_tab_ids(app, window_id(&w)).is_empty() {
+            siblings::new_tab(app, fx, window_id(&w));
         }
     }
 }
@@ -587,10 +590,10 @@ fn engine_profiles(app: &AppState) -> Vec<String> {
     ids.sort();
     let mut engines: Vec<String> = Vec::new();
     for id in ids {
-        if sib::is_incognito_profile(id) {
+        if crate::browser::is_incognito_profile(id) {
             continue;
         }
-        let engine = sib::engine_profile(app, id);
+        let engine = siblings::engine_profile(app, id);
         if !engines.contains(&engine) {
             engines.push(engine);
         }
@@ -602,13 +605,13 @@ fn shown_engine_profiles(app: &AppState) -> Vec<String> {
     let mut shown: Vec<String> = Vec::new();
     for w in windows_in_order(app) {
         let pid = window_profile_id(&w);
-        let id = if sib::is_incognito_profile(pid) {
-            sib::incognito_original(pid)
+        let id = if crate::browser::is_incognito_profile(pid) {
+            crate::browser::incognito_original(pid)
         } else {
             pid.to_owned()
         };
         if app.get::<State>().profiles.contains_key(&id) {
-            let engine = sib::engine_profile(app, &id);
+            let engine = siblings::engine_profile(app, &id);
             if !shown.contains(&engine) {
                 shown.push(engine);
             }
@@ -667,25 +670,25 @@ pub fn closed_by_unload(app: &mut AppState, tab_id: &str) -> bool {
         return false;
     };
     let profile_id = tab.profile_id.clone();
-    if sib::has_page(app, tab_id) {
+    if siblings::has_page(app, tab_id) {
         app.get_mut::<State>().work.slept_by_unload.remove(tab_id);
     }
-    let engine = sib::engine_profile(app, &profile_id);
+    let engine = siblings::engine_profile(app, &profile_id);
     let work = &app.get::<State>().work;
     work.unloading_now.contains(&engine) || work.slept_by_unload.contains(tab_id)
 }
 
 fn unloadable(profile: &str) -> bool {
-    profile != PERSONAL && !sib::is_incognito_profile(profile)
+    profile != PERSONAL && !crate::browser::is_incognito_profile(profile)
 }
 
 fn apply_unload(app: &mut AppState, profile: &str, result: &UnloadResult) -> bool {
     let shown = shown_engine_profiles(app).iter().any(|p| p == profile);
     for id in &result.tabs {
-        if !app.get::<tabs::State>().tabs.contains_key(id) || !sib::has_page(app, id) {
+        if !app.get::<tabs::State>().tabs.contains_key(id) || !siblings::has_page(app, id) {
             continue;
         }
-        sib::idle_tab_page(app, id);
+        siblings::idle_tab_page(app, id);
         app.get_mut::<State>()
             .work
             .slept_by_unload
@@ -718,9 +721,9 @@ fn wake_shown(app: &mut AppState, ids: &[String]) {
     for id in ids {
         if app.get::<tabs::State>().tabs.contains_key(id)
             && active.contains(id)
-            && sib::needs_page(app, id)
+            && siblings::needs_page(app, id)
         {
-            sib::wake_tab_page(app, id);
+            siblings::wake_tab_page(app, id);
         }
     }
 }
@@ -853,7 +856,10 @@ fn profile_data_cleanup_tick(app: &mut AppState, fx: &mut Effects) {
         return;
     };
     let ids: Vec<String> = app.get::<State>().profiles.keys().cloned().collect();
-    if ids.iter().any(|id| sib::engine_profile(app, id) == engine) {
+    if ids
+        .iter()
+        .any(|id| siblings::engine_profile(app, id) == engine)
+    {
         profile_data_deleted(app, &engine);
         next_cleanup(app);
         return;
@@ -1310,7 +1316,7 @@ pub(super) fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
             commit_profile_name(app, &profile_id, &text);
         }
         Action::CreateProfile { options, now } => create_profile(app, options, now),
-        Action::DeleteProfile { id } => delete_profile(app, &id),
+        Action::DeleteProfile { id } => delete_profile(app, fx, &id),
         Action::EndCreateProfileRequest { .. } => app.get_mut::<State>().request = None,
         Action::ImportArcTheme { profile_id } => sib::import_arc_theme(app, &profile_id),
         Action::MarkProfileUnloaded { engine } => mark_profile_unloaded(app, &engine),
