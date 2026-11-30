@@ -125,7 +125,7 @@ pub trait PageWindow {
     fn onboarding(&self) -> bool;
 }
 
-/// The placeholder window: a green normal window with no onboarding.
+/// The placeholder window: a normal window of the default profile (plum, `theme.ts:203`) with no onboarding.
 pub struct DemoWindow;
 
 impl PageWindow for DemoWindow {
@@ -134,7 +134,7 @@ impl PageWindow for DemoWindow {
     }
 
     fn profile_color(&self) -> Option<&str> {
-        Some("green")
+        Some("plum")
     }
 
     fn onboarding(&self) -> bool {
