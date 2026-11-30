@@ -121,6 +121,11 @@ const CARD_OVERLAYS: &[Route] = &[
     Route::SidebarTabRows,
 ];
 
+/// Whether an overlay route floats over the page, so a host whose native page covers the chrome draws it above.
+pub fn floats(route: &Route) -> bool {
+    !CARD_OVERLAYS.contains(route)
+}
+
 /// The overlay layer draws the screens that show, in the order of Ardia (`App.tsx`), each on top of the one before.
 /// A route of [`CARD_OVERLAYS`] draws in the card instead.
 pub fn overlay<S: Host>(state: &S, dark: bool, cx: &mut Cx<S>) -> El {
