@@ -207,6 +207,22 @@ pub fn apply(app: &mut AppState, action: Action, fx: &mut Effects) {
         Action::NewNestedGroup { parent_id } => {
             groups::new_nested_group(s, &parent_id);
         }
+        Action::CreateGroup { tab_ids, options } => {
+            let o = options.unwrap_or_default();
+            let id = crate::pins::grouping::with_group(
+                s,
+                &tab_ids,
+                crate::pins::grouping::GroupOptions {
+                    name: o.name,
+                    parent_id: Some(None),
+                    ..Default::default()
+                },
+            );
+            if let Some(g) = s.groups.get_mut(&id) {
+                g.icon = o.icon;
+                g.color = o.color.and_then(|c| c.as_str().map(str::to_owned));
+            }
+        }
         other => todo!("slice 2.23 groups: needs the pins slice 2.13 or newTabHome: {other:?}"),
     });
 }

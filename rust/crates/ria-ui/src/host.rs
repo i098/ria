@@ -117,13 +117,27 @@ impl Router {
 }
 
 /// A tab as the strip draws it. The host reads the tabs of the window and gives them to the shell.
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq, Default)]
 pub struct StripTab {
     pub key: String,
     pub title: String,
     pub url: String,
     pub active: bool,
     pub pinned: bool,
+    /// The innermost tab group of the tab (`innermostGroupOf`), from the `groups` store of the host.
+    pub group: Option<StripGroup>,
+    /// The ID of the split view that holds the tab, from the `splits` store of the host.
+    pub split: Option<String>,
+}
+
+/// A tab group as the strip draws its header (`TabGroup`, `types.ts:106-120`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct StripGroup {
+    pub id: String,
+    pub name: String,
+    pub color: Option<crate::sidebar::kit::tokens::GroupColor>,
+    pub collapsed: bool,
+    pub tab_count: usize,
 }
 
 /// A press on a tab of the strip.
@@ -132,6 +146,16 @@ pub enum StripAction {
     Select(String),
     TogglePin(String),
     Close(String),
+    /// "New Group with Tab" of the tab menu (`tabMenu.ts:287`).
+    NewGroup(String),
+    /// "Remove from Group" of the tab menu (`tabMenu.ts:286` `removeTabsFromGroup`).
+    Ungroup(String),
+    /// "Open as Split" of the tab menu (`tabMenu.ts:244` `openAsSplit`).
+    Split(String),
+    /// "Remove from Split View" of the tab menu (`tabMenu.ts:288` `removeTabFromSplit`).
+    Unsplit(String),
+    /// A press on a group header folds or unfolds the group (`StripGroup.tsx` `updateGroup(id, { collapsed })`).
+    ToggleGroup(String),
 }
 
 /// A press in the toolbar. The host runs it on the active tab.
@@ -170,6 +194,7 @@ pub trait Host: 'static {
                 url: t.url,
                 active: t.active,
                 pinned: t.pinned,
+                ..StripTab::default()
             })
             .collect()
     }

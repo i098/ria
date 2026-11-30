@@ -17,25 +17,33 @@ use ria_state::shared::window_layout::{CARD_INSET, PageFrame, page_frame_of};
 use rune::tok;
 use rune::{Color, Cx, El, TextStyle, col, edit_access, el, row, text, text_input};
 
-use crate::host::{Host, PAGE_SLOT, STRIP_HEIGHT, STRIP_LEFT, STRIP_RIGHT, StripTab, TabAction};
+use crate::host::{
+    Host, PAGE_SLOT, STRIP_HEIGHT, STRIP_LEFT, STRIP_RIGHT, StripAction, StripGroup, StripTab,
+    TabAction,
+};
 use crate::plugins::chrome::page_bar_buttons::icon_palette;
 use crate::route::Route;
 use crate::sidebar::hover_card::placeholder::CardTab;
+use crate::sidebar::kit::tokens::sidebar_tokens;
 use crate::sidebar::rows::placeholder::CloseControl;
 use crate::tabstrip::chips::new_tab_button::new_tab_button;
 use crate::tabstrip::chips::placeholder_chips::with_chips;
 use crate::tabstrip::chips::tab_chip::{ChipFacts, host_chip};
 use crate::tabstrip::chips::tokens::{GAP as CHIP_GAP, MAX_CHIP};
+use crate::tabstrip::groups::group::strip_group_icon;
+use crate::tabstrip::groups::split_chip::split_chip;
+use crate::tabstrip::groups::state::{Group, GroupStore, GroupTab, StripMember};
 use crate::tabstrip::surface::layout::{WidthsInput, strip_tab_widths};
 use crate::tabstrip::surface::tokens::{
-    COMPACT_CHIP, NEW_TAB_ROOM, SELECTED_MIN_CHIP, TITLED_CHIP,
+    COMPACT_CHIP, GROUP_CHIP_PAD, GROUP_TITLE_GAP, ITEM_HEIGHT, ITEM_TOP, NEW_TAB_ROOM,
+    SELECTED_MIN_CHIP, TITLED_CHIP, tab_radius,
 };
 use crate::toolbar::bar::handlers::tooltip;
 use crate::toolbar::bar::tokens::{GLYPH, HISTORY_GLYPH, SYMBOL_BOX};
 use crate::toolbar::bar::toolbar::{geometry, url_text_left};
 use crate::ui::controls::button::IconButton;
 use crate::ui::controls::{IconLook, Lit};
-use crate::ui::primitives::{Divider, symbol};
+use crate::ui::primitives::{Divider, Text, symbol};
 use crate::ui::theme::look::{self, TypeSize, WeightName};
 use crate::ui::theme::{TOOLBAR_ROWS, Theme, ToolbarPalette, theme_for, toolbar_palette};
 use crate::windows::{Kind, WindowKind};
@@ -682,16 +690,22 @@ fn address_field<S: Host>(
 }
 
 /// The top tab strip (`TopTabStrip`, `tabLayout: "top"`): one chip per tab, fitted to the window `width`
-/// (`stripTabWidths`), then the new tab pair.
+/// (`stripTabWidths`), then the new tab pair. A group draws its header chip before its members
+/// (`StripGroup.tsx:177-199`), a collapsed group keeps only its shown tab, and the panes of a split view draw as
+/// one `SplitChip`.
 // shortcut: pinned tabs draw as chips in the row, not as `PinnedFace` cells in a dock; upgrade with the pinned dock.
+// shortcut: the header has no glide, close button or member drag of `strip_group`, whose handlers write the
+// placeholder group store; upgrade when `tabstrip::groups` reads `Host`.
 fn tab_strip<S: Host>(tabs: Vec<StripTab>, theme: &Rc<Theme>, width: f32) -> El {
+    let hidden = |t: &StripTab| !t.active && t.group.as_ref().is_some_and(|g| g.collapsed);
+    let shown = tabs.iter().filter(|t| !hidden(t)).count();
     let selected = tabs.iter().any(|t| t.active);
     let widths = strip_tab_widths(&WidthsInput {
         page_width: width - STRIP_LEFT - STRIP_RIGHT,
         dock_width: 0.0,
         groups: Vec::new(),
         compact_units: 0,
-        titled_units: tabs.len() - usize::from(selected),
+        titled_units: shown - usize::from(selected),
         selected_shown: selected,
         fixed: 0.0,
         gap: CHIP_GAP,
@@ -701,21 +715,48 @@ fn tab_strip<S: Host>(tabs: Vec<StripTab>, theme: &Rc<Theme>, width: f32) -> El 
         selected_min: SELECTED_MIN_CHIP,
         max: MAX_CHIP,
     });
+    let chip_width = |t: &StripTab| {
+        if t.active {
+            widths.selected
+        } else {
+            widths.titled
+        }
+    };
     let (hover, new_tab_hover) = with_chips(|c| (c.ui.hover.clone(), c.ui.new_tab_hover));
-    let chips = tabs.into_iter().map(|tab| {
+    let mut items = Vec::new();
+    let mut group: Option<&str> = None;
+    let mut i = 0;
+    while i < tabs.len() {
+        let tab = &tabs[i];
+        let own = tab.group.as_ref();
+        if own.map(|g| g.id.as_str()) != group {
+            group = own.map(|g| g.id.as_str());
+            items.extend(own.map(|g| group_header::<S>(theme, g)));
+        }
+        if let Some(split) = &tab.split {
+            let panes: Vec<&StripTab> = tabs[i..]
+                .iter()
+                .take_while(|t| t.split.as_ref() == Some(split))
+                .collect();
+            i += panes.len();
+            let width = panes.iter().map(|t| chip_width(t)).sum::<f32>()
+                + CHIP_GAP * (panes.len() - 1) as f32;
+            items.push(host_split::<S>(&panes, width));
+            continue;
+        }
+        i += 1;
+        if hidden(tab) {
+            continue;
+        }
         let facts = ChipFacts {
-            width: if tab.active {
-                widths.selected
-            } else {
-                widths.titled
-            },
+            width: chip_width(tab),
             hovered: hover.as_deref() == Some(tab.key.as_str()),
             active: tab.active,
             tab: CardTab {
-                id: tab.key,
-                title: tab.title,
+                id: tab.key.clone(),
+                title: tab.title.clone(),
                 custom_title: None,
-                url: tab.url,
+                url: tab.url.clone(),
                 favicon: None,
                 custom_icon: None,
                 profile_id: "personal".into(),
@@ -729,7 +770,7 @@ fn tab_strip<S: Host>(tabs: Vec<StripTab>, theme: &Rc<Theme>, width: f32) -> El 
             unread: None,
             struck: false,
             away: None,
-            group: None,
+            group: own.and_then(|g| g.color),
             site: None,
             close: CloseControl::close(),
             tuck: false,
@@ -738,18 +779,132 @@ fn tab_strip<S: Host>(tabs: Vec<StripTab>, theme: &Rc<Theme>, width: f32) -> El 
             drag: None,
             crossed: false,
         };
-        host_chip::<S>(theme, &facts)
-    });
+        items.push(host_chip::<S>(theme, &facts));
+    }
     row()
         .key("tab-strip")
         .w_full()
         .h(STRIP_HEIGHT)
         .pl(STRIP_LEFT)
         .gap(CHIP_GAP)
-        .children(chips)
+        .children(items)
         .child(new_tab_button::<S>(theme, new_tab_hover, |s: &mut S, _| {
             s.tab(TabAction::NewTab)
         }))
+}
+
+/// The header chip of a group in the host strip: its folder, open or closed, and its name or tab count
+/// (`StripGroup.tsx:177-199`). A press folds or unfolds the group.
+fn group_header<S: Host>(theme: &Theme, g: &StripGroup) -> El {
+    let label = Group {
+        id: g.id.clone(),
+        name: g.name.clone(),
+        color: g.color,
+        icon: None,
+        collapsed: g.collapsed,
+        close: None,
+        tab_count: g.tab_count,
+    }
+    .label();
+    let id = g.id.clone();
+    el().key(format!("strip-group-{}", g.id))
+        .h(STRIP_HEIGHT)
+        .no_window_drag()
+        .role("button")
+        .label(label.clone())
+        .help(if g.collapsed {
+            "Expand Group"
+        } else {
+            "Collapse Group"
+        })
+        .on_press(move |s: &mut S| s.strip(StripAction::ToggleGroup(id.clone())))
+        .child(
+            row()
+                .mt(ITEM_TOP)
+                .h(ITEM_HEIGHT)
+                .items_center()
+                .pl(GROUP_CHIP_PAD[0])
+                .pr(GROUP_CHIP_PAD[1])
+                .radius(tab_radius())
+                .fill(sidebar_tokens(theme.dark, false).group_fill)
+                .child(strip_group_icon(theme, None, g.color, !g.collapsed))
+                .child(
+                    el().ml(GROUP_TITLE_GAP).child(
+                        Text::new(label)
+                            .size(TypeSize::Small)
+                            .weight(WeightName::Semibold)
+                            .color(theme.text_tab)
+                            .lines(1)
+                            .build(),
+                    ),
+                ),
+        )
+}
+
+/// The panes of one split view in the host strip, as the `GroupStore` that `split_chip` reads.
+struct HostPanes<'a>(&'a [&'a StripTab]);
+
+impl GroupStore for HostPanes<'_> {
+    fn groups(&self) -> Vec<Group> {
+        Vec::new()
+    }
+    fn members(&self, _: &str) -> Vec<StripMember> {
+        Vec::new()
+    }
+    fn active_tab(&self) -> String {
+        self.0
+            .iter()
+            .find(|t| t.active)
+            .map(|t| t.key.clone())
+            .unwrap_or_default()
+    }
+    fn split_tab_ids(&self, _: &str) -> Vec<String> {
+        self.0.iter().map(|t| t.key.clone()).collect()
+    }
+    fn pane_widths(&self, _: &str) -> Vec<f32> {
+        Vec::new()
+    }
+    fn width(&self, _: &str) -> f32 {
+        0.0
+    }
+    fn left(&self, _: &str) -> f32 {
+        0.0
+    }
+    fn cap(&self, _: &str) -> f32 {
+        0.0
+    }
+    fn overflow(&self, _: &str) -> usize {
+        0
+    }
+    fn tab(&self, id: &str) -> Option<GroupTab> {
+        self.0.iter().find(|t| t.key == id).map(|t| GroupTab {
+            id: t.key.clone(),
+            title: t.title.clone(),
+            url: t.url.clone(),
+        })
+    }
+}
+
+/// The `SplitChip` of the panes of one split view. A press shows the next pane; a secondary press opens the tab
+/// menu of the shown pane, or of the first one.
+// shortcut: a press cycles the panes, not the pane under the pointer (`pane_at`); upgrade with the member gesture.
+fn host_split<S: Host>(panes: &[&StripTab], width: f32) -> El {
+    let store = HostPanes(panes);
+    let at = panes.iter().position(|t| t.active);
+    let menu = panes[at.unwrap_or(0)].key.clone();
+    let next = panes[at.map_or(0, |i| (i + 1) % panes.len())].key.clone();
+    let chip = split_chip(&store, &menu, width)
+        .key(format!("split-chip-{menu}"))
+        .role("button")
+        .label(
+            panes
+                .iter()
+                .map(|t| t.title.as_str())
+                .collect::<Vec<_>>()
+                .join(" | "),
+        )
+        .on_press(move |s: &mut S| s.strip(StripAction::Select(next.clone())));
+    crate::menus::popup::tab_area::<S>(chip, menu)
 }
 
 #[cfg(test)]

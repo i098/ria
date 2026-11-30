@@ -326,11 +326,13 @@ fn group_header<S: Host>(cx: &ListCx, group: &Group, drop_into: bool) -> El {
         .on_hover_change(move |_: &mut S, inside, _: &mut Tx| {
             model::update(|f| set_hover(&mut f.hovered_header, &hover_id, inside))
         })
-        .on_press(move |_: &mut S| {
+        .on_press(move |s: &mut S| {
             if renaming {
                 return;
             }
             model::update(|f| press_header(f, &toggle));
+            // The host folds a group of its `groups` store (`updateGroup(id, { collapsed })`).
+            s.strip(crate::host::StripAction::ToggleGroup(toggle.clone()));
         })
         .on_secondary_press(move |_: &mut S, at: PointerPress, _: &mut Tx| {
             model::update(|f| f.menu = Some((group_scope(&menu_id), [at.x, at.y])))
