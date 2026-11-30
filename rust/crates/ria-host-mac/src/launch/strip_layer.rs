@@ -548,7 +548,6 @@ fn menu_runner(
                     surface.edit_chrome(|chrome| chrome.tab(action));
                 }
             }
-            Outcome::Standard("std:quit:") => super::host_launch::quit(),
             Outcome::Standard("std:closeWindow:") => {
                 if let Some(mtm) = MainThreadMarker::new()
                     && let Some(window) = NSApplication::sharedApplication(mtm).keyWindow()

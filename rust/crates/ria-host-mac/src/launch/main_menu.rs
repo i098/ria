@@ -23,7 +23,9 @@ use objc2_app_kit::{
 };
 use objc2_foundation::{NSObject, NSString};
 use ria_ui::commands::key_notation::{Modifier, Shortcut};
-use ria_ui::commands::main_menu::{Kind, Menu, MenuItem};
+use ria_ui::commands::main_menu::{Kind, MenuItem, main_menu};
+use ria_ui::commands::menu_state::menu_state;
+use ria_ui::commands::source::{CommandSource, Fixture};
 
 /// The identifier prefixes of `CommandItem` and `StandardItem`, which `ardia_reserved_keys` also reads.
 const COMMAND: &str = "ardia.command.";
@@ -210,12 +212,14 @@ fn submenu(
     menu
 }
 
-/// `MainMenu.build` (`MainMenu.swift:36`): install `menus` as the app's main menu. Each command row sends its item
+/// `MainMenu.build` (`MainMenu.swift:36`): install the main menu as the app's menu. Each command row sends its item
 /// id to `run`. The caller keeps the returned target while the menu is installed.
-pub fn install(mtm: MainThreadMarker, menus: &[Menu], run: Run) -> Retained<MenuTarget> {
+pub fn install(mtm: MainThreadMarker, run: Run) -> Retained<MenuTarget> {
+    // shortcut: the menu reads the placeholder command fixture, upgrade when a store fills `CommandSource` (#490).
+    let menus = main_menu(&menu_state(&Fixture::default().snapshot(), None), "Ria");
     let target = MenuTarget::new(mtm, run);
     let main = NSMenu::new(mtm);
-    for menu in menus {
+    for menu in &menus {
         let root = NSMenuItem::new(mtm);
         root.setTitle(&NSString::from_str(&menu.title));
         root.setHidden(menu.hidden);

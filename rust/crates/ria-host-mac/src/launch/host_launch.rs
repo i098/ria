@@ -35,9 +35,6 @@ use super::startup;
 use super::strip_layer::{Row, StripLayer};
 use super::system_signals::{self, SystemSignals};
 use super::window_host::WindowHost;
-use ria_ui::commands::main_menu::main_menu;
-use ria_ui::commands::menu_state::menu_state;
-use ria_ui::commands::source::{CommandSource, Fixture};
 
 pub enum LaunchEvent {
     EngineStarted,
@@ -331,11 +328,13 @@ impl Runtime {
                 if let Some(data) = &data {
                     data.on_redraw(strip.redraw());
                 }
-                // shortcut: the menu reads the placeholder command fixture, upgrade when a store fills `CommandSource` (#490).
-                let snapshot = Fixture::default().snapshot();
-                let menus = main_menu(&menu_state(&snapshot, None), "Ria");
-                *self.menu.borrow_mut() =
-                    Some(menu::install(self.mtm, &menus, strip.menu_command()));
+                let run = strip.menu_command();
+                // Quit runs here: the strip layer does not reach back into the launch module.
+                let run = Box::new(move |id: &str| match id {
+                    "std:quit:" => quit(),
+                    _ => run(id),
+                });
+                *self.menu.borrow_mut() = Some(menu::install(self.mtm, run));
                 *self.strip.borrow_mut() = Some(strip);
             }
             Err(error) => eprintln!("[ria] tab strip layer: {error}"),
