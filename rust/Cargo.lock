@@ -2731,6 +2731,7 @@ dependencies = [
  "ria-engine",
  "ria-host-mac",
  "ria-state",
+ "ria-surface",
  "ria-ui",
  "serde_json",
 ]
@@ -2840,6 +2841,7 @@ dependencies = [
  "objc2-quartz-core 0.3.2",
  "ria-engine",
  "rune",
+ "wgpu",
 ]
 
 [[package]]
