@@ -14,7 +14,7 @@ jobs:
   fmt:
     runs-on: [self-hosted, linux, cf-ria]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: rustfmt
@@ -23,7 +23,7 @@ jobs:
   clippy:
     runs-on: [self-hosted, linux, cf-ria]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
         with:
           components: clippy
@@ -35,7 +35,7 @@ jobs:
   test:
     runs-on: [self-hosted, linux, cf-ria]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -50,8 +50,8 @@ jobs:
     name: broker
     runs-on: [self-hosted, linux, cf-ria]
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
+      - uses: actions/checkout@v7
         with:
           repository: ardia-browser/ardia
           ref: 551d3c13c1c9ede130724ea9f1056d4b586fbe55
@@ -66,7 +66,7 @@ jobs:
   parity:
     runs-on: [self-hosted, linux, cf-ria]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -77,14 +77,14 @@ jobs:
   headers:
     runs-on: [self-hosted, linux, cf-ria]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - run: rust/tools/check-headers.sh
 
   sentrux:
     name: sentrux
     runs-on: [self-hosted, linux, cf-ria]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - name: Install sentrux 0.5.7
         run: |
           curl -fsSL -o sentrux https://github.com/sentrux/sentrux/releases/download/v0.5.7/sentrux-linux-x86_64
