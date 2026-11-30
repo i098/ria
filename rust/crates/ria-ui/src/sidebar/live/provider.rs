@@ -819,13 +819,27 @@ impl LiveUi {
     }
 }
 
+type Save = Box<dyn Fn(&LiveUi)>;
+
 thread_local! {
     static LIVE: RefCell<LiveUi> = RefCell::new(LiveUi::default());
+    static SAVE: RefCell<Option<Save>> = const { RefCell::new(None) };
 }
 
-/// Runs `f` on the placeholder store of the route.
+/// Runs `f` on the store of the route, then gives the store to the saver that [`set_source`] put in.
 pub fn with_live<R>(f: impl FnOnce(&mut LiveUi) -> R) -> R {
-    LIVE.with(|l| f(&mut l.borrow_mut()))
+    LIVE.with(|l| {
+        let out = f(&mut l.borrow_mut());
+        SAVE.with(|s| s.borrow().as_ref().map(|save| save(&l.borrow())));
+        out
+    })
+}
+
+/// Replace the store of this thread with `live` (a store loads it from its file) and save it with `save` after
+/// each change.
+pub fn set_source(live: LiveUi, save: impl Fn(&LiveUi) + 'static) {
+    LIVE.with(|l| *l.borrow_mut() = live);
+    SAVE.with(|s| *s.borrow_mut() = Some(Box::new(save)));
 }
 
 /// Puts back the sample store.

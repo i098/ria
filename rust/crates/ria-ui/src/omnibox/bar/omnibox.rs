@@ -10,7 +10,8 @@
 //!   effects after each render; the view only draws.
 //! - What the bar asks of the browser goes through [`BarHost`]: each call is a [`BarCall`]. [`RecordingHost`]
 //!   records the calls for the tests; [`LiveHost`] runs them on the [`Host`] of the window.
-//! - The placeholder parts that a store replaces later: the rows come from `DemoSource` (`ria_state::omnibox`),
+//! - The rows come from the store source of the thread (`suggestions::set_source`, `DemoSource` until one is set).
+//! - The placeholder parts that a store replaces later:
 //!   [`FieldMenu`] / [`NoMenu`] (`ria_state::app::menu_choice`), [`dictation_available`] (the platform
 //!   dictation), and the bang table, which is not loaded, so a bang goes to its fallback.
 //! - Telemetry (`journey*`, `trackSuggestionChosen`, `sampleOmniboxLatency`, `traceOmnibox`) is not ported.
@@ -54,7 +55,7 @@ use crate::omnibox::suggestions::preview_selection::{PreviewInput, PreviewSelect
 use crate::omnibox::suggestions::rows::{
     RowActions, is_removable, suggestion_icon, suggestion_list,
 };
-use crate::omnibox::suggestions::suggestions::{BarSettings, DemoSource, SuggestSource};
+use crate::omnibox::suggestions::suggestions::{BarSettings, SuggestSource, with_source};
 use crate::route::Route;
 use crate::ui::primitives::symbol;
 use crate::ui::theme::look::WeightName;
@@ -319,7 +320,9 @@ impl BarUi {
         &mut self,
         source: Option<&dyn SuggestSource>,
     ) -> Option<(Suggestion, Disposition)> {
-        let source = source.unwrap_or(&DemoSource);
+        let Some(source) = source else {
+            return with_source(|source| self.build(Some(source)));
+        };
         let settings = BarSettings::default();
         let mut rows = self.rows_for(source, &settings);
         if let Some(index) = self.held.update(
@@ -434,7 +437,7 @@ impl BarUi {
                     .text
                     .scope
                     .is_none()
-                    .then(|| scope_keyword(&input, &next, &DemoSource))
+                    .then(|| with_source(|source| scope_keyword(&input, &next, source)))
                     .flatten();
                 match keyword {
                     Some((scope, from)) => self.text.reduce(BarEvent::EnteredScope { scope, from }),

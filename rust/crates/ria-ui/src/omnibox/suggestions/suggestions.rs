@@ -18,7 +18,7 @@
 //! - The bang table is the bundled list, loaded once per thread the first time a query has a `!`.
 //! - The trace marks and the telemetry (`barFieldMarks`, `noteSiteSuggestionShown`, `during`) are not ported.
 
-use std::cell::OnceCell;
+use std::cell::{OnceCell, RefCell};
 use std::rc::Rc;
 
 use ria_core::omnibox::candidate_pool::Pool;
@@ -195,6 +195,23 @@ impl SuggestSource for DemoSource {
                 pin: (i == 0).then_some(PinPlace::Row),
             })
             .collect()
+    }
+}
+
+thread_local! {
+    static SOURCE: RefCell<Option<Rc<dyn SuggestSource>>> = const { RefCell::new(None) };
+}
+
+/// Put a store in place of [`DemoSource`] for the bars of this thread (`ria-app` registers it).
+pub fn set_source(source: Rc<dyn SuggestSource>) {
+    SOURCE.with(|s| *s.borrow_mut() = Some(source));
+}
+
+/// Runs `f` on the source of this thread: the store when one is set, else [`DemoSource`].
+pub fn with_source<R>(f: impl FnOnce(&dyn SuggestSource) -> R) -> R {
+    match SOURCE.with(|s| s.borrow().clone()) {
+        Some(store) => f(&*store),
+        None => f(&DemoSource),
     }
 }
 
