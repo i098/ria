@@ -65,7 +65,7 @@ pub enum QuestionId {
     LookMore,
 }
 
-const LOOK: [QuestionId; 6] = [
+pub const LOOK: [QuestionId; 6] = [
     QuestionId::Color,
     QuestionId::Appearance,
     QuestionId::Style,

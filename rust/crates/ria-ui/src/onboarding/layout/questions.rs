@@ -52,8 +52,8 @@ pub enum QuestionId {
     TabsMore,
 }
 
-const LAYOUT: [QuestionId; 3] = [QuestionId::Tabs, QuestionId::Address, QuestionId::Cmdl];
-const TABS: [QuestionId; 6] = [
+pub const LAYOUT: [QuestionId; 3] = [QuestionId::Tabs, QuestionId::Address, QuestionId::Cmdl];
+pub const TABS: [QuestionId; 6] = [
     QuestionId::NewTab,
     QuestionId::NewTabPosition,
     QuestionId::Tidy,
