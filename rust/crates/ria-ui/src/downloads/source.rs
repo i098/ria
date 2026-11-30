@@ -6,8 +6,9 @@
 //! button sits in ([`DownloadAnchor`]) and the actions on a download ([`DownloadAction`]).
 //!
 //! Changes from Ardia:
-//! - The engine and the file system are not wired: an action changes the fixture, and Open and Reveal only
-//!   record what they would ask the system ([`Fixture::note`]).
+//! - Without a store the engine and the file system are not wired: an action changes the fixture, and Open and
+//!   Reveal only record what they would ask the system ([`Fixture::note`]). The app sets a [`Store`] with
+//!   [`set_store`]: it then gets each action and each changed list, and puts the engine's downloads in the fixture.
 //! - A new download (`watchNewDownloads`, `state/windows/downloadWatch.ts`) is [`Fixture::arrive`], which also
 //!   starts the magnet.
 //! - `RIA_DOWNLOADS_ANCHOR` picks the anchor at launch (`top-strip`, `sidebar-left`, `sidebar-right`, `footer`,
@@ -15,6 +16,7 @@
 //!   flight.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use crate::menus::source::{DownloadState as MenuState, MenuDownload};
@@ -141,6 +143,8 @@ pub struct Fixture {
     /// What the last action asked of the system.
     pub note: String,
     arrivals: usize,
+    /// The actions that [`update`] still hands to the [`Store`].
+    sent: Vec<(Download, DownloadAction)>,
 }
 
 fn download(id: &str, filename: &str, state: State) -> Download {
@@ -229,6 +233,7 @@ impl Fixture {
             slow,
             note: String::new(),
             arrivals: 0,
+            sent: Vec::new(),
         };
         // The proof launch catches the magnet in flight.
         if slow {
@@ -271,6 +276,7 @@ impl Fixture {
         let Some(i) = self.downloads.iter().position(|d| d.id == id) else {
             return;
         };
+        self.sent.push((self.downloads[i].clone(), action));
         let d = &mut self.downloads[i];
         let name = d.filename.clone();
         match action {
@@ -348,8 +354,17 @@ pub fn menu_download(d: &Download) -> MenuDownload {
     }
 }
 
+/// The downloads store of the app (issue #467): the engine commands, the system calls and the saved list.
+pub trait Store {
+    /// Runs `action` on `d` outside the fixture, after the fixture changed.
+    fn act(&self, d: &Download, action: DownloadAction);
+    /// Saves `downloads`, the list after a change.
+    fn save(&self, downloads: &[Download]);
+}
+
 thread_local! {
     static FIXTURE: RefCell<Fixture> = RefCell::new(Fixture::new());
+    static STORE: RefCell<Option<Rc<dyn Store>>> = const { RefCell::new(None) };
 }
 
 /// A copy of the fixture of this thread.
@@ -357,9 +372,29 @@ pub fn fixture() -> Fixture {
     FIXTURE.with(|f| f.borrow().clone())
 }
 
-/// Change the fixture of this thread.
+/// Set the store of this thread: from now on [`update`] hands it each action and each changed list.
+pub fn set_store(store: Rc<dyn Store>) {
+    STORE.with(|s| *s.borrow_mut() = Some(store));
+}
+
+/// Change the fixture of this thread, then hand the store the actions and the list if it changed.
 pub fn update<T>(f: impl FnOnce(&mut Fixture) -> T) -> T {
-    FIXTURE.with(|fixture| f(&mut fixture.borrow_mut()))
+    let (out, sent, changed) = FIXTURE.with(|fixture| {
+        let mut fixture = fixture.borrow_mut();
+        let before = fixture.downloads.clone();
+        let out = f(&mut fixture);
+        let changed = (fixture.downloads != before).then(|| fixture.downloads.clone());
+        (out, std::mem::take(&mut fixture.sent), changed)
+    });
+    if let Some(store) = STORE.with(|s| s.borrow().clone()) {
+        for (d, action) in &sent {
+            store.act(d, *action);
+        }
+        if let Some(downloads) = changed {
+            store.save(&downloads);
+        }
+    }
+    out
 }
 
 #[cfg(test)]

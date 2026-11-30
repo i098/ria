@@ -7,6 +7,7 @@
 //!
 //! The seed providers of `ria-ui` stay the fallback of the tests and of a window that the engine cannot serve.
 
+mod downloads;
 mod live;
 mod omnibox;
 
@@ -14,7 +15,11 @@ use ria_host_mac::launch::app_data::AppData;
 use ria_ui::provider::Providers;
 
 /// The `register` function of each family, in the order the launch runs them.
-const FAMILIES: &[fn(&AppData, &mut Providers)] = &[live::register, omnibox::register];
+const FAMILIES: &[fn(&AppData, &mut Providers)] = &[
+    live::register,
+    omnibox::register,
+    downloads::register, // issue #467
+];
 
 /// Put the store of each family in the providers of a new browser window (`host_launch::run`).
 pub fn register(data: &AppData, providers: &mut Providers) {
