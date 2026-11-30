@@ -14,8 +14,8 @@ pub enum Command {
     Back,
     Forward,
     Reload,
-    /// Focus the address field (Command-L).
-    FocusAddress,
+    /// Open the command bar over the address field (Command-L, `focusCommandBar` of `commands.ts:169-176`).
+    CommandBar,
     Find,
     Settings,
     Import,
@@ -34,11 +34,8 @@ impl Command {
             Command::LittleArdia => Route::LittleArdia,
             Command::KitGallery => Route::KitGallery,
             Command::IconPicker => Route::IconPicker,
-            Command::NewTab
-            | Command::Back
-            | Command::Forward
-            | Command::Reload
-            | Command::FocusAddress => Route::home(),
+            Command::CommandBar => Route::CommandBar,
+            Command::NewTab | Command::Back | Command::Forward | Command::Reload => Route::home(),
         }
     }
 
@@ -136,8 +133,8 @@ pub fn table() -> Vec<Entry> {
             menu: "File",
         },
         Entry {
-            command: Command::FocusAddress,
-            title: "Open Location",
+            command: Command::CommandBar,
+            title: "Open Command Bar",
             shortcut: Some("Cmd+L"),
             menu: "File",
         },
@@ -276,9 +273,9 @@ mod tests {
         };
         assert_eq!(route("Cmd+,"), Some(Route::Settings));
         assert_eq!(route("Cmd+F"), Some(Route::Find));
-        // The home default: Command-T and Command-L are tab actions, so they open the tab's page.
+        // The home default: Command-T is a tab action, so it opens the tab's page. Command-L opens the command bar.
         assert_eq!(route("Cmd+T"), Some(Route::home()));
-        assert_eq!(route("Cmd+L"), Some(Route::home()));
+        assert_eq!(route("Cmd+L"), Some(Route::CommandBar));
         // A chord with an extra modifier is no entry.
         let extra = Chord {
             modifiers: Modifiers {
