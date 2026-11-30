@@ -43,12 +43,17 @@ pub fn placeholder_profiles() -> Vec<ProfileSummary> {
     ]
 }
 
+/// The store that keeps each change of the settings.
+type Save = Box<dyn Fn(&Settings)>;
+
 struct Store {
     settings: Settings,
     /// The env the `shown` rules read: the index's placeholder env.
     env: SettingsEnv,
     /// The setting that search flashed last, and a stamp that changes on each flash (`flash.at`).
     flash: Option<(SettingId, u64)>,
+    /// The store that keeps each change, set by [`set_source`]; `None` keeps the settings in memory only.
+    save: Option<Save>,
 }
 
 thread_local! {
@@ -59,6 +64,7 @@ thread_local! {
         },
         env: index_env(),
         flash: None,
+        save: None,
     });
 }
 
@@ -67,9 +73,25 @@ pub fn placeholder_settings() -> Settings {
     STORE.with(|s| s.borrow().settings.clone())
 }
 
-/// `updateSettings`: change the settings in memory.
+/// `updateSettings`: change the settings, and hand them to the store of [`set_source`].
 pub fn update_placeholder_settings(change: impl FnOnce(&mut Settings)) {
-    STORE.with(|s| change(&mut s.borrow_mut().settings));
+    STORE.with(|s| {
+        let mut s = s.borrow_mut();
+        change(&mut s.settings);
+        if let Some(save) = &s.save {
+            save(&s.settings);
+        }
+    });
+}
+
+/// Replace the in-memory settings with those of a store: the screens read `settings`, and each change goes to
+/// `save`. The app calls it when a window opens (`ria-app` providers); the tests keep the placeholder.
+pub fn set_source(settings: Settings, save: impl Fn(&Settings) + 'static) {
+    STORE.with(|s| {
+        let mut s = s.borrow_mut();
+        s.settings = settings;
+        s.save = Some(Box::new(save));
+    });
 }
 
 /// Change the env in memory, as the stores it stands for would.
