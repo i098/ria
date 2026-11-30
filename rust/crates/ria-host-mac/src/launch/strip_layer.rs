@@ -265,12 +265,15 @@ fn overlay(_: &ChromeState, _: &mut Cx<ChromeState>) -> El {
 // user path opens an overlay over a page.
 fn spec() -> WindowSpec<ChromeState> {
     WindowSpec {
-        chrome: AppSpec::new(
-            "Ria strip",
-            (1360.0, 860.0),
-            ChromeState::default,
-            ria_ui::shell::view,
-        ),
+        chrome: AppSpec {
+            poll: Some(ria_ui::shell::poll::<ChromeState>),
+            ..AppSpec::new(
+                "Ria strip",
+                (1360.0, 860.0),
+                ChromeState::default,
+                ria_ui::shell::view,
+            )
+        },
         overlay: AppSpec::new(
             "Ria overlay",
             (1360.0, 860.0),
