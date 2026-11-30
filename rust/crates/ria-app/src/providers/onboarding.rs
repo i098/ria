@@ -8,8 +8,8 @@
 //! layout and tabs steps (`layout::questions::set_draft`) and of the look step (`look::look_step::set_draft`), each
 //! with its picked lines for the outro. A first run starts at the intro with no answer.
 //!
-//! The settings under the drafts stay the seed settings: `settings.json` belongs to the settings family (#468), so a
-//! confirmed answer is saved here as part of the draft.
+//! A confirmed answer goes into the settings store too (`confirmAnswer`'s `updateSettings`, state/onboarding/
+//! onboarding.ts:209), so the settings family (#468) saves it in the `settings` of `session.json`.
 
 use std::cell::RefCell;
 use std::fmt::Debug;
@@ -23,6 +23,7 @@ use ria_ui::onboarding::frame::{FlowSeed, OnboardingFlow, set_flow};
 use ria_ui::onboarding::layout::questions::{self as layout, DraftSeed, SettingsDraft};
 use ria_ui::onboarding::look::look_step::{self as look, LookDraft, LookSeed};
 use ria_ui::provider::Providers;
+use ria_ui::settings::form::placeholder::update_placeholder_settings;
 use serde_json::{Value, json};
 
 /// Put the saved run in place of the placeholder flow and drafts.
@@ -221,6 +222,8 @@ impl SettingsDraft for Layout {
     }
     fn confirm(&mut self, id: layout::QuestionId, picked: Vec<String>) {
         self.inner.confirm(id, picked);
+        let draft = self.inner.settings();
+        update_placeholder_settings(|s| layout::copy_keys(id, draft, s));
         self.save();
     }
     fn picked(&self) -> Vec<(layout::QuestionId, Vec<String>)> {
@@ -258,6 +261,8 @@ impl LookDraft for Look {
     }
     fn confirm(&mut self, id: look::QuestionId, picked: Vec<String>) {
         self.inner.confirm(id, picked);
+        let draft = self.inner.settings();
+        update_placeholder_settings(|s| look::copy_keys(id, draft, s));
         self.save();
     }
     fn picked(&self) -> Vec<(look::QuestionId, Vec<String>)> {

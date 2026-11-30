@@ -129,6 +129,8 @@ struct Store {
     tokens: BTreeSet<String>,
     /// The lines of the plugin log and the folder opens, for a test to read.
     notes: Vec<String>,
+    /// The plugins folder of [`set_listings`]; `None` while the listings are the seed's.
+    folder: Option<String>,
 }
 
 thread_local! {
@@ -195,7 +197,10 @@ impl Store {
     }
 
     fn restore(&mut self, records: PluginRecords) {
-        self.listings.retain(|l| records.listed.contains(&l.name));
+        // The folder scan decides which plugins exist; the records only say what the user set for them.
+        if self.folder.is_none() {
+            self.listings.retain(|l| records.listed.contains(&l.name));
+        }
         for plugin in &mut self.official {
             let name = plugin.name.clone();
             if records.installed.contains(&name) {
@@ -274,6 +279,24 @@ fn linked(name: &str) -> ProgramsState {
         bin_dir: "~/.local/bin".to_owned(),
         adoption: None,
     }
+}
+
+/// `scanPluginFolders` (state/plugins/lifecycle.ts:160): the listings of the plugins folder replace the seed plugins
+/// of the user and their seed records; the official listings stay. Call it before [`persist`].
+pub fn set_listings(listings: Vec<PluginListing>, folder: String) {
+    with_store(|s| {
+        s.listings.retain(|l| l.official == Some(true));
+        let kept: BTreeSet<String> = s.listings.iter().map(|l| l.name.clone()).collect();
+        for seed in ["notes", "reader", "clipper", "vault"] {
+            s.enabled.remove(seed);
+            s.approved.remove(seed);
+            s.review.remove(seed);
+        }
+        s.programs.retain(|name, _| kept.contains(name));
+        s.process.retain(|name, _| kept.contains(name));
+        s.listings.extend(listings);
+        s.folder = Some(folder);
+    });
 }
 
 /// `RIA_PLUGINS_STATE` tokens that the pane reads.
@@ -724,11 +747,11 @@ impl PluginSource for PlaceholderPlugins {
         with_store(|s| s.notes.push(format!("show {path}")));
     }
     fn folder_path(&self) -> String {
-        if PLATFORM_FEATURES.plugins {
-            "~/Library/Application Support/Ardia/Plugins".to_owned()
-        } else {
-            String::new()
+        if !PLATFORM_FEATURES.plugins {
+            return String::new();
         }
+        with_store(|s| s.folder.clone())
+            .unwrap_or_else(|| "~/Library/Application Support/Ardia/Plugins".to_owned())
     }
 }
 
