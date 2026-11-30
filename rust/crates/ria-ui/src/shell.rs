@@ -132,6 +132,18 @@ pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     }
 }
 
+/// The poll hook of a window (`AppSpec::poll`): the timers of the screens that the window draws. True when the state
+/// changed. The Settings window shows no pane until its pane hold runs (issue #455).
+pub fn poll<S: Host>(state: &mut S, _now: f64, tx: &mut rune::Tx) -> bool {
+    match state.ui().kind {
+        WindowKind::Utility(Kind::Settings) => {
+            crate::settings::window::window::poll(state, tx)
+                | crate::settings::general::poll(state, tx)
+        }
+        _ => false,
+    }
+}
+
 /// `BrowserWindow`: the backdrop, the chrome column (strip area, toolbar row, bookmarks bar, the page slot or the
 /// card of the route), and the overlay stack above the page (`App.tsx:103-135`).
 fn browser_window<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
