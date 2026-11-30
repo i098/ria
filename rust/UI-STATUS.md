@@ -272,6 +272,28 @@ Surfaces that no component folder holds: the macOS main menu and its shortcuts (
 | `settings-plugin` | #277 | yes | no | "This plugin isn't installed any more." with no argument (#447) |
 | `settings-site` | #280 | yes | yes |  |
 
+### Settings sidebar clicks
+
+#464 opened each Settings pane with a real left click on its sidebar row, in the Mac bundle of `main` at 80ea1e0 (2026-11-30). Ria ran with `RIA_BACKGROUND=1`, `RIA_OPEN=settings` and a fresh `RIA_DATA_DIR`. No code changed. The shots are in `proof-464/` of the branch `fm/ria-ui-464-proof`.
+
+| Sidebar row | Click point in the window | Pane that opened | Ria came to the front |
+|---|---|---|---|
+| General | 100, 137 | General | no |
+| Profiles | 100, 171 | Profiles | no |
+| Tabs | 100, 205 | Tabs | no |
+| Appearance | 100, 239 | Appearance | no |
+| Automations | 100, 273 | Automations | no |
+| Plugins | 100, 307 | Plugins | no |
+| Shortcuts | 100, 341 | Shortcuts | no |
+| Advanced | 100, 375 | Advanced | no |
+
+How to send a click to a window in the background (the method of #464): post `mouseMoved`, `leftMouseDown` and `leftMouseUp` with `CGEvent.postToPid`, and on each event set:
+
+- Event field 51 to the window number. AppKit reads `NSEvent.windowNumber` from it. Without it, a test app got each event with window 0, and no window handled it; Ria showed no change. The fields `mouseEventWindowUnderMousePointer` (91) and `mouseEventWindowUnderMousePointerThatCanHandleThisEvent` (92) do not set the window.
+- The window location with the private `CGEventSetWindowLocation` (found with `dlsym`), in points from the top-left corner of the window frame. AppKit reads `locationInWindow` from it, not from the screen point.
+
+With both, the press reaches the Rune view, and the window stays behind the other windows: `lsappinfo front` showed the same app before and after each click. The click points above are in window points, with the title bar.
+
 ## How a screen worker proves its screen
 
 1. `blaze check -p ria-ui` and `cargo clippy -p ria-ui --all-targets -- -D warnings` on Linux.
