@@ -19,7 +19,7 @@ The Mac proofs of Phase 0 (Rust host on the Ardia engine, Rune layers, accessibi
 
 1. Download `Ria-<version>-mac-arm64.dmg` from the newest prerelease on the [releases page](https://github.com/i098/ria/releases), or run `gh release download --repo i098/ria --pattern '*.dmg'`.
 2. Open the disk image and drag `Ria` to `Applications`.
-3. The app has an ad hoc signature and is not notarized, so macOS kills a downloaded copy at launch (`Killed: 9`, or a dialog that says Ria cannot be opened). Run this command once in Terminal:
+3. The app has an ad hoc signature and is not notarized, so macOS kills a downloaded copy at launch (`Killed: 9`, or a dialog that says Ria cannot be opened). If that dialog is open, click Done first: while it is open, macOS holds every launch of Ria, also after the command below. Then run this command once in Terminal:
 
    ```sh
    xattr -dr com.apple.quarantine /Applications/Ria.app && open /Applications/Ria.app
