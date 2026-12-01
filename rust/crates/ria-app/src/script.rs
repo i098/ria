@@ -12,20 +12,19 @@
 //! - `wait=<ms>`: wait longer before the next step.
 //! - `quit`: quit as the Quit menu item does, so the engine saves its stores.
 
-use std::rc::Rc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
-use objc2::Message;
 use objc2::rc::Retained;
 use objc2_foundation::NSString;
+use ria_host_mac::core::bindings::Tab;
+use ria_host_mac::launch::host_launch::{after, quit};
+use ria_host_mac::launch::window_host::WindowHost;
 use ria_ui::bookmarks::bar::source::{
     self as bar, BAR_ROOT, BookmarkBarAction, BookmarkBarSource, DropSpot, DroppedLink,
 };
 use ria_ui::settings::form::placeholder::update_placeholder_settings;
 use serde_json::Value;
-
-use super::host_launch::{after, quit};
-use crate::core::bindings::Tab;
 
 /// The time between two steps: the engine and the stores have started, and a page has loaded.
 const GAP: Duration = Duration::from_secs(3);
@@ -64,17 +63,29 @@ fn parse(text: &str) -> Vec<Step> {
         .collect()
 }
 
-/// Run the steps of `RIA_SCRIPT`, when it is set, on the launch tab; `redraw` draws the screens again after a step.
-pub(super) fn after_launch(tab: &Tab, redraw: impl Fn() + 'static) {
+/// Run the steps of `RIA_SCRIPT`, when it is set, on the first tab of the first browser window.
+pub fn run(host: &WindowHost) {
+    static STARTED: AtomicBool = AtomicBool::new(false);
     let Ok(text) = std::env::var("RIA_SCRIPT") else {
         return;
     };
+    if STARTED.swap(true, Ordering::Relaxed) {
+        return;
+    }
+    let window = host.main();
+    let profile = window.as_ref().and_then(|window| window.active_profile());
+    let Some(tab) = window
+        .zip(profile)
+        .and_then(|(window, profile)| window.tabs_for_profile(&profile).firstObject())
+    else {
+        return eprintln!("[ria] script: the browser window has no tab");
+    };
     let mut steps = parse(&text);
     steps.reverse();
-    next(steps, tab.retain(), Rc::new(redraw), GAP);
+    next(steps, tab, GAP);
 }
 
-fn next(mut steps: Vec<Step>, tab: Retained<Tab>, redraw: Rc<dyn Fn()>, delay: Duration) {
+fn next(mut steps: Vec<Step>, tab: Retained<Tab>, delay: Duration) {
     let Some(step) = steps.pop() else { return };
     after(delay, move || {
         eprintln!("[ria] script {step:?}");
@@ -106,8 +117,7 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, redraw: Rc<dyn Fn()>, delay: D
             Step::Wait(time) => time,
             Step::Quit => return quit(),
         };
-        redraw();
-        next(steps, tab, redraw, delay);
+        next(steps, tab, delay);
     });
 }
 

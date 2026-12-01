@@ -62,9 +62,9 @@ use crate::core::bindings::{Tab, Window};
 use crate::tabs::ardia_tab_strip::StripCommandResult;
 
 use super::host_launch::after;
+use super::open_shot;
 use super::saved_session::{BLANK_URL, StripTab};
 use super::window_host::WindowHost;
-use super::{open_shot, script};
 
 /// The tab key of the launch tab.
 pub const LAUNCH_KEY: &str = "launch";
@@ -919,14 +919,12 @@ impl StripLayer {
                 Some(own.upgrade()?.borrow().first()?.1.clone())
             });
         }
-        let layer = Self {
+        Ok(Self {
             surface,
             utility,
             state,
             menu,
-        };
-        script::after_launch(tab, layer.redraw());
-        Ok(layer)
+        })
     }
 
     /// What the main menu runs for an item id. Does nothing after drop.

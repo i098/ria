@@ -75,6 +75,9 @@ Set `RIA_OPEN` to the kebab name of a `ria-ui` route to open that screen at laun
 A Settings, Import or Little Ardia route opens a window of its own; a page route shows in place of the page; an overlay route shows over it.
 An unknown name opens the normal browser window.
 Set `RIA_LIVE_SHOT` to a folder with `RIA_OPEN` to write a picture of that screen 1.5 seconds after launch: `open-<route>.png` of the browser window, and `open-<route>-window.png` when the route opens a window of its own. Ria renders the pictures offscreen, so a covered or background window works.
+Set `RIA_SCRIPT` to steps separated by `;` to add data the way a user does, 3 seconds apart, for example `RIA_SCRIPT='bookmark=https://www.rust-lang.org/;open=https://example.com/;setting=separateDownloadFolders=true;quit'`.
+`bookmark=<url>` adds the link to the end of the bookmarks bar, `open=<url>` loads the URL in the first tab (a page adds a history visit, a file starts a download), `setting=<key>=<value>` changes a setting by its `session.json` key, `wait=<ms>` waits longer, and `quit` quits so that the stores save.
+Relaunch with the same `RIA_DATA_DIR`, `RIA_OPEN` and `RIA_LIVE_SHOT` to take a picture of the kept data.
 
 ## Run the app binary
 

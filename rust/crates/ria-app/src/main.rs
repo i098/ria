@@ -6,16 +6,18 @@
 mod launch;
 #[cfg(target_os = "macos")]
 mod providers;
+#[cfg(target_os = "macos")]
+mod script;
 
 fn main() -> std::process::ExitCode {
     #[cfg(target_os = "macos")]
     {
         use ria_host_mac::launch::host_launch::LaunchEvent;
         launch::start(
-            std::rc::Rc::new(|event| {
-                if let LaunchEvent::Error(message) = event {
-                    eprintln!("[ria] {message}");
-                }
+            std::rc::Rc::new(|event| match event {
+                LaunchEvent::Error(message) => eprintln!("[ria] {message}"),
+                LaunchEvent::WindowHostReady(host) => script::run(&host),
+                _ => {}
             }),
             std::rc::Rc::new(providers::register),
         )
