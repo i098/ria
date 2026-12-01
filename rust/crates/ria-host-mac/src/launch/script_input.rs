@@ -3,35 +3,10 @@
 //! The input of `RIA_SCRIPT` that runs in the Rune layers of the first browser window: typing into the field that
 //! shows, a new tab, a tab close, and a picture of the window (issue #549).
 
-use std::cell::RefCell;
-use std::rc::{Rc, Weak};
-
-use objc2::rc::Retained;
-use objc2_app_kit::NSWindow;
-use ria_surface::WindowHost as Surface;
 use ria_ui::host::{Host, StripAction, TabAction};
-use ria_ui::omnibox::bar::dev_driver::OmniboxDriver;
-use ria_ui::omnibox::bar::omnibox::with_bar;
-use ria_ui::route::Route;
+use ria_ui::omnibox::bar::dev_driver::type_shown;
 
-use super::strip_layer::ChromeState;
-
-type ScriptTarget = (Weak<Surface<ChromeState>>, Option<Retained<NSWindow>>);
-
-thread_local! {
-    /// The Rune layers and the window of the first browser window.
-    static SCRIPTED: RefCell<ScriptTarget> = const { RefCell::new((Weak::new(), None)) };
-}
-
-/// Keeps the layers of the first browser window that opens.
-pub(super) fn register(surface: &Rc<Surface<ChromeState>>, window: Option<Retained<NSWindow>>) {
-    SCRIPTED.with(|s| {
-        let mut s = s.borrow_mut();
-        if s.0.upgrade().is_none() {
-            *s = (Rc::downgrade(surface), window);
-        }
-    });
-}
+use super::strip_layer::{ChromeState, SCRIPTED};
 
 /// Writes a picture of the first browser window to `path`, rendered offscreen so nothing comes to the front.
 pub fn shot(path: &std::path::Path) -> Result<(), String> {
@@ -58,7 +33,7 @@ fn edit<R>(edit: impl FnOnce(&mut ChromeState) -> R) -> Option<R> {
 /// Types `text` into the field that shows, as a user does: the Search Tabs field when that panel shows, else the
 /// command bar, which opens first (Cmd+L). Returns false when the window is not ready.
 pub fn type_text(text: &str) -> bool {
-    edit(|state| type_into(state, text)).is_some()
+    edit(|state| type_shown(state, text)).is_some()
 }
 
 /// Opens a new tab, as the New Tab button does. Returns false when the window is not ready.
@@ -74,27 +49,4 @@ pub fn close_first_tab() -> bool {
     })
     .flatten()
     .is_some()
-}
-
-fn type_into(state: &mut ChromeState, text: &str) {
-    if state.ui.overlays.contains(&Route::SearchTabs) {
-        let query = &mut state.ui.search_tabs.query;
-        query.replace_text(text.to_owned());
-        query.set_caret(text.len());
-        return;
-    }
-    if !state.ui.overlays.contains(&Route::CommandBar) {
-        state.ui.open(Route::CommandBar);
-    }
-    if !state.ui.bar.mounted {
-        let tab = state.tabs().into_iter().find(|t| t.active).map(|t| t.key);
-        let initial = state.address.text.clone();
-        state
-            .ui
-            .bar
-            .open(false, &tab.unwrap_or_default(), &initial, 0);
-    }
-    with_bar(state, None, |bar, host| {
-        OmniboxDriver { bar, host }.type_text(text)
-    });
 }

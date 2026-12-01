@@ -253,6 +253,23 @@ fn record_closed(closed: &mut Vec<Row>, previous: &[Row], rows: &[Row]) {
     closed.truncate(MAX_CLOSED_TABS);
 }
 
+pub(super) type ScriptTarget = (Weak<Surface<ChromeState>>, Option<Retained<NSWindow>>);
+
+thread_local! {
+    /// The Rune layers and the window of the first browser window, for `script_input`.
+    pub(super) static SCRIPTED: RefCell<ScriptTarget> = const { RefCell::new((Weak::new(), None)) };
+}
+
+/// Keeps the layers of the first browser window that opens.
+fn register_script(surface: &Rc<Surface<ChromeState>>, window: Option<Retained<NSWindow>>) {
+    SCRIPTED.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.0.upgrade().is_none() {
+            *s = (Rc::downgrade(surface), window);
+        }
+    });
+}
+
 impl ChromeState {
     /// The state of the browser window's layer, with the live rows of `strip` as its tab provider.
     fn browser(strip: Shared, mut ui: Ui) -> Self {
@@ -913,7 +930,7 @@ impl StripLayer {
         let chrome_state = ChromeState::browser(state.clone(), ui);
         let view = core.host_view();
         let surface = Rc::new(Surface::new(&view, chrome_state, spec(), queue.clone())?);
-        super::script_input::register(&surface, view.window());
+        register_script(&surface, view.window());
         let utility = Rc::default();
         if let Some(kind) = kind {
             open_utility(&utility, kind, true, &providers, background, &queue);
