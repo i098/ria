@@ -22,6 +22,6 @@ asset="$(dirname "$dmg")/Ria-$tag-mac-arm64.dmg"
 mv "$dmg" "$asset"
 gh release create "$tag" "$asset" --prerelease --target "$sha" --title "Ria $tag for Mac" \
   --notes "Ria.app built from $sha, signed with $signature, not notarized. Apple silicon only.
-Open the disk image, drag Ria to Applications, then run once in Terminal:
+Open the disk image, drag Ria to Applications, close any \"Ria cannot be opened\" dialog (it holds every launch while open), then run once in Terminal:
 \`xattr -dr com.apple.quarantine /Applications/Ria.app && open /Applications/Ria.app\`"
 rm -rf "$(dirname "$dmg")"
