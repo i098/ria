@@ -163,6 +163,10 @@ pub trait Tabs {
             .filter(|tab| tab.window == window)
             .collect()
     }
+    /// The recently closed tabs, the last closed first (`closedTabs`). A list with no store has none.
+    fn closed(&self) -> Vec<Tab> {
+        Vec::new()
+    }
 }
 
 /// The bookmarks tree as a flat list in display order.

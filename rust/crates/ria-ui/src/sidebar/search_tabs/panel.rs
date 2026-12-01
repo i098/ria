@@ -73,10 +73,23 @@ fn open_rows<S: Host>(state: &S) -> Vec<Row> {
         .collect()
 }
 
+/// The recently closed tabs of the profile from `Providers::tabs`, the last closed first (`searchTabs.ts:31-48`).
+fn closed_rows<S: Host>(state: &S) -> Vec<Row> {
+    let tabs = state.ui().providers.tabs().closed();
+    tabs.into_iter()
+        .map(|tab| Row {
+            kind: RowKind::Closed,
+            id: tab.row.id,
+            title: tab.row.title,
+            url: tab.url,
+            ..Row::default()
+        })
+        .collect()
+}
+
 /// The sections for `query` (`SearchTabs.tsx:45-56`).
-// shortcut: no store keeps closed tabs yet, so the Recently Closed section stays empty until one does.
 fn sections_for<S: Host>(state: &S, query: &str) -> [Section; 2] {
-    sections(query, open_rows(state), Vec::new())
+    sections(query, open_rows(state), closed_rows(state))
 }
 
 fn all_rows(sections: [Section; 2]) -> Vec<Row> {

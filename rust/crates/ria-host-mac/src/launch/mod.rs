@@ -15,6 +15,7 @@ mod platform;
 mod profile;
 pub mod saved_document;
 pub mod saved_session;
+pub mod script_input;
 mod startup;
 pub mod strip_layer;
 pub mod system_signals;

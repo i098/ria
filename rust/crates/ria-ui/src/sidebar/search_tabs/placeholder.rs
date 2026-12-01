@@ -4,7 +4,7 @@
 
 //! The row type of Search Tabs, and what it reads from stores that Ria does not have yet.
 //!
-//! - The open rows come from `Providers::tabs` (`panel::open_rows`); no store keeps closed tabs yet.
+//! - The open rows come from `Providers::tabs` (`panel::open_rows`), the closed rows from `Tabs::closed`.
 //! - [`placeholder_search_rows`] holds sample open and closed rows for the ranking tests.
 //! - [`placeholder_window_width`] stands in for the `windowWidth` prop of `Overlays.tsx` until the panel has
 //!   measured the overlay layer.
