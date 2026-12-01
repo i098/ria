@@ -9,6 +9,11 @@
 //! - `open=<url>`: load the URL in the launch tab, as the omnibox does: a page adds a visit to the history, a file
 //!   starts a download.
 //! - `setting=<key>=<value>`: change one setting by its `session.json` key; the value is JSON, else text.
+//! - `type=<text>`: type the text into the field that shows, as a user does: the Search Tabs field when that panel
+//!   shows (`RIA_OPEN=search-tabs`), else the command bar, which opens first. The bar lists its suggestions.
+//! - `newtab`: open a new tab, as the New Tab button does.
+//! - `close`: close the first tab, as its close button does; Search Tabs lists it as recently closed.
+//! - `shot=<name>`: write `<name>.png` of the browser window to the `RIA_LIVE_SHOT` folder, offscreen.
 //! - `wait=<ms>`: wait longer before the next step.
 //! - `quit`: quit as the Quit menu item does, so the engine saves its stores.
 
@@ -19,6 +24,7 @@ use objc2::rc::Retained;
 use objc2_foundation::NSString;
 use ria_host_mac::core::bindings::Tab;
 use ria_host_mac::launch::host_launch::{after, quit};
+use ria_host_mac::launch::script_input::{close_first_tab, new_tab, shot, type_text};
 use ria_host_mac::launch::window_host::WindowHost;
 use ria_ui::bookmarks::bar::source::{
     self as bar, BAR_ROOT, BookmarkBarAction, BookmarkBarSource, DropSpot, DroppedLink,
@@ -34,6 +40,10 @@ enum Step {
     Bookmark(String),
     Open(String),
     Setting(String, Value),
+    Type(String),
+    NewTab,
+    Close,
+    Shot(String),
     Wait(Duration),
     Quit,
 }
@@ -51,7 +61,11 @@ fn parse(text: &str) -> Vec<Step> {
                     let value = serde_json::from_str(value).unwrap_or_else(|_| Value::from(value));
                     Step::Setting(key.to_owned(), value)
                 }),
+                Some(("type", text)) => Some(Step::Type(text.to_owned())),
+                Some(("shot", name)) => Some(Step::Shot(name.to_owned())),
                 Some(("wait", ms)) => ms.parse().ok().map(Duration::from_millis).map(Step::Wait),
+                None if step == "newtab" => Some(Step::NewTab),
+                None if step == "close" => Some(Step::Close),
                 None if step == "quit" => Some(Step::Quit),
                 _ => None,
             };
@@ -114,11 +128,38 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, delay: Duration) {
                 });
                 GAP
             }
+            Step::Type(text) => done(type_text(&text)),
+            Step::NewTab => done(new_tab()),
+            Step::Close => done(close_first_tab()),
+            Step::Shot(name) => done(write_shot(&name)),
             Step::Wait(time) => time,
             Step::Quit => return quit(),
         };
         next(steps, tab, delay);
     });
+}
+
+/// The gap after a step; a step that found no window, field or tab is logged.
+fn done(ok: bool) -> Duration {
+    if !ok {
+        eprintln!("[ria] script: the step had no effect");
+    }
+    GAP
+}
+
+/// Writes `<name>.png` of the browser window to the `RIA_LIVE_SHOT` folder.
+fn write_shot(name: &str) -> bool {
+    let Some(dir) = std::env::var_os("RIA_LIVE_SHOT") else {
+        eprintln!("[ria] script: shot={name} needs RIA_LIVE_SHOT");
+        return false;
+    };
+    let path = std::path::Path::new(&dir).join(format!("{name}.png"));
+    let result = shot(&path);
+    match &result {
+        Ok(()) => eprintln!("[ria] shot {}", path.display()),
+        Err(error) => eprintln!("[ria] shot {}: {error}", path.display()),
+    }
+    result.is_ok()
 }
 
 #[cfg(test)]
@@ -129,7 +170,8 @@ mod tests {
     fn parses_each_step_and_skips_unknown_ones() {
         let steps = parse(
             "bookmark=https://a.test/x?q=1; open=https://b.test ;setting=searchEngine=\"bing\";\
-             setting=restoreSession=false;setting=searchEngine=duckduckgo;wait=500;nope=1;quit;",
+             setting=restoreSession=false;setting=searchEngine=duckduckgo;type=rust book;newtab;close;\
+             shot=typed;wait=500;nope=1;quit;",
         );
         assert_eq!(
             steps,
@@ -139,6 +181,10 @@ mod tests {
                 Step::Setting("searchEngine".into(), Value::from("bing")),
                 Step::Setting("restoreSession".into(), Value::Bool(false)),
                 Step::Setting("searchEngine".into(), Value::from("duckduckgo")),
+                Step::Type("rust book".into()),
+                Step::NewTab,
+                Step::Close,
+                Step::Shot("typed".into()),
                 Step::Wait(Duration::from_millis(500)),
                 Step::Quit,
             ]

@@ -221,6 +221,16 @@ impl<S: 'static> WindowHost<S> {
         Some(result)
     }
 
+    /// As [`Self::edit_chrome`], on the overlay layer's copy of the state.
+    pub fn edit_overlay<R>(&self, edit: impl FnOnce(&mut S) -> R) -> Option<R> {
+        let result = {
+            let mut rune = self.core.overlay.entry.rune.try_borrow_mut().ok()?;
+            edit(&mut rune.as_mut()?.runtime_mut().state)
+        };
+        self.core.overlay.invalidate();
+        Some(result)
+    }
+
     /// The latest display link target timestamp processed by the queue.
     pub fn presentation_time(&self) -> Option<f64> {
         self.core.presentation_time.get()

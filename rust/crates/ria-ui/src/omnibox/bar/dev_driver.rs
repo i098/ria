@@ -17,7 +17,9 @@ use ria_state::omnibox::Disposition;
 
 use super::bar_text::Selection;
 use super::keys::Modifiers;
-use super::omnibox::{BarHost, BarUi};
+use super::omnibox::{BarHost, BarUi, with_bar};
+use crate::host::Host;
+use crate::route::Route;
 
 /// What `state()` returns (`Omnibox.tsx:271`).
 #[derive(Clone, Debug, PartialEq)]
@@ -95,6 +97,29 @@ impl OmniboxDriver<'_> {
     pub fn measure(&self) -> Option<[f32; 4]> {
         self.bar.frame
     }
+}
+
+/// Types `text` into the field that shows in `state`, as a user does: the Search Tabs field when that panel shows,
+/// else the command bar, which opens first (Cmd+L). `RIA_SCRIPT` `type=` runs it (issue #549).
+pub fn type_shown<S: Host>(state: &mut S, text: &str) {
+    if state.ui().overlays.contains(&Route::SearchTabs) {
+        let query = &mut state.ui_mut().search_tabs.query;
+        query.replace_text(text.to_owned());
+        query.set_caret(text.len());
+        return;
+    }
+    if !state.ui().overlays.contains(&Route::CommandBar) {
+        state.ui_mut().open(Route::CommandBar);
+    }
+    if !state.ui().bar.mounted {
+        let tab = state.tabs().into_iter().find(|t| t.active).map(|t| t.key);
+        let initial = state.address().text.clone();
+        let bar = &mut state.ui_mut().bar;
+        bar.open(false, &tab.unwrap_or_default(), &initial, 0);
+    }
+    with_bar(state, None, |bar, host| {
+        OmniboxDriver { bar, host }.type_text(text)
+    });
 }
 
 #[cfg(test)]

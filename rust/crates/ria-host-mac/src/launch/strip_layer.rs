@@ -172,7 +172,7 @@ struct Nav {
 #[derive(Default)]
 pub struct StripState {
     strip: i32,
-    rows: Vec<Row>,
+    pub(super) rows: Vec<Row>,
     send: Option<Box<dyn Fn(Action)>>,
     /// A press changed the active mark since the last read; the next read reports it.
     touched: bool,
@@ -185,6 +185,8 @@ pub struct StripState {
     /// The `ria_state` stores of the window: the tabs and windows stores mirror `rows` before each action, and the
     /// strip reads its groups and splits from the `groups` and `splits` stores.
     app: ria_state::kernel::AppState,
+    /// The recently closed tabs, the last closed first, at most [`MAX_CLOSED_TABS`] (`closedTabs`).
+    closed: Vec<Row>,
 }
 
 type ChangedFn = Rc<dyn Fn(&[Row])>;
@@ -193,12 +195,12 @@ type Shared = Rc<RefCell<StripState>>;
 /// The state of each Rune layer. The strip state is shared by both layers; the address text and the routes of the
 /// `ria-ui` shell belong to the chrome layer (`WindowHost::edit_chrome`).
 #[derive(Clone, Default)]
-struct ChromeState {
-    strip: Shared,
-    address: TextEdit,
-    ui: Ui,
+pub(super) struct ChromeState {
+    pub(super) strip: Shared,
+    pub(super) address: TextEdit,
+    pub(super) ui: Ui,
     /// The overlay layer's copy holds the `ui` while a floating overlay shows (issue #533).
-    owns: bool,
+    pub(super) owns: bool,
     /// The chrome rects that the floating overlays place themselves by, for the overlay layer's copy.
     anchors: Vec<(&'static str, [f32; 4])>,
 }
@@ -209,23 +211,63 @@ struct LiveTabs(Shared);
 
 impl ria_ui::provider::Tabs for LiveTabs {
     fn tabs(&self) -> Vec<ria_ui::provider::Tab> {
-        self.0
-            .borrow()
-            .rows
-            .iter()
-            .map(|row| ria_ui::provider::Tab {
-                row: ria_ui::provider::Row {
-                    id: row.key.clone(),
-                    title: row.title.clone(),
-                    detail: row.url.clone(),
-                },
-                window: 1,
-                url: row.url.clone(),
-                pinned: row.pinned,
-                active: row.active,
-            })
-            .collect()
+        self.0.borrow().rows.iter().map(provider_tab).collect()
     }
+
+    fn closed(&self) -> Vec<ria_ui::provider::Tab> {
+        self.0.borrow().closed.iter().map(provider_tab).collect()
+    }
+}
+
+fn provider_tab(row: &Row) -> ria_ui::provider::Tab {
+    ria_ui::provider::Tab {
+        row: ria_ui::provider::Row {
+            id: row.key.clone(),
+            title: row.title.clone(),
+            detail: row.url.clone(),
+        },
+        window: 1,
+        url: row.url.clone(),
+        pinned: row.pinned,
+        active: row.active,
+    }
+}
+
+/// `MAX_CLOSED_TABS` (`state/pins/closedTabs.ts:10`).
+const MAX_CLOSED_TABS: usize = 50;
+
+/// Puts the rows of `previous` that `rows` no longer has at the front of `closed`, the last one first.
+fn record_closed(closed: &mut Vec<Row>, previous: &[Row], rows: &[Row]) {
+    for row in previous {
+        if !rows.iter().any(|r| r.key == row.key) {
+            closed.retain(|c| c.key != row.key);
+            closed.insert(
+                0,
+                Row {
+                    active: false,
+                    ..row.clone()
+                },
+            );
+        }
+    }
+    closed.truncate(MAX_CLOSED_TABS);
+}
+
+pub(super) type ScriptTarget = (Weak<Surface<ChromeState>>, Option<Retained<NSWindow>>);
+
+thread_local! {
+    /// The Rune layers and the window of the first browser window, for `script_input`.
+    pub(super) static SCRIPTED: RefCell<ScriptTarget> = const { RefCell::new((Weak::new(), None)) };
+}
+
+/// Keeps the layers of the first browser window that opens.
+fn register_script(surface: &Rc<Surface<ChromeState>>, window: Option<Retained<NSWindow>>) {
+    SCRIPTED.with(|s| {
+        let mut s = s.borrow_mut();
+        if s.0.upgrade().is_none() {
+            *s = (Rc::downgrade(surface), window);
+        }
+    });
 }
 
 impl ChromeState {
@@ -888,6 +930,7 @@ impl StripLayer {
         let chrome_state = ChromeState::browser(state.clone(), ui);
         let view = core.host_view();
         let surface = Rc::new(Surface::new(&view, chrome_state, spec(), queue.clone())?);
+        register_script(&surface, view.window());
         let utility = Rc::default();
         if let Some(kind) = kind {
             open_utility(&utility, kind, true, &providers, background, &queue);
@@ -1056,6 +1099,8 @@ fn refresh(host: &WindowHost, surface: &Surface<ChromeState>, state: &Shared) {
     if touched || rows != previous {
         let changed = {
             let mut state = state.borrow_mut();
+            let state = &mut *state;
+            record_closed(&mut state.closed, &state.rows, &rows);
             state.rows.clone_from(&rows);
             state.changed.clone()
         };
@@ -1277,6 +1322,27 @@ mod tests {
             active,
             pinned,
         }
+    }
+
+    #[test]
+    fn a_tab_that_leaves_the_strip_is_the_first_closed_one() {
+        let mut closed = vec![row("x", false, false), row("b", false, false)];
+        let previous = [
+            row("a", false, false),
+            row("b", true, false),
+            row("c", false, false),
+        ];
+        record_closed(&mut closed, &previous, &[row("a", true, false)]);
+        let keys: Vec<_> = closed.iter().map(|r| r.key.as_str()).collect();
+        assert_eq!(keys, ["c", "b", "x"]);
+        assert!(closed.iter().all(|r| !r.active));
+        record_closed(&mut closed, &[], &[]);
+        assert_eq!(closed.len(), 3);
+        for i in 0..60 {
+            record_closed(&mut closed, &[row(&i.to_string(), false, false)], &[]);
+        }
+        assert_eq!(closed.len(), MAX_CLOSED_TABS);
+        assert_eq!(closed[0].key, "59");
     }
 
     #[test]
