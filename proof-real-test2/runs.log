@@ -1,0 +1,11 @@
+[ardiacore] engine started (Chromium 158.0.8127.36)
+[69346:13364514:1201/193519.751325:ERROR:base/mac/process_requirement.cc:159] Unable to derive validation category for current process. Signature validation of current process failed: Error Domain=NSOSStatusErrorDomain Code=-67030 "(null)" (-67030)
+[ria] script Wait(4s)
+[ria] script Quit
+[ria] a launch directory overlaps a reserved profile or config directory
+[ria] a launch directory overlaps a reserved profile or config directory
+[ardiacore] engine started (Chromium 158.0.8127.36)
+[75498:13489958:1201/195224.169881:ERROR:base/mac/process_requirement.cc:159] Unable to derive validation category for current process. Signature validation of current process failed: Error Domain=NSOSStatusErrorDomain Code=-67030 "(null)" (-67030)
+[ria] script Wait(20s)
+[ria] script Quit
+Opening in existing browser session.

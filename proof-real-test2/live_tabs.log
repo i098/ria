@@ -1,0 +1,9 @@
+    Finished `test` profile [blaze] target(s) in 0.02s
+     Running tests/live_tabs.rs (/tmp/ria-real-test2/ria/rust/target/debug/deps/live_tabs-349a646f6a00a511)
+/var/folders/dn/rb9kwwms3yq_c7ym5vgtp1740000gn/T/ria-live-tabs-77144/RiaTabs.app/Contents/MacOS/live_tabs: replacing existing signature
+live_tabs: attach, recording visibility, and site data reply: true
+[77158:13538791:1201/195841.385364:ERROR:chrome/browser/ui/views/user_education/impl/browser_user_education_interface_impl.cc:186] Attempting to show IPH IPH_TabGroupsSharedTabChanged before browser initialization; IPH will not be shown.
+live_tabs: shown-slot mark Some(true), expected true
+live_tabs: shown-slot mark Some(true), expected true
+live_tabs: shown-slot mark Some(false), expected false
+live_tabs: page controls, registry, parking, and strip events: true
