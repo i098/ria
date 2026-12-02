@@ -17,6 +17,7 @@ use serde_json::Value;
 use crate::core::bindings::{Engine, Profile, Tab, Window};
 use crate::core::delegate::{EngineDelegate, Hooks};
 use crate::core::host::State;
+use crate::diagnostics::{ardia_freeze_capture, ardia_freeze_watch};
 use crate::windows::ardia_window_full_screen::configure_acted_transition;
 
 use super::activation::{self, Observers};
@@ -103,6 +104,16 @@ fn run_in_pool(mtm: MainThreadMarker, observer: Observer, register: Register) ->
     let sequence = Rc::new(LaunchSequence::default());
     let state = State::new();
     let emit_observer = observer.clone();
+    // `ACFreezeWatch.start` (`ArdiaFreezeWatch.mm:257`), on by default on macOS (`platformFeatures.ts:59`), with the
+    // settings `ArdiaFreezeCapture.mm:415` reads from `ArdiaLaunchConfig`. The app has no `ardiaFreeze` listener
+    // (`state/telemetry/freezes.ts`) yet, so each record goes to the log.
+    // shortcut: no consent epoch exists in the app yet, as for the paint probe.
+    ardia_freeze_capture::configure(ardia_freeze_capture::Config {
+        data_directory: config.data_directory().to_owned(),
+        acted_out: config.test_flag("freezeWatchActive"),
+        consent_epoch: Box::new(String::new),
+    });
+    ardia_freeze_watch::start(mtm, |record| eprintln!("[ria] ardiaFreeze {record}"));
     let host = WindowHost::new(mtm, state.clone(), config.background, move |topic, data| {
         emit_observer(LaunchEvent::Emit {
             topic: topic.to_owned(),

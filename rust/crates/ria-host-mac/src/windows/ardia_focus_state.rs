@@ -186,13 +186,16 @@ impl FocusState {
         history.push_back(entry);
     }
 
+    /// `DescribeFocusWindow`.
+    pub fn describe(&self, window: Option<&NSWindow>) -> String {
+        window.map_or_else(
+            || "none".into(),
+            |window| describe_window(window, &self.controllers),
+        )
+    }
+
     pub fn summary(&self, app: &NSApplication) -> String {
-        let describe = |window: Option<&NSWindow>| {
-            window.map_or_else(
-                || "none".into(),
-                |window| describe_window(window, &self.controllers),
-            )
-        };
+        let describe = |window: Option<&NSWindow>| self.describe(window);
         let key = app.keyWindow();
         let main = app.mainWindow();
         let active = if app.isActive() { "active" } else { "inactive" };

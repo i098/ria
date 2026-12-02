@@ -259,7 +259,7 @@ impl Controller {
         self.token.as_deref()
     }
 
-    pub(super) fn utility(&self) -> bool {
+    pub fn utility(&self) -> bool {
         matches!(self.kind(), WindowKind::Stray | WindowKind::Standalone)
     }
 

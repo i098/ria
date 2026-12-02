@@ -21,12 +21,16 @@
 //!   tells what is left.
 //! - `releaseprofile=<name>`: release profile `name` from the engine, as `ArdiaHost releaseProfile:` does.
 //! - `swipe=back|forward`: swipe over the middle of the window with synthetic trackpad events through `NSApp`; the
-//!   log holds the trace and whether the page hooks are installed.
+//!   log holds the trace and whether the page hooks are installed. `swipe=sidebar-back|sidebar-forward` swipes over
+//!   the sidebar, where the profile pager takes it.
 //! - `hide=<profile>:<filter>` / `restore=<profile>:<filter>`: hide an element by its cosmetic filter, or show it
 //!   again, in the content blocker of `<profile>` (`""` is `Default`, `incognito1@` a private window), as the context
 //!   menu and the hidden-elements panel do; the log tells the result.
+//! - `stall=<ms>`: block the main thread for `ms` milliseconds; the freeze watch logs an `ardiaFreeze` record.
+//! - `probes`: run one hover check and log the hover probe line, the paint probe line and the profile pager of the browser window.
 //! - `quit`: quit as the Quit menu item does, so the engine saves its stores.
 
+use std::rc::{Rc, Weak};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::Duration;
 
@@ -35,10 +39,13 @@ use objc2_foundation::NSString;
 use ria_engine::domains::data::navigation_downloads::NavigationDownloads;
 use ria_host_mac::core::bindings::{Engine, Tab};
 use ria_host_mac::core::content_blocker;
+use ria_host_mac::diagnostics::ardia_hover_probe::{hover_probe_dev, hover_probe_line};
 use ria_host_mac::launch::host_launch::{after, quit};
+use ria_host_mac::launch::profile_swipe::pager_key;
 use ria_host_mac::launch::script_input::{close_first_tab, new_tab, shot, swipe, type_text};
 use ria_host_mac::launch::system_signals;
 use ria_host_mac::launch::window_host::WindowHost;
+use ria_host_mac::swipe::pager::Pager;
 use ria_ui::bookmarks::bar::source::{
     self as bar, BAR_ROOT, BookmarkBarAction, BookmarkBarSource, DropSpot, DroppedLink,
 };
@@ -59,7 +66,10 @@ enum Step {
     Shot(String),
     Wait(Duration),
     Profile(ProfileStep, String),
-    Swipe(bool),
+    /// Whether the swipe goes back, and whether it runs over the sidebar (the profile pager) or the page.
+    Swipe(bool, bool),
+    Stall(Duration),
+    Probes,
     Quit,
 }
 
@@ -80,14 +90,19 @@ fn parse(text: &str) -> Vec<Step> {
                 Some(("shot", name)) => Some(Step::Shot(name.to_owned())),
                 Some(("wait", ms)) => ms.parse().ok().map(Duration::from_millis).map(Step::Wait),
                 Some(("swipe", way)) => {
-                    (way == "back" || way == "forward").then(|| Step::Swipe(way == "back"))
+                    let (sidebar, way) = way
+                        .strip_prefix("sidebar-")
+                        .map_or((false, way), |way| (true, way));
+                    (way == "back" || way == "forward").then(|| Step::Swipe(way == "back", sidebar))
                 }
+                Some(("stall", ms)) => ms.parse().ok().map(Duration::from_millis).map(Step::Stall),
                 Some((key, name)) => PROFILE_STEPS
                     .iter()
                     .find(|(known, _)| *known == key)
                     .map(|&(_, kind)| Step::Profile(kind, name.to_owned())),
                 None if step == "newtab" => Some(Step::NewTab),
                 None if step == "close" => Some(Step::Close),
+                None if step == "probes" => Some(Step::Probes),
                 None if step == "quit" => Some(Step::Quit),
                 _ => None,
             };
@@ -100,7 +115,7 @@ fn parse(text: &str) -> Vec<Step> {
 }
 
 /// Run the steps of `RIA_SCRIPT`, when it is set, on the first tab of the first browser window.
-pub fn run(host: &WindowHost) {
+pub fn run(host: &Rc<WindowHost>) {
     static STARTED: AtomicBool = AtomicBool::new(false);
     let Ok(text) = std::env::var("RIA_SCRIPT") else {
         return;
@@ -118,10 +133,10 @@ pub fn run(host: &WindowHost) {
     };
     let mut steps = parse(&text);
     steps.reverse();
-    next(steps, tab, GAP);
+    next(steps, tab, Rc::downgrade(host), GAP);
 }
 
-fn next(mut steps: Vec<Step>, tab: Retained<Tab>, delay: Duration) {
+fn next(mut steps: Vec<Step>, tab: Retained<Tab>, host: Weak<WindowHost>, delay: Duration) {
     let Some(step) = steps.pop() else { return };
     after(delay, move || {
         eprintln!("[ria] script {step:?}");
@@ -156,10 +171,15 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, delay: Duration) {
             Step::Shot(name) => done(write_shot(&name)),
             Step::Wait(time) => time,
             Step::Profile(kind, name) => done(profile_step(name, kind)),
-            Step::Swipe(back) => done(swipe(back)),
+            Step::Swipe(back, sidebar) => done(swipe(back, sidebar)),
+            Step::Stall(time) => {
+                std::thread::sleep(time);
+                GAP
+            }
+            Step::Probes => done(host.upgrade().is_some_and(|host| probes(&host))),
             Step::Quit => return quit(),
         };
-        next(steps, tab, delay);
+        next(steps, tab, host, delay);
     });
 }
 
@@ -169,6 +189,30 @@ fn done(ok: bool) -> Duration {
         eprintln!("[ria] script: the step had no effect");
     }
     GAP
+}
+
+/// Runs one hover check over the browser window, as the `hoverProbe` dev action does, and logs the hover and paint
+/// probe lines, the profile pager of the window and the window's profile. False when the window or its pager is
+/// missing.
+fn probes(host: &WindowHost) -> bool {
+    let Some(window) = host.main() else {
+        return false;
+    };
+    let check = hover_probe_dev(&window.window(), Some("check:100,100"));
+    eprintln!(
+        "[ria] script probes hover check {check:?}: {}",
+        hover_probe_line().replace('\n', " | ")
+    );
+    eprintln!(
+        "[ria] script probes paint: {}",
+        host.paint_line().replace('\n', " | ")
+    );
+    let profile = window
+        .active_profile()
+        .map(|profile| profile.name().to_string());
+    let pager = Pager::existing(&pager_key(&window)).map(|pager| pager.borrow().debug());
+    eprintln!("[ria] script probes profile {profile:?} pager {pager:?}");
+    pager.is_some()
 }
 
 #[derive(Clone, Copy, Debug, PartialEq)]
@@ -273,7 +317,7 @@ mod tests {
             "bookmark=https://a.test/x?q=1; open=https://b.test ;setting=searchEngine=\"bing\";\
              setting=restoreSession=false;setting=searchEngine=duckduckgo;type=rust book;newtab;close;\
              shot=typed;wait=500;nope=1;profile=Work;deleteprofile=Work;releaseprofile=Home;swipe=back;\
-             swipe=forward;swipe=up;hide=:127.0.0.1##h1;restore=incognito1@:127.0.0.1##[id=a];quit;",
+             swipe=forward;swipe=up;swipe=sidebar-forward;stall=600;probes;hide=:127.0.0.1##h1;restore=incognito1@:127.0.0.1##[id=a];quit;",
         );
         assert_eq!(
             steps,
@@ -291,8 +335,11 @@ mod tests {
                 Step::Profile(ProfileStep::Load, "Work".into()),
                 Step::Profile(ProfileStep::Delete, "Work".into()),
                 Step::Profile(ProfileStep::Release, "Home".into()),
-                Step::Swipe(true),
-                Step::Swipe(false),
+                Step::Swipe(true, false),
+                Step::Swipe(false, false),
+                Step::Swipe(false, true),
+                Step::Stall(Duration::from_millis(600)),
+                Step::Probes,
                 Step::Profile(ProfileStep::Hide, ":127.0.0.1##h1".into()),
                 Step::Profile(ProfileStep::Restore, "incognito1@:127.0.0.1##[id=a]".into()),
                 Step::Quit,
