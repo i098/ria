@@ -54,9 +54,7 @@ enum Step {
     Close,
     Shot(String),
     Wait(Duration),
-    Profile(String),
-    DeleteProfile(String),
-    ReleaseProfile(String),
+    Profile(ProfileStep, String),
     Swipe(bool),
     Quit,
 }
@@ -77,11 +75,13 @@ fn parse(text: &str) -> Vec<Step> {
                 Some(("type", text)) => Some(Step::Type(text.to_owned())),
                 Some(("shot", name)) => Some(Step::Shot(name.to_owned())),
                 Some(("wait", ms)) => ms.parse().ok().map(Duration::from_millis).map(Step::Wait),
-                Some(("profile", name)) => Some(Step::Profile(name.to_owned())),
-                Some(("deleteprofile", name)) => Some(Step::DeleteProfile(name.to_owned())),
-                Some(("releaseprofile", name)) => Some(Step::ReleaseProfile(name.to_owned())),
-                Some(("swipe", "back")) => Some(Step::Swipe(true)),
-                Some(("swipe", "forward")) => Some(Step::Swipe(false)),
+                Some(("swipe", way)) => {
+                    (way == "back" || way == "forward").then(|| Step::Swipe(way == "back"))
+                }
+                Some((key, name)) => PROFILE_STEPS
+                    .iter()
+                    .find(|(known, _)| *known == key)
+                    .map(|&(_, kind)| Step::Profile(kind, name.to_owned())),
                 None if step == "newtab" => Some(Step::NewTab),
                 None if step == "close" => Some(Step::Close),
                 None if step == "quit" => Some(Step::Quit),
@@ -151,9 +151,7 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, delay: Duration) {
             Step::Close => done(close_first_tab()),
             Step::Shot(name) => done(write_shot(&name)),
             Step::Wait(time) => time,
-            Step::Profile(name) => done(profile_step(name, ProfileStep::Load)),
-            Step::DeleteProfile(name) => done(profile_step(name, ProfileStep::Delete)),
-            Step::ReleaseProfile(name) => done(profile_step(name, ProfileStep::Release)),
+            Step::Profile(kind, name) => done(profile_step(name, kind)),
             Step::Swipe(back) => done(swipe(back)),
             Step::Quit => return quit(),
         };
@@ -169,11 +167,19 @@ fn done(ok: bool) -> Duration {
     GAP
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum ProfileStep {
     Load,
     Delete,
     Release,
 }
+
+/// The script key of each profile step.
+const PROFILE_STEPS: [(&str, ProfileStep); 3] = [
+    ("profile", ProfileStep::Load),
+    ("deleteprofile", ProfileStep::Delete),
+    ("releaseprofile", ProfileStep::Release),
+];
 
 /// Loads, deletes or releases the profile `name` through the app's profile registry, and logs the result. False
 /// when the engine is not running.
@@ -246,9 +252,9 @@ mod tests {
                 Step::Close,
                 Step::Shot("typed".into()),
                 Step::Wait(Duration::from_millis(500)),
-                Step::Profile("Work".into()),
-                Step::DeleteProfile("Work".into()),
-                Step::ReleaseProfile("Home".into()),
+                Step::Profile(ProfileStep::Load, "Work".into()),
+                Step::Profile(ProfileStep::Delete, "Work".into()),
+                Step::Profile(ProfileStep::Release, "Home".into()),
                 Step::Swipe(true),
                 Step::Swipe(false),
                 Step::Quit,
