@@ -123,3 +123,23 @@ impl CoreEngine for MacEngine {
         );
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use std::cell::Cell;
+
+    use super::*;
+
+    #[test]
+    fn an_engine_completion_that_fires_twice_settles_once() {
+        let count = Rc::new(Cell::new(0));
+        let seen = count.clone();
+        let done = once(Box::new(move |deleted: bool| {
+            assert!(deleted);
+            seen.set(seen.get() + 1);
+        }));
+        done(true);
+        done(true);
+        assert_eq!(count.get(), 1);
+    }
+}
