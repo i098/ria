@@ -72,7 +72,10 @@ pub fn select_scene(scene: Scene) {
 }
 
 /// The fixture page: the trigger row over the page area, the selection, the bar and the panel.
-pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
+pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
+    if let Some(open) = state.tabs().into_iter().find(|t| t.active) {
+        fixture::load_open_page(&open.url);
+    }
     let o = fixture::with(|o| o.clone());
     let dark = cx.system_dark();
     el().key("site-page-overlays")
