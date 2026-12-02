@@ -135,6 +135,11 @@ impl SystemSignals {
             .collect()
     }
 
+    /// The profile registry of the app (`ArdiaHost` profile load, delete and release).
+    pub fn profiles(&self) -> &ProfileRegistry {
+        &self.profiles
+    }
+
     /// The engine call layer of the app: the one whose event sink is live.
     pub fn engine(&self) -> &CallEngine {
         self.services.engine()

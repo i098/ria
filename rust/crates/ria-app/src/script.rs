@@ -15,6 +15,11 @@
 //! - `close`: close the first tab, as its close button does; Search Tabs lists it as recently closed.
 //! - `shot=<name>`: write `<name>.png` of the browser window to the `RIA_LIVE_SHOT` folder, offscreen.
 //! - `wait=<ms>`: wait longer before the next step.
+//! - `profile=<name>`: load the engine profile `name`, as `ArdiaHost.WithProfile` does; the engine makes its
+//!   `Profile <name>` folder when it is new.
+//! - `deleteprofile=<name>`: delete the data of profile `name`, as `ArdiaHost deleteProfileData:` does; the log
+//!   tells what is left.
+//! - `releaseprofile=<name>`: release profile `name` from the engine, as `ArdiaHost releaseProfile:` does.
 //! - `quit`: quit as the Quit menu item does, so the engine saves its stores.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -22,9 +27,12 @@ use std::time::Duration;
 
 use objc2::rc::Retained;
 use objc2_foundation::NSString;
-use ria_host_mac::core::bindings::Tab;
+use ria_engine::domains::data::host::CoreProfile;
+use ria_engine::domains::data::navigation_downloads::NavigationDownloads;
+use ria_host_mac::core::bindings::{Engine, Tab};
 use ria_host_mac::launch::host_launch::{after, quit};
 use ria_host_mac::launch::script_input::{close_first_tab, new_tab, shot, type_text};
+use ria_host_mac::launch::system_signals;
 use ria_host_mac::launch::window_host::WindowHost;
 use ria_ui::bookmarks::bar::source::{
     self as bar, BAR_ROOT, BookmarkBarAction, BookmarkBarSource, DropSpot, DroppedLink,
@@ -45,6 +53,9 @@ enum Step {
     Close,
     Shot(String),
     Wait(Duration),
+    Profile(String),
+    DeleteProfile(String),
+    ReleaseProfile(String),
     Quit,
 }
 
@@ -64,6 +75,9 @@ fn parse(text: &str) -> Vec<Step> {
                 Some(("type", text)) => Some(Step::Type(text.to_owned())),
                 Some(("shot", name)) => Some(Step::Shot(name.to_owned())),
                 Some(("wait", ms)) => ms.parse().ok().map(Duration::from_millis).map(Step::Wait),
+                Some(("profile", name)) => Some(Step::Profile(name.to_owned())),
+                Some(("deleteprofile", name)) => Some(Step::DeleteProfile(name.to_owned())),
+                Some(("releaseprofile", name)) => Some(Step::ReleaseProfile(name.to_owned())),
                 None if step == "newtab" => Some(Step::NewTab),
                 None if step == "close" => Some(Step::Close),
                 None if step == "quit" => Some(Step::Quit),
@@ -133,6 +147,9 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, delay: Duration) {
             Step::Close => done(close_first_tab()),
             Step::Shot(name) => done(write_shot(&name)),
             Step::Wait(time) => time,
+            Step::Profile(name) => done(profile_step(name, ProfileStep::Load)),
+            Step::DeleteProfile(name) => done(profile_step(name, ProfileStep::Delete)),
+            Step::ReleaseProfile(name) => done(profile_step(name, ProfileStep::Release)),
             Step::Quit => return quit(),
         };
         next(steps, tab, delay);
@@ -145,6 +162,43 @@ fn done(ok: bool) -> Duration {
         eprintln!("[ria] script: the step had no effect");
     }
     GAP
+}
+
+enum ProfileStep {
+    Load,
+    Delete,
+    Release,
+}
+
+/// Loads, deletes or releases the profile `name` through the app's profile registry, and logs the result. False
+/// when the engine is not running.
+fn profile_step(name: String, step: ProfileStep) -> bool {
+    let Some(signals) = system_signals::current() else {
+        return false;
+    };
+    // `ArdiaHost.dataDirectory` of the profile folders: the Chromium user-data folder that holds `Default`.
+    let Some(data) = Engine::shared().and_then(|engine| {
+        let default = std::path::PathBuf::from(engine.default_profile().path().to_string());
+        default.parent().map(std::path::Path::to_path_buf)
+    }) else {
+        return false;
+    };
+    let profiles = signals.profiles();
+    match step {
+        ProfileStep::Load => profiles.with_profile(&name.clone(), move |profile| {
+            let path = profile.map(|profile| profile.path());
+            eprintln!("[ria] script profile {name:?}: loaded at {path:?}");
+        }),
+        ProfileStep::Delete => profiles.delete_profile_data(&name.clone(), &data, move |left| {
+            eprintln!("[ria] script deleteprofile {name:?}: left {left:?}");
+        }),
+        ProfileStep::Release => {
+            profiles.release_profile(&name, &NavigationDownloads::new(&data));
+            let loaded = profiles.loaded_profile_names();
+            eprintln!("[ria] script releaseprofile {name:?}: loaded now {loaded:?}");
+        }
+    }
+    true
 }
 
 /// Writes `<name>.png` of the browser window to the `RIA_LIVE_SHOT` folder.
@@ -171,7 +225,7 @@ mod tests {
         let steps = parse(
             "bookmark=https://a.test/x?q=1; open=https://b.test ;setting=searchEngine=\"bing\";\
              setting=restoreSession=false;setting=searchEngine=duckduckgo;type=rust book;newtab;close;\
-             shot=typed;wait=500;nope=1;quit;",
+             shot=typed;wait=500;nope=1;profile=Work;deleteprofile=Work;releaseprofile=Home;quit;",
         );
         assert_eq!(
             steps,
@@ -186,6 +240,9 @@ mod tests {
                 Step::Close,
                 Step::Shot("typed".into()),
                 Step::Wait(Duration::from_millis(500)),
+                Step::Profile("Work".into()),
+                Step::DeleteProfile("Work".into()),
+                Step::ReleaseProfile("Home".into()),
                 Step::Quit,
             ]
         );
