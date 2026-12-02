@@ -20,11 +20,14 @@ use objc2_app_kit::{NSView, NSWindow};
 use ria_engine::types::{Number, TabStripCommand};
 use serde_json::Value;
 
+use super::profile_swipe;
 use super::strip_layer::LAUNCH_KEY;
 use crate::core::bindings::{Tab, Window};
 use crate::core::host::State;
 use crate::diagnostics::ardia_hover_probe::{HoverHost, WindowRole, watch_hover};
 use crate::diagnostics::ardia_paint_probe::PaintProbe;
+use crate::diagnostics::{ardia_freeze_capture, ardia_freeze_watch};
+use crate::swipe::swipe_area::SwipeArea;
 use crate::tabs::ardia_page_hooks::PageHooks;
 use crate::tabs::ardia_tab_strip::{StripCommandResult, StripWindow, TabStrips};
 use crate::tabs::ardia_web_view::{ArdiaWebView, LiveViews};
@@ -46,9 +49,28 @@ pub struct WindowHost {
     /// The page views of the tabs; the registry and `LiveViews` hold them weakly.
     pages: RefCell<Vec<Retained<ArdiaWebView>>>,
     launch_attach_loading: Cell<Option<bool>>,
+    /// The profile swipe area over the sidebar of the browser window.
+    profile_area: RefCell<Option<Retained<SwipeArea>>>,
 }
 
 impl WindowHost {
+    /// `ACFreezeWatch.start` (`ArdiaFreezeWatch.mm:257`), on by default on macOS (`platformFeatures.ts:59`), with the
+    /// settings `ArdiaFreezeCapture.mm:415` reads from `ArdiaLaunchConfig`. The app has no `ardiaFreeze` listener
+    /// (`state/telemetry/freezes.ts`) yet, so each record goes to the log.
+    pub fn start_freeze_watch(
+        mtm: MainThreadMarker,
+        data_directory: std::path::PathBuf,
+        acted_out: bool,
+    ) {
+        // shortcut: no consent epoch exists in the app yet, as for the paint probe.
+        ardia_freeze_capture::configure(ardia_freeze_capture::Config {
+            data_directory,
+            acted_out,
+            consent_epoch: Box::new(String::new),
+        });
+        ardia_freeze_watch::start(mtm, |record| eprintln!("[ria] ardiaFreeze {record}"));
+    }
+
     /// `emit` takes the events of the paint and hover probes.
     pub fn new(
         mtm: MainThreadMarker,
@@ -92,6 +114,7 @@ impl WindowHost {
                 emit,
                 pages: RefCell::default(),
                 launch_attach_loading: Cell::default(),
+                profile_area: RefCell::default(),
             }
         });
         // `ArdiaFocusState.mm:216` starts the hover watch with the focus watch.
@@ -225,9 +248,17 @@ impl WindowHost {
     /// swipe area with its pager.
     pub fn set_main(&self, window: Option<Retained<Window>>) {
         if let (Some(window), Some(mtm)) = (&window, MainThreadMarker::new()) {
-            super::profile_swipe::add(mtm, window);
+            *self.profile_area.borrow_mut() = Some(profile_swipe::add(mtm, window));
         }
         *self.main.borrow_mut() = window;
+    }
+
+    /// Configures the profile pager of the browser window again; call when a data profile loads, as that changes
+    /// the profile order.
+    pub fn profiles_changed(&self) {
+        if let (Some(area), Some(window)) = (&*self.profile_area.borrow(), self.main()) {
+            profile_swipe::configure(area, &window);
+        }
     }
 
     /// The browser window, once the launch recorded it.

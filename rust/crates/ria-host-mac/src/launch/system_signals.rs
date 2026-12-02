@@ -55,7 +55,6 @@ impl ProfileLoadHooks for LoadHooks {
     fn profile_loaded(&self, name: &str) {
         if let Some(signals) = current() {
             signals.watch_downloads(name);
-            super::profile_swipe::refresh();
         }
     }
 }

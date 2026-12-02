@@ -9,11 +9,11 @@
 //!
 //! Changes from Ardia:
 //! - The profile order is the loaded data profiles of the registry, by name; Ria has no `profileOrder` store yet.
-//! - The pager is configured again each time a data profile loads ([`refresh`]), as the profile order changes.
+//! - `WindowHost::profiles_changed` configures the pager again each time a data profile loads, as the profile order
+//!   changes.
 //! - The area covers the default sidebar width. shortcut: a resized sidebar keeps the default area, upgrade when the
 //!   window layout reaches the host.
 
-use std::cell::RefCell;
 use std::rc::Rc;
 
 use objc2::rc::{Retained, Weak};
@@ -35,27 +35,8 @@ pub fn pager_key(window: &Window) -> String {
     format!("window-{}", window.window().windowNumber())
 }
 
-thread_local! {
-    /// The profile swipe areas and their windows, for [`refresh`].
-    static AREAS: RefCell<Vec<(Weak<SwipeArea>, Weak<Window>)>> = RefCell::default();
-}
-
-/// Configures each profile swipe area again; call when a data profile loads.
-pub fn refresh() {
-    let areas = AREAS.with_borrow_mut(|areas| {
-        areas.retain(|(area, window)| area.load().is_some() && window.load().is_some());
-        areas
-            .iter()
-            .filter_map(|(area, window)| Some((area.load()?, window.load()?)))
-            .collect::<Vec<_>>()
-    });
-    for (area, window) in areas {
-        configure(&area, &window);
-    }
-}
-
 /// Adds the profile swipe area over the sidebar of `window`.
-pub fn add(mtm: MainThreadMarker, window: &Window) {
+pub fn add(mtm: MainThreadMarker, window: &Window) -> Retained<SwipeArea> {
     let host = window.host_view();
     let height = host.bounds().size.height;
     let frame = NSRect::new(
@@ -88,16 +69,11 @@ pub fn add(mtm: MainThreadMarker, window: &Window) {
         }
     })));
     host.addSubview(&area);
-    AREAS.with_borrow_mut(|areas| {
-        areas.push((
-            Weak::from_retained(&area),
-            Weak::from_retained(&window.retain()),
-        ))
-    });
+    area
 }
 
 /// `usePagerNativeConfig`: the profile order, the index of the window's profile in it, and the pager key.
-fn configure(area: &SwipeArea, window: &Window) {
+pub fn configure(area: &SwipeArea, window: &Window) {
     let Some(signals) = system_signals::current() else {
         return;
     };

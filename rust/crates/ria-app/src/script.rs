@@ -68,8 +68,7 @@ enum Step {
     Profile(ProfileStep, String),
     /// Whether the swipe goes back, and whether it runs over the sidebar (the profile pager) or the page.
     Swipe(bool, bool),
-    Stall(Duration),
-    Probes,
+    Probe(Probe),
     Quit,
 }
 
@@ -89,22 +88,24 @@ fn parse(text: &str) -> Vec<Step> {
                 Some(("type", text)) => Some(Step::Type(text.to_owned())),
                 Some(("shot", name)) => Some(Step::Shot(name.to_owned())),
                 Some(("wait", ms)) => ms.parse().ok().map(Duration::from_millis).map(Step::Wait),
-                Some(("swipe", way)) => {
-                    let (sidebar, way) = way
-                        .strip_prefix("sidebar-")
-                        .map_or((false, way), |way| (true, way));
-                    (way == "back" || way == "forward").then(|| Step::Swipe(way == "back", sidebar))
-                }
-                Some(("stall", ms)) => ms.parse().ok().map(Duration::from_millis).map(Step::Stall),
+                Some(("swipe", way)) => swipe_step(way),
+                Some(("stall", ms)) => ms
+                    .parse()
+                    .ok()
+                    .map(|ms| Step::Probe(Probe::Stall(Duration::from_millis(ms)))),
                 Some((key, name)) => PROFILE_STEPS
                     .iter()
                     .find(|(known, _)| *known == key)
                     .map(|&(_, kind)| Step::Profile(kind, name.to_owned())),
-                None if step == "newtab" => Some(Step::NewTab),
-                None if step == "close" => Some(Step::Close),
-                None if step == "probes" => Some(Step::Probes),
-                None if step == "quit" => Some(Step::Quit),
-                _ => None,
+                None => [
+                    ("newtab", Step::NewTab),
+                    ("close", Step::Close),
+                    ("probes", Step::Probe(Probe::Lines)),
+                    ("quit", Step::Quit),
+                ]
+                .into_iter()
+                .find(|(known, _)| *known == step)
+                .map(|(_, bare)| bare),
             };
             if parsed.is_none() {
                 eprintln!("[ria] script: unknown step {step:?}");
@@ -172,11 +173,7 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, host: Weak<WindowHost>, delay:
             Step::Wait(time) => time,
             Step::Profile(kind, name) => done(profile_step(name, kind)),
             Step::Swipe(back, sidebar) => done(swipe(back, sidebar)),
-            Step::Stall(time) => {
-                std::thread::sleep(time);
-                GAP
-            }
-            Step::Probes => done(host.upgrade().is_some_and(|host| probes(&host))),
+            Step::Probe(probe) => done(host.upgrade().is_some_and(|host| probe.run(&host))),
             Step::Quit => return quit(),
         };
         next(steps, tab, host, delay);
@@ -191,10 +188,38 @@ fn done(ok: bool) -> Duration {
     GAP
 }
 
-/// Runs one hover check over the browser window, as the `hoverProbe` dev action does, and logs the hover and paint
-/// probe lines, the profile pager of the window and the window's profile. False when the window or its pager is
-/// missing.
-fn probes(host: &WindowHost) -> bool {
+/// The step of `swipe=<way>`: `back`, `forward`, `sidebar-back` or `sidebar-forward`.
+fn swipe_step(way: &str) -> Option<Step> {
+    let (sidebar, way) = way
+        .strip_prefix("sidebar-")
+        .map_or((false, way), |way| (true, way));
+    (way == "back" || way == "forward").then(|| Step::Swipe(way == "back", sidebar))
+}
+
+/// A step that drives the freeze watch or reads the probes of the browser window.
+#[derive(Debug, PartialEq)]
+enum Probe {
+    /// Block the main thread for this long, a freeze the freeze watch records.
+    Stall(Duration),
+    /// Run one hover check over the browser window, as the `hoverProbe` dev action does, and log the hover and
+    /// paint probe lines, the profile pager of the window and the window's profile.
+    Lines,
+}
+
+impl Probe {
+    /// False when the window or its pager is missing.
+    fn run(self, host: &WindowHost) -> bool {
+        match self {
+            Probe::Stall(time) => {
+                std::thread::sleep(time);
+                true
+            }
+            Probe::Lines => probe_lines(host),
+        }
+    }
+}
+
+fn probe_lines(host: &WindowHost) -> bool {
     let Some(window) = host.main() else {
         return false;
     };
@@ -338,8 +363,8 @@ mod tests {
                 Step::Swipe(true, false),
                 Step::Swipe(false, false),
                 Step::Swipe(false, true),
-                Step::Stall(Duration::from_millis(600)),
-                Step::Probes,
+                Step::Probe(Probe::Stall(Duration::from_millis(600))),
+                Step::Probe(Probe::Lines),
                 Step::Profile(ProfileStep::Hide, ":127.0.0.1##h1".into()),
                 Step::Profile(ProfileStep::Restore, "incognito1@:127.0.0.1##[id=a]".into()),
                 Step::Quit,
