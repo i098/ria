@@ -6,21 +6,67 @@
 //! `onSwipe` goes back or forward in the tab's history. Adding the area registers it with `ardia_swipe`, which
 //! installs the scroll and swipe event monitor.
 //!
-//! Changes from Ardia: the capsule and the history list of `SwipeOverlay.tsx` are not drawn here, because the Rune
-//! overlay of `ria_ui::window::swipe::overlay` is not mounted in the browser window; the navigation follows its rule:
-//! a swipe that travels one `SWIPE_UNIT` is confirmed and navigates on lift, a flick navigates at once.
+//! Changes from Ardia: the navigation follows the rule of `SwipeOverlay.tsx` here: a swipe that travels one
+//! `SWIPE_UNIT` is confirmed and navigates on lift, a flick navigates at once. The capsule of
+//! `ria_ui::window::swipe::overlay` gets each event and draws in the overlay layer above the page (issue #579); it
+//! shows no history list.
 
 use std::cell::Cell;
 use std::rc::Rc;
+use std::time::Duration;
 
 use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, Message};
-use objc2_app_kit::{NSAutoresizingMaskOptions, NSView};
+use objc2_app_kit::{NSAutoresizingMaskOptions, NSView, NSWindow};
+use ria_surface::WindowHost as Surface;
 use ria_ui::window::swipe::motion::swipe_progress;
+use ria_ui::window::swipe::overlay::NativeSwipe;
+use ria_ui::window::swipe::{Direction, Phase, SwipeEvent};
 use serde_json::Value;
 
+use super::host_launch::after;
+use super::strip_layer::{BROWSERS, ChromeState};
 use crate::core::bindings::Tab;
 use crate::swipe::swipe_area::SwipeArea;
+
+/// How long the capsule stays after the fingers lift: the flick delay and the dismiss fade.
+const CAPSULE_FADE: Duration = Duration::from_millis(600);
+
+/// One `onSwipe` event of the native swipe area over a page of `window`, `height` points tall: the overlay layer
+/// shows the capsule above the page while the gesture runs and until it faded (`SwipeOverlay.tsx`, issue #579).
+fn native_swipe(window: &NSWindow, e: &SwipeEvent, height: f32) {
+    let surface = BROWSERS.with_borrow(|list| {
+        list.iter()
+            .find(|(_, w)| w.load().is_some_and(|w| std::ptr::eq(&*w, window)))
+            .and_then(|(s, _)| s.upgrade())
+    });
+    let Some(surface) = surface else {
+        return;
+    };
+    let now = surface.presentation_time().unwrap_or(0.0);
+    show_capsule(&surface, |swipe| swipe.step(e, height, now));
+    if matches!(e.phase, Phase::Ended | Phase::Cancelled | Phase::Swipe) {
+        let surface = Rc::downgrade(&surface);
+        after(CAPSULE_FADE, move || {
+            if let Some(surface) = surface.upgrade() {
+                show_capsule(&surface, NativeSwipe::clear_faded);
+            }
+        });
+    }
+}
+
+/// Runs `edit` on the capsule of the overlay layer and shows the layer while the capsule or a context menu shows.
+fn show_capsule(surface: &Surface<ChromeState>, edit: impl FnOnce(&mut NativeSwipe)) {
+    let Some(shown) = surface.edit_overlay(|overlay| {
+        edit(&mut overlay.swipe);
+        overlay.swipe.shown()
+    }) else {
+        return;
+    };
+    let menu = ria_ui::menus::source::read(|m| m.open.is_some());
+    surface.set_overlay_visible(shown || menu);
+    surface.mark_dirty(true, true);
+}
 
 /// `onSwipe` (`SwipeOverlay.tsx:187-216`) without the capsule: whether the event navigates, given whether the
 /// gesture is `confirmed` so far.
@@ -35,6 +81,32 @@ fn navigates(confirmed: &Cell<bool>, phase: &str, distance: f64) -> bool {
     false
 }
 
+/// The `SwipeEvent` of the capsule from the `onSwipe` payload of `ardia_swipe::emit`.
+fn swipe_event(event: &Value) -> Option<SwipeEvent> {
+    let phase = match event["phase"].as_str()? {
+        "began" => Phase::Began,
+        "changed" => Phase::Changed,
+        "ended" => Phase::Ended,
+        "cancelled" => Phase::Cancelled,
+        "swipe" => Phase::Swipe,
+        _ => return None,
+    };
+    let back = event["direction"] == "back";
+    let distance = event["distance"].as_f64().unwrap_or_default() as f32;
+    Some(SwipeEvent {
+        phase,
+        direction: if back {
+            Direction::Back
+        } else {
+            Direction::Forward
+        },
+        distance,
+        dx: if back { distance } else { -distance },
+        dy: event["dy"].as_f64().unwrap_or_default() as f32,
+        width: event["width"].as_f64().unwrap_or_default() as f32,
+    })
+}
+
 /// Adds a swipe area over `page` that navigates `tab`.
 pub fn add(mtm: MainThreadMarker, page: &NSView, tab: &Tab) {
     let area = SwipeArea::new(mtm, page.bounds());
@@ -44,10 +116,17 @@ pub fn add(mtm: MainThreadMarker, page: &NSView, tab: &Tab) {
     update(&area, Some(tab));
     let tab = Weak::from_retained(&tab.retain());
     let confirmed = Rc::new(Cell::new(false));
+    let weak_area = Weak::from_retained(&area);
     area.set_events(Some(Rc::new(move |name, event: Value| {
         let Some(tab) = tab.load().filter(|_| name == "onSwipe") else {
             return;
         };
+        if let Some(area) = weak_area.load()
+            && let Some(window) = area.window()
+            && let Some(e) = swipe_event(&event)
+        {
+            native_swipe(&window, &e, area.bounds().size.height as f32);
+        }
         let phase = event["phase"].as_str().unwrap_or_default();
         let distance = event["distance"].as_f64().unwrap_or_default();
         if navigates(&confirmed, phase, distance) {

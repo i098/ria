@@ -203,6 +203,10 @@ pub(super) struct ChromeState {
     pub(super) owns: bool,
     /// The chrome rects that the floating overlays place themselves by, for the overlay layer's copy.
     anchors: Vec<(&'static str, [f32; 4])>,
+    /// The capsule of a native swipe over the page, for the overlay layer's copy (issue #579).
+    pub(super) swipe: ria_ui::window::swipe::overlay::NativeSwipe,
+    /// The rect of the page slot, for the overlay layer's copy: the capsule draws over it.
+    page: Option<[f32; 4]>,
 }
 
 /// The live tab list of the window as the `Tabs` provider (#490): the strip and the sidebar read the rows through
@@ -254,14 +258,28 @@ fn record_closed(closed: &mut Vec<Row>, previous: &[Row], rows: &[Row]) {
 }
 
 pub(super) type ScriptTarget = (Weak<Surface<ChromeState>>, Option<Retained<NSWindow>>);
+/// The Rune layers and the window of one browser window.
+type Browser = (Weak<Surface<ChromeState>>, objc2::rc::Weak<NSWindow>);
 
 thread_local! {
     /// The Rune layers and the window of the first browser window, for `script_input`.
     pub(super) static SCRIPTED: RefCell<ScriptTarget> = const { RefCell::new((Weak::new(), None)) };
+    /// The Rune layers and the window of each browser window, for the capsule of a native swipe (`page_swipe`).
+    pub(super) static BROWSERS: RefCell<Vec<Browser>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Keeps the layers of the first browser window that opens.
+/// Keeps the layers of the first browser window that opens for `script_input`, and of each one for the capsule of
+/// a native swipe.
 fn register_script(surface: &Rc<Surface<ChromeState>>, window: Option<Retained<NSWindow>>) {
+    if let Some(window) = &window {
+        BROWSERS.with_borrow_mut(|list| {
+            list.retain(|(s, _)| s.strong_count() > 0);
+            list.push((
+                Rc::downgrade(surface),
+                objc2::rc::Weak::from_retained(window),
+            ));
+        });
+    }
     SCRIPTED.with(|s| {
         let mut s = s.borrow_mut();
         if s.0.upgrade().is_none() {
@@ -280,6 +298,8 @@ impl ChromeState {
             ui,
             owns: false,
             anchors: Vec::new(),
+            swipe: Default::default(),
+            page: None,
         }
     }
 
@@ -575,12 +595,23 @@ fn overlay(state: &ChromeState, cx: &mut Cx<ChromeState>) -> El {
         .anchors
         .iter()
         .map(|&(key, [x, y, w, h])| el().key(key).absolute(x, y).size(w, h));
+    let capsule = state.page.and_then(|[x, y, w, h]| {
+        let capsule = state.swipe.capsule([w, h])?;
+        Some(
+            el().key("native-swipe")
+                .absolute(x, y)
+                .size(w, h)
+                .inert()
+                .child(capsule),
+        )
+    });
     col()
         .key("overlay")
         .w_full()
         .h_full()
         .children(anchors)
         .children(shown)
+        .children(capsule)
         .children(ria_ui::menus::popup::popup::<ChromeState>([0.0, 0.0, w, h]))
 }
 
@@ -591,6 +622,7 @@ fn sync(chrome: &mut Runtime<ChromeState>, overlay: &mut Runtime<ChromeState>) -
         .into_iter()
         .filter_map(|key| Some((key, chrome.presented(key)?.0)))
         .collect();
+    overlay.state.page = chrome.presented(PAGE_SLOT).map(|p| p.0);
     let moved = move_ui(&mut chrome.state, &mut overlay.state);
     if overlay.state.owns && overlay.state.anchors != anchors {
         overlay.state.anchors = anchors;

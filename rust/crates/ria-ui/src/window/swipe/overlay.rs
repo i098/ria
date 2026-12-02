@@ -229,6 +229,17 @@ fn on_swipe(g: &mut Gesture, e: &SwipeEvent, height: f32, now: f64) -> bool {
             with_store(|s| s.history_items(e.direction)),
         ));
     }
+    step(g, e, height, now, navigate)
+}
+
+/// The phases of `onSwipe` after the capsule is made: `navigate` runs the navigation of a flick or a confirmed lift.
+fn step(
+    g: &mut Gesture,
+    e: &SwipeEvent,
+    height: f32,
+    now: f64,
+    navigate: fn(Direction, Option<&HistoryItem>),
+) -> bool {
     let Some(s) = g.shown.as_mut().filter(|s| s.dismissed.is_none()) else {
         return false;
     };
@@ -254,6 +265,43 @@ fn on_swipe(g: &mut Gesture, e: &SwipeEvent, height: f32, now: f64) -> bool {
         }
         Phase::Wheel => false,
         Phase::Began | Phase::Changed => on_move(s, e, height, now),
+    }
+}
+
+/// The capsule of one browser window driven by the native swipe area over its page (issue #579), which the host
+/// draws in the overlay layer above the native page.
+///
+/// Changes from Ardia: the host navigates the tab itself (`page_swipe`), so the capsule does not; and it gets no
+/// history items, so it shows no history list.
+#[derive(Clone, Debug, Default)]
+pub struct NativeSwipe(Gesture);
+
+impl NativeSwipe {
+    /// One `onSwipe` event of the native area over a page `height` tall, at `now` seconds.
+    pub fn step(&mut self, e: &SwipeEvent, height: f32, now: f64) {
+        if matches!(e.phase, Phase::Began | Phase::Swipe) {
+            self.0.id = self.0.id.wrapping_add(1);
+            self.0.shown = Some(Shown::new(e.direction, Vec::new()));
+        }
+        step(&mut self.0, e, height, now, |_, _| {});
+    }
+
+    /// Whether a capsule shows, or fades after the fingers lifted.
+    pub fn shown(&self) -> bool {
+        self.0.shown.is_some()
+    }
+
+    /// Forget the capsule once it faded; a new gesture keeps its capsule.
+    pub fn clear_faded(&mut self) {
+        if self.0.shown.as_ref().is_some_and(|s| s.dismissed.is_some()) {
+            self.0.shown = None;
+        }
+    }
+
+    /// The capsule over a pane `size` big, while it shows.
+    pub fn capsule(&self, size: [f32; 2]) -> Option<El> {
+        let shown = self.0.shown.as_ref()?;
+        Some(capsule(shown, self.0.id, size))
     }
 }
 
