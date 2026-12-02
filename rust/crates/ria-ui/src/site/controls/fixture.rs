@@ -1268,7 +1268,14 @@ mod tests {
             f.permission_value(&tab, SettingType::Camera, Some(&settings)),
             Some(SettingValue::Ask)
         );
-        assert_eq!(f.featured, Some(BTreeSet::from([SettingType::Microphone])));
+        // Autoplay is featured by the fixture's `block_autoplay_everywhere`, which no store sets yet.
+        assert_eq!(
+            f.featured,
+            Some(BTreeSet::from([
+                SettingType::Microphone,
+                SettingType::Autoplay
+            ]))
+        );
         assert_eq!(
             blocker_label(f.blocker(&tab), tab.blocked),
             "Off for this site"
