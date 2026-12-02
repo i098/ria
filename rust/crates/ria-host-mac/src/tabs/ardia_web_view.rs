@@ -22,7 +22,8 @@
 //! - `repaint` takes whether the window's neighbour pages are asleep from the caller
 //!   (`tabs::ardia_page_hooks`); `apply_painting` reads it from the hooks. The leave-screen and holder terms of
 //!   `-[ArdiaWebView paints]` are never set.
-//! - Focus: `focusPage` never asks a screen-ahead switch or the early-window veil, because neither exists in Ria.
+//! - Focus: `focusPage` asks a screen-ahead switch through the gaps of `PageHooks::reveal_input`. The early-window
+//!   veil has no Ria type, so `focusPage` never routes focus through `+[ArdiaEarlyWindow requestFocus:]`.
 //!   `focusAfterLoad` runs from the load-finished callback of the launch tab (`tab_loaded`), where Ardia calls it from
 //!   `loadNow:`; Ria has no `loadNow:` yet. `settleFirstShowFocus` and the lingering-pane focus are not ported.
 //!
@@ -50,7 +51,7 @@ use super::ardia_tab_presses::PressId;
 use super::ardia_tab_registry::TabRegistry;
 use super::ardia_web_view_context_menu::ElementPick;
 use super::ardia_web_view_first_paint::{FRAME_INTERVAL, PagePaintHold, PaintSurface};
-use super::ardia_web_view_focus::{FocusSurface, PageFocus, RestoreFocus};
+use super::ardia_web_view_focus::{self, FocusSurface, PageFocus, RestoreFocus};
 use super::ardia_web_view_navigation::{NavigationReports, NavigationRequest};
 use super::ardia_web_view_page_commands::PageCommands;
 use super::ardia_web_view_page_messages::call_frame;
@@ -61,6 +62,7 @@ use super::ardia_web_view_painting::{
     FRAME_HOLD_TIMEOUT, FrameHold, PaintingVisibility, layout_page, render_widget_in,
 };
 use super::ardia_web_view_picture_in_picture::PictureInPicture;
+use super::ardia_web_view_reveal_input::DeferredFocus;
 use super::ardia_web_view_reveals::{
     DropReveals, EndedReveal, Page, Reveal, RevealHost, drop_reveals, older_press, revealable_over,
 };
@@ -83,6 +85,7 @@ struct State {
     stand_in: StandIn,
     reveal: Rc<RefCell<Reveal>>,
     focus: PageFocus,
+    asked_ahead: DeferredFocus,
     element_pick: ElementPick,
     commands: PageCommands,
     script_frames: ScriptFrames,
@@ -492,12 +495,31 @@ impl ArdiaWebView {
         }
     }
 
-    /// `-[ArdiaWebView focusPage]` (`ArdiaWebView+Focus.mm:155`).
+    /// `-[ArdiaWebView focusPage]` (`ArdiaWebView+Focus.mm:155`). The early-window veil has no Ria type.
     pub fn focus_page(&self) {
-        let tab = self.state().attached.tab.clone();
-        if let Some(tab) = tab {
-            tab.focus();
-        }
+        let Some(tab) = self.state().attached.tab.clone() else {
+            return;
+        };
+        ardia_web_view_focus::focus_page(
+            self.on_screen_ahead(),
+            false,
+            |only| self.state().asked_ahead.ask(&tab, only),
+            || {},
+            || tab.focus(),
+        );
+    }
+
+    /// `+[ArdiaWebView onScreenAheadIn:]` (`ArdiaWebView+RevealInput.mm:63`) for this view's window.
+    fn on_screen_ahead(&self) -> bool {
+        let Some(window) = self.window() else {
+            return false;
+        };
+        self.state().hooks.upgrade().is_some_and(|hooks| {
+            hooks
+                .reveal_input()
+                .try_borrow()
+                .is_ok_and(|input| input.gap_in(&window))
+        })
     }
 
     /// `-[ArdiaWebView requestFocusRestore]` (`ArdiaWebView+Focus.mm:92`).
@@ -516,11 +538,12 @@ impl ArdiaWebView {
     /// `-[ArdiaWebView restoreFocusIfDue]` (`ArdiaWebView+Focus.mm:108`).
     fn restore_focus_if_due(&self) -> Option<RestoreFocus> {
         let window = self.window();
+        let ahead = self.on_screen_ahead();
         let restore = self.with_focus(|focus, surface| {
             focus.restore_if_due(
                 surface,
                 Instant::now(),
-                false,
+                ahead,
                 || {},
                 |view| self.in_tab_page(view),
             )
