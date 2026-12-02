@@ -59,8 +59,11 @@ mod mac {
     use ria_host_mac::launch::window_host::WindowHost;
     use ria_host_mac::tabs::ardia_page_cover::PageCover;
     use ria_host_mac::tabs::ardia_page_draw_wait::after_page_draw;
+    use ria_host_mac::tabs::ardia_page_hooks::PageHooks;
     use ria_host_mac::tabs::ardia_tab_registry::TabRegistry;
     use ria_host_mac::tabs::ardia_tab_strip::{StripCommandResult, StripWindow, TabStrips};
+    use ria_host_mac::tabs::ardia_web_view::LiveViews;
+    use ria_host_mac::tabs::chromium_tab_view::ChromiumTabView;
     use ria_host_mac::windows::ardia_chrome_window_host::ChromeWindowHost;
     use ria_host_mac::windows::ardia_chrome_window_host_little_fit::little_frame_for_size;
     use ria_host_mac::windows::ardia_display_identity::frame_on_screen;
@@ -1195,6 +1198,27 @@ mod mac {
             controllers.all().len() == 3
         });
         assert!(controllers.for_window(&stray.core.window()).is_none());
+        let hooks = PageHooks::new(Rc::new(LiveViews::default()), |_| None, |_| {});
+        let page = ChromiumTabView::make_page(mtm, &hooks);
+        let registry = Rc::new(std::cell::RefCell::new(TabRegistry::default()));
+        let attached = normal
+            .core
+            .open_tab(ns_string!("about:blank"), profile, false);
+        page.attach_tab(attached.clone(), "detach".into(), &registry, false);
+        assert!(registry.borrow().view_for_tab(&attached).is_some());
+        let (view, held) = (page.clone(), registry.clone());
+        controllers.on_tab_removed(move |tab| {
+            if view.shows_tab(tab) {
+                let registry = held.clone();
+                view.tab_removed_from_window(move |view| view.detach(&registry));
+            }
+        });
+        attached.close_now();
+        wait_for("A closed tab stayed on its page view", || {
+            !page.shows_tab(&attached)
+        });
+        assert!(registry.borrow().view_for_tab(&attached).is_none());
+        assert!(page.tab_closed());
 
         let window = normal.core.window();
         let lights = normal.traffic_lights.as_ref().unwrap();
