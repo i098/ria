@@ -20,6 +20,8 @@
 //! - `deleteprofile=<name>`: delete the data of profile `name`, as `ArdiaHost deleteProfileData:` does; the log
 //!   tells what is left.
 //! - `releaseprofile=<name>`: release profile `name` from the engine, as `ArdiaHost releaseProfile:` does.
+//! - `swipe=back|forward`: swipe over the middle of the window with synthetic trackpad events through `NSApp`; the
+//!   log holds the trace and whether the page hooks are installed.
 //! - `quit`: quit as the Quit menu item does, so the engine saves its stores.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,7 +32,7 @@ use objc2_foundation::NSString;
 use ria_engine::domains::data::navigation_downloads::NavigationDownloads;
 use ria_host_mac::core::bindings::{Engine, Tab};
 use ria_host_mac::launch::host_launch::{after, quit};
-use ria_host_mac::launch::script_input::{close_first_tab, new_tab, shot, type_text};
+use ria_host_mac::launch::script_input::{close_first_tab, new_tab, shot, swipe, type_text};
 use ria_host_mac::launch::system_signals;
 use ria_host_mac::launch::window_host::WindowHost;
 use ria_ui::bookmarks::bar::source::{
@@ -55,6 +57,7 @@ enum Step {
     Profile(String),
     DeleteProfile(String),
     ReleaseProfile(String),
+    Swipe(bool),
     Quit,
 }
 
@@ -77,6 +80,8 @@ fn parse(text: &str) -> Vec<Step> {
                 Some(("profile", name)) => Some(Step::Profile(name.to_owned())),
                 Some(("deleteprofile", name)) => Some(Step::DeleteProfile(name.to_owned())),
                 Some(("releaseprofile", name)) => Some(Step::ReleaseProfile(name.to_owned())),
+                Some(("swipe", "back")) => Some(Step::Swipe(true)),
+                Some(("swipe", "forward")) => Some(Step::Swipe(false)),
                 None if step == "newtab" => Some(Step::NewTab),
                 None if step == "close" => Some(Step::Close),
                 None if step == "quit" => Some(Step::Quit),
@@ -149,6 +154,7 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, delay: Duration) {
             Step::Profile(name) => done(profile_step(name, ProfileStep::Load)),
             Step::DeleteProfile(name) => done(profile_step(name, ProfileStep::Delete)),
             Step::ReleaseProfile(name) => done(profile_step(name, ProfileStep::Release)),
+            Step::Swipe(back) => done(swipe(back)),
             Step::Quit => return quit(),
         };
         next(steps, tab, delay);
@@ -224,7 +230,8 @@ mod tests {
         let steps = parse(
             "bookmark=https://a.test/x?q=1; open=https://b.test ;setting=searchEngine=\"bing\";\
              setting=restoreSession=false;setting=searchEngine=duckduckgo;type=rust book;newtab;close;\
-             shot=typed;wait=500;nope=1;profile=Work;deleteprofile=Work;releaseprofile=Home;quit;",
+             shot=typed;wait=500;nope=1;profile=Work;deleteprofile=Work;releaseprofile=Home;swipe=back;\
+             swipe=forward;swipe=up;quit;",
         );
         assert_eq!(
             steps,
@@ -242,6 +249,8 @@ mod tests {
                 Step::Profile("Work".into()),
                 Step::DeleteProfile("Work".into()),
                 Step::ReleaseProfile("Home".into()),
+                Step::Swipe(true),
+                Step::Swipe(false),
                 Step::Quit,
             ]
         );
