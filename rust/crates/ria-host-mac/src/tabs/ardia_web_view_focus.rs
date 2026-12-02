@@ -52,19 +52,20 @@ pub enum RestoreFocus {
     DevTools(Retained<NSView>),
 }
 
+/// `-[ArdiaWebView focusPage]` (`ArdiaWebView+Focus.mm:155-159`): ask a screen-ahead switch, then the veil, then focus.
 pub fn focus_page(
-    tab: &crate::core::bindings::Tab,
     on_screen_ahead: bool,
     veiled: bool,
     ask_ahead: impl FnOnce(bool),
     request_veiled: impl FnOnce(),
+    focus: impl FnOnce(),
 ) {
     if on_screen_ahead {
         ask_ahead(false);
     } else if veiled {
         request_veiled();
     } else {
-        tab.focus();
+        focus();
     }
 }
 
@@ -254,5 +255,31 @@ impl PageFocus {
             return RestoreFocus::DevTools(view);
         }
         RestoreFocus::Page
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::cell::RefCell;
+
+    use super::focus_page;
+
+    fn run(ahead: bool, veiled: bool) -> Vec<String> {
+        let calls = RefCell::new(Vec::new());
+        focus_page(
+            ahead,
+            veiled,
+            |only| calls.borrow_mut().push(format!("ask {only}")),
+            || calls.borrow_mut().push("veil".into()),
+            || calls.borrow_mut().push("focus".into()),
+        );
+        calls.into_inner()
+    }
+
+    #[test]
+    fn defers_focus_ahead_of_switch_then_veil() {
+        assert_eq!(run(true, true), ["ask false"]);
+        assert_eq!(run(false, true), ["veil"]);
+        assert_eq!(run(false, false), ["focus"]);
     }
 }
