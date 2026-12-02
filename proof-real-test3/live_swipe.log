@@ -1,0 +1,130 @@
+   Compiling ria-host-mac v0.0.0 (/private/tmp/ria-real-test3/rust/crates/ria-host-mac)
+   Resolving names (0.11s)
+   Resolving names
+   Resolving names (15.6s)
+   Resolving names (30.6s)
+   Resolving names: 253/271 crates (45.7s)
+    Resolved names in 55.4s
+     Storing the resolved names
+      Stored the resolved names in 0.82s
+   Compiling ahead
+    Checking 1219 files
+     Checked 1219 files in 15.1s
+     Linking live_windows
+      Linked live_windows in 1.27s
+   Compiling live_windows (0.19s)
+   Compiling live_windows
+   Compiling objc2_foundation
+   Compiling std
+   Compiling objc2
+   Compiling ria_engine
+   Compiling ria_host_mac
+   Compiling serde_json
+   Compiling objc2_app_kit
+   Compiling ria_ui
+   Compiling objc2_quartz_core
+   Compiling block2
+   Compiling libc
+   Compiling objc2_core_foundation
+   Compiling hashbrown
+   Compiling indexmap
+   Compiling ria_state
+   Compiling rune_edit
+   Compiling ria_core
+   Compiling rune
+   Compiling regex
+   Compiling regex_automata
+   Compiling regex_syntax
+   Compiling unicode_normalization
+   Compiling rune_core
+   Compiling rune_media
+   Compiling ria_surface
+   Compiling rune_text
+   Compiling png v0.18.1
+   Compiling rune_taffy
+   Compiling wgpu
+   Compiling wgpu_core
+   Compiling rune_image
+   Compiling rune_staging
+   Compiling wgpu_hal
+   Compiling naga
+   Compiling objc_sys
+   Compiling rune_gpu
+   Compiling naga_types
+   Compiling wgpu_types
+   Compiling accesskit_macos
+   Compiling parley
+   Compiling codespan_reporting
+   Compiling smallvec
+   Compiling accesskit_consumer
+   Compiling fontique
+   Compiling objc2 v0.5.3
+   Compiling rustc_hash
+   Compiling bit_vec
+   Compiling rune_motion
+   Compiling linebender_resource_handle
+   Compiling serde_core
+   Compiling tinyvec
+   Compiling objc2_encode
+   Compiling parking_lot
+   Compiling parking_lot_core
+   Compiling idna
+   Compiling url
+   Compiling objc2_app_kit v0.2.2
+   Compiling icu_normalizer
+   Compiling accesskit
+   Compiling rune_spell
+   Compiling parlance
+   Compiling zeno
+   Compiling unicode_segmentation
+   Compiling ria_sync
+   Compiling swash
+   Compiling usvg
+   Compiling skrifa
+   Compiling parley_engine
+   Compiling taffy
+   Compiling read_fonts
+   Compiling tiny_skia_path v0.11.4
+   Compiling icu_segmenter
+   Compiling pollster
+   Compiling icu_provider
+   Compiling resvg
+   Compiling rustc_demangle
+   Compiling roxmltree
+   Compiling simplecss
+   Compiling font_types
+   Compiling tiny_skia
+   Compiling rgb
+   Compiling svgtypes
+   Compiling imagesize
+   Compiling aho_corasick
+   Compiling harfrust
+   Compiling raw_window_metal
+   Compiling symphonia_core
+   Compiling symphonia_format_mkv
+   Compiling symphonia_codec_vorbis
+   Compiling symphonia_metadata
+   Compiling live_windows (1m00s)
+     Linking live_windows
+      Linked live_windows in 2.03s
+   Compiling live_swipe
+   Compiling live_swipe (15.5s)
+   Compiling libc
+   Compiling std
+   Compiling objc2_app_kit
+   Compiling objc2_core_foundation
+   Compiling ria_host_mac
+   Compiling serde_json
+   Compiling objc2
+   Compiling objc2_foundation
+     Rebuilt 7893 fns: main, child, parent, removePersistentDomainForName, scale, setDouble_forKey, run, bundleIdentifier (uses what changed) and 7885 more; 3m49s
+        Took 3m49s: codegen 1m33s (2.8/10 cores), names 55.4s (2.5/10), check 1219 files 15.1s (4.4/10)
+     Slowest fns: <rune::runtime::RuntimeCore>::apply 0.50s, …Writer<alloc::string::String>>::write_functions 0.39s, <rune_text::TextSystem>::layout_keyed 0.38s, visit_map 0.37s, …ne::runtime::RuntimeCore>::sync_requested_focus 0.34s (and 17 more)
+warning: 33.1s with no step named, after program
+             `blaze why` says more
+    Finished `test` profile [blaze] target(s) in 230.01s
+     Running tests/live_swipe.rs (target/debug/deps/live_swipe-993472750834052d)
+/var/folders/dn/rb9kwwms3yq_c7ym5vgtp1740000gn/T/ria-swipe-live-4965/Live.app/Contents/MacOS/live_swipe: replacing existing signature
+[ardiacore] engine started (Chromium 158.0.8127.36)
+live_swipe: swipe, pager settle, switch, step, wheel and helpers checked
+live_swipe: engine shut down cleanly

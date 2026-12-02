@@ -1,0 +1,34 @@
+   Compiling ria-host-mac v0.0.0 (/private/tmp/ria-real-test3/rust/crates/ria-host-mac)
+   Compiling live_tabs
+   Compiling ria_host_mac
+   Compiling std
+   Compiling objc2_foundation
+   Compiling serde_json
+   Compiling block2
+   Compiling hashbrown
+   Compiling objc2
+   Compiling ria_engine
+   Compiling serde_core
+   Compiling objc2_app_kit
+    Compiled block2: 13 fns compiled, 0 kept in 1.04s
+    Compiled hashbrown: 2 fns compiled, 0 kept in 1.04s
+    Compiled objc2: 2 fns compiled, 0 kept in 1.04s
+    Compiled objc2_app_kit: 5 fns compiled, 0 kept in 0.83s
+    Compiled objc2_foundation: 41 fns compiled, 0 kept in 1.15s
+    Compiled ria_engine: 514 fns compiled, 0 kept in 1.04s
+    Compiled ria_host_mac: 2078 fns compiled, 0 kept in 1.25s
+    Compiled serde_core: 1 fn compiled, 0 kept in 0.93s
+    Compiled serde_json: 227 fns compiled, 0 kept in 1.15s
+    Compiled std: 188 fns compiled, 0 kept in 1.25s
+     Rebuilt 98 fns: main, run, child, parent, drop, deref, class, __ivars_offset (uses what changed) and 90 more; 4.48s
+        Took 4.48s: codegen live_tabs 3.94s (3.4/10 cores), link live_tabs 0.37s (1.9/10)
+             `blaze why` says more
+    Finished `test` profile [blaze] target(s) in 4.94s
+     Running tests/live_tabs.rs (target/debug/deps/live_tabs-cfcf95e3e746577b)
+/var/folders/dn/rb9kwwms3yq_c7ym5vgtp1740000gn/T/ria-live-tabs-5111/RiaTabs.app/Contents/MacOS/live_tabs: replacing existing signature
+live_tabs: attach, recording visibility, and site data reply: true
+[5125:14040463:1202/003526.509214:ERROR:chrome/browser/ui/views/user_education/impl/browser_user_education_interface_impl.cc:186] Attempting to show IPH IPH_TabGroupsSharedTabChanged before browser initialization; IPH will not be shown.
+live_tabs: shown-slot mark Some(true), expected true
+live_tabs: shown-slot mark Some(true), expected true
+live_tabs: shown-slot mark Some(false), expected false
+live_tabs: page controls, registry, parking, and strip events: true

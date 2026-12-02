@@ -1,0 +1,207 @@
+     Loading workspace
+      Loaded workspace in 1.53s
+   Compiling rustversion v1.0.23 build script
+   Compiling blake3 v1.8.7 build script
+   Compiling object v0.39.1 build script
+   Compiling proc-macro2 v1.0.107 build script
+   Compiling rustversion v1.0.23 build script
+   Compiling quote v1.0.47 build script
+   Compiling object v0.39.1 build script
+   Compiling blake3 v1.8.7 build script
+   Compiling crc32fast v1.5.5 build script
+   Compiling icu_locale_fallback_data v2.4.0 build script
+   Compiling icu_normalizer_data v2.4.0 build script
+   Compiling icu_properties_data v2.4.0 build script
+   Compiling icu_segmenter_data v2.4.0 build script
+   Compiling libc v0.2.191 build script
+   Compiling libm v0.2.16 build script
+   Compiling naga v30.0.2 build script
+   Compiling num-traits v0.2.19 build script
+   Compiling objc-sys v0.3.5 build script
+   Compiling objc2 v0.6.5 build script
+   Compiling parking_lot_core v0.9.12 build script
+   Compiling portable-atomic v1.15.0 build script
+   Compiling proc-macro2 v1.0.107 build script
+   Compiling psm v0.1.32 build script
+   Compiling quote v1.0.47 build script
+   Compiling rustversion v1.0.23 proc macro
+   Compiling rustix v1.1.6 build script
+   Compiling encoding_rs v0.8.44 build script
+   Compiling serde v1.0.229 build script
+   Compiling serde_core v1.0.229 build script
+   Compiling serde_json v1.0.154 build script
+   Compiling slotmap v1.1.1 build script
+   Compiling stacker v0.1.25 build script
+   Compiling thiserror v2.0.21 build script
+   Compiling wgpu v30.0.2 build script
+   Compiling wgpu-core v30.0.2 build script
+   Compiling wgpu-hal v30.0.1 build script
+   Compiling winit v0.30.13 build script
+   Compiling zerocopy v0.8.64 build script
+   Compiling zmij v1.0.23 build script
+   Compiling crc32fast v1.5.5 build script
+   Compiling document-features v0.2.12 proc macro
+   Compiling icu_locale_fallback_data v2.4.0 build script
+   Compiling icu_normalizer_data v2.4.0 build script
+   Compiling icu_properties_data v2.4.0 build script
+   Compiling icu_segmenter_data v2.4.0 build script
+    Building build scripts and proc macros
+   Compiling libc v0.2.191 build script
+   Compiling libm v0.2.16 build script
+   Compiling multiversion_no_op v1.0.0 proc macro
+   Compiling naga v30.0.2 build script
+   Compiling num-traits v0.2.19 build script
+   Compiling objc-sys v0.3.5 build script
+   Compiling objc2 v0.6.5 build script
+   Compiling parking_lot_core v0.9.12 build script
+   Compiling portable-atomic v1.15.0 build script
+   Compiling psm v0.1.32 build script
+   Compiling bytemuck_derive v1.12.1 proc macro
+   Compiling displaydoc v0.2.7 proc macro
+   Compiling foreign-types-macros v0.2.4 proc macro
+   Compiling rustix v1.1.6 build script
+   Compiling encoding_rs v0.8.44 build script
+   Compiling serde v1.0.229 build script
+   Compiling serde_core v1.0.229 build script
+   Compiling serde_derive v1.0.229 proc macro
+   Compiling serde_json v1.0.154 build script
+   Compiling slotmap v1.1.1 build script
+   Compiling stacker v0.1.25 build script
+   Compiling thiserror v2.0.21 build script
+   Compiling thiserror-impl v2.0.21 proc macro
+   Compiling wgpu v30.0.2 build script
+   Compiling wgpu-core v30.0.2 build script
+   Compiling wgpu-hal v30.0.1 build script
+   Compiling winit v0.30.13 build script
+   Compiling yoke-derive v0.8.4 proc macro
+   Compiling zerocopy v0.8.64 build script
+   Compiling zerocopy-derive v0.8.64 proc macro
+   Compiling zerofrom-derive v0.1.8 proc macro
+   Compiling zerovec-derive v0.11.7 proc macro
+   Compiling zmij v1.0.23 build script
+   Compiling rune v0.0.1 build script
+   Compiling rune v0.0.1 build script
+       Built build scripts and proc macros in 2.48s
+     Loading workspace
+     Loading workspace (15.6s)
+      Loaded workspace in 22.8s
+   Resolving names
+    Resolved names in 12.0s
+   Compiling ahead
+   Compiling live_windows
+   Compiling live_windows (15.6s)
+   Compiling objc2
+   Compiling objc2_foundation
+   Compiling ria_host_mac
+   Compiling std
+   Compiling ria_engine
+   Compiling serde_json
+   Compiling ria_ui
+   Compiling objc2_app_kit
+   Compiling objc2_quartz_core
+   Compiling block2
+   Compiling libc
+   Compiling objc2_core_foundation
+   Compiling hashbrown
+   Compiling indexmap
+   Compiling ria_state
+   Compiling rune
+   Compiling rune_edit
+   Compiling ria_core
+   Compiling regex
+   Compiling ria_surface
+   Compiling regex_automata
+   Compiling regex_syntax
+   Compiling rune_core
+   Compiling rune_media
+   Compiling unicode_normalization
+   Compiling rune_text
+   Compiling wgpu
+   Compiling wgpu_core
+   Compiling rune_image
+   Compiling rune_taffy
+   Compiling wgpu_types
+   Compiling naga
+   Compiling rune_staging
+   Compiling wgpu_hal
+   Compiling objc_sys
+   Compiling rune_gpu
+   Compiling parley
+   Compiling accesskit_macos
+   Compiling codespan_reporting
+   Compiling fontique
+   Compiling serde_core
+   Compiling accesskit_consumer
+   Compiling bit_vec
+   Compiling objc2 v0.5.3
+   Compiling rustc_hash
+   Compiling rune_motion
+   Compiling linebender_resource_handle
+   Compiling tinyvec
+   Compiling parking_lot
+   Compiling parking_lot_core
+   Compiling idna
+   Compiling url
+   Compiling smallvec
+   Compiling objc2_app_kit v0.2.2
+   Compiling accesskit
+   Compiling rune_spell
+   Compiling swash
+   Compiling zeno
+   Compiling ria_sync
+   Compiling skrifa
+   Compiling usvg
+   Compiling parley_engine
+   Compiling taffy
+   Compiling read_fonts
+   Compiling icu_segmenter
+   Compiling png v0.18.1
+   Compiling pollster
+   Compiling tiny_skia_path v0.11.4
+   Compiling parlance
+   Compiling resvg
+   Compiling rustc_demangle
+   Compiling roxmltree
+   Compiling simplecss
+   Compiling font_types
+   Compiling tiny_skia
+   Compiling imagesize
+   Compiling rgb
+   Compiling harfrust
+   Compiling raw_window_metal
+   Compiling symphonia_core
+   Compiling naga_types
+   Compiling symphonia_format_mkv
+   Compiling symphonia_codec_vorbis
+   Compiling symphonia_metadata
+   Compiling live_windows (1m10s)
+   Compiling live_windows (1m25s)
+    Checking 1219 files
+    Checking 1219 files: 581/1219 files (15.6s)
+    Checking 1219 files: 1051/1219 files (30.6s)
+     Checked 1219 files in 39.7s
+     Linking live_windows
+      Linked live_windows in 1.98s
+    Compiled 102974 fns in 296 crates, 296958 kept; 3m02s
+        Took 3m02s: codegen 1m27s (3.1/10 cores), check 1219 files 39.7s (3.6/10), workspace 24.3s (1.0/10)
+     Slowest fns: visit_map 0.77s, live_windows::mac::check_windows 0.47s, …spatchDevice as core::ops::deref::Deref>::deref 0.37s, ria_host_mac::launch::host_launch::run_in_pool 0.29s, <rune::runtime::RuntimeCore>::apply 0.29s (and 10 more)
+       Chain blake3 v1.8.7 build script → rune v0.0.1 build script 2.47s
+warning: 14.0s with no step named, after the build in the store
+             `blaze why` says more
+    Finished `test` profile [blaze] target(s) in 182.77s
+     Running tests/live_windows.rs (target/debug/deps/live_windows-f456bab68156ef9f)
+/var/folders/dn/rb9kwwms3yq_c7ym5vgtp1740000gn/T/ria-windows-live-6428/Live.app/Contents/MacOS/live_windows: replacing existing signature
+[ardiacore] engine started (Chromium 158.0.8127.36)
+[ardiacore] no profile named "Default": that's a Chromium folder name, not a profile
+live_windows: pip hooks installed at startup: true (joins full-screen spaces, subrole)
+[6455:14078794:1202/004052.942373:ERROR:base/mac/process_requirement.cc:159] Unable to derive validation category for current process. Signature validation of current process failed: Error Domain=NSOSStatusErrorDomain Code=-67030 "(null)" (-67030)
+
+thread 'main' (14077967) panicked at crates/ria-host-mac/tests/live_windows.rs:258:13:
+noteClosing did not end after 3 s
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+Ria: panic in main queue callback
+
+thread 'main' (14077773) panicked at crates/ria-host-mac/tests/live_windows.rs:138:9:
+assertion failed: status.unwrap().success()
+note: run with `RUST_BACKTRACE=1` environment variable to display a backtrace
+error: test failed, to rerun pass `-p ria-host-mac --test live_windows`

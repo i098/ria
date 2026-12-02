@@ -1,0 +1,202 @@
+     Loading workspace
+      Loaded workspace in 0.84s
+   Compiling rustversion v1.0.23 build script
+   Compiling blake3 v1.8.7 build script
+   Compiling object v0.39.1 build script
+   Compiling proc-macro2 v1.0.107 build script
+   Compiling quote v1.0.47 build script
+   Compiling rustversion v1.0.23 build script
+   Compiling object v0.39.1 build script
+   Compiling crc32fast v1.5.5 build script
+   Compiling icu_locale_fallback_data v2.4.0 build script
+   Compiling icu_normalizer_data v2.4.0 build script
+   Compiling icu_properties_data v2.4.0 build script
+   Compiling icu_segmenter_data v2.4.0 build script
+   Compiling libc v0.2.191 build script
+   Compiling libm v0.2.16 build script
+   Compiling blake3 v1.8.7 build script
+   Compiling naga v30.0.2 build script
+   Compiling num-traits v0.2.19 build script
+   Compiling objc-sys v0.3.5 build script
+   Compiling objc2 v0.6.5 build script
+   Compiling parking_lot_core v0.9.12 build script
+   Compiling portable-atomic v1.15.0 build script
+   Compiling proc-macro2 v1.0.107 build script
+   Compiling psm v0.1.32 build script
+   Compiling quote v1.0.47 build script
+   Compiling rustversion v1.0.23 proc macro
+   Compiling rustix v1.1.6 build script
+   Compiling encoding_rs v0.8.44 build script
+   Compiling serde v1.0.229 build script
+   Compiling serde_core v1.0.229 build script
+   Compiling serde_json v1.0.154 build script
+   Compiling slotmap v1.1.1 build script
+   Compiling stacker v0.1.25 build script
+   Compiling thiserror v2.0.21 build script
+   Compiling wgpu v30.0.2 build script
+   Compiling wgpu-core v30.0.2 build script
+   Compiling wgpu-hal v30.0.1 build script
+   Compiling winit v0.30.13 build script
+   Compiling zerocopy v0.8.64 build script
+   Compiling zmij v1.0.23 build script
+   Compiling crc32fast v1.5.5 build script
+   Compiling document-features v0.2.12 proc macro
+   Compiling icu_locale_fallback_data v2.4.0 build script
+   Compiling icu_normalizer_data v2.4.0 build script
+   Compiling icu_properties_data v2.4.0 build script
+   Compiling icu_segmenter_data v2.4.0 build script
+   Compiling libc v0.2.191 build script
+   Compiling libm v0.2.16 build script
+    Building build scripts and proc macros
+   Compiling multiversion_no_op v1.0.0 proc macro
+   Compiling naga v30.0.2 build script
+   Compiling num-traits v0.2.19 build script
+   Compiling objc-sys v0.3.5 build script
+   Compiling objc2 v0.6.5 build script
+   Compiling parking_lot_core v0.9.12 build script
+   Compiling portable-atomic v1.15.0 build script
+   Compiling psm v0.1.32 build script
+   Compiling bytemuck_derive v1.12.1 proc macro
+   Compiling displaydoc v0.2.7 proc macro
+   Compiling foreign-types-macros v0.2.4 proc macro
+   Compiling rustix v1.1.6 build script
+   Compiling encoding_rs v0.8.44 build script
+   Compiling serde v1.0.229 build script
+   Compiling serde_core v1.0.229 build script
+   Compiling serde_derive v1.0.229 proc macro
+   Compiling serde_json v1.0.154 build script
+   Compiling slotmap v1.1.1 build script
+   Compiling stacker v0.1.25 build script
+   Compiling thiserror v2.0.21 build script
+   Compiling thiserror-impl v2.0.21 proc macro
+   Compiling wgpu v30.0.2 build script
+   Compiling wgpu-core v30.0.2 build script
+   Compiling wgpu-hal v30.0.1 build script
+   Compiling rune v0.0.1 build script
+   Compiling rune v0.0.1 build script
+   Compiling winit v0.30.13 build script
+   Compiling yoke-derive v0.8.4 proc macro
+   Compiling zerocopy v0.8.64 build script
+   Compiling zerocopy-derive v0.8.64 proc macro
+   Compiling zerofrom-derive v0.1.8 proc macro
+   Compiling zerovec-derive v0.11.7 proc macro
+   Compiling zmij v1.0.23 build script
+       Built build scripts and proc macros in 1.45s
+     Loading workspace
+     Loading workspace (15.5s)
+      Loaded workspace in 17.4s
+   Resolving names
+   Resolving names: 242/259 crates (15.5s)
+    Resolved names in 27.8s
+     Storing the resolved names
+      Stored the resolved names in 1.94s
+    Checking 81 files
+     Checked 81 files in 3.14s
+     Linking ria_surface
+   Compiling ria_surface
+   Compiling png
+   Compiling std
+   Compiling text_ranges
+   Compiling blake3
+   Compiling std
+   Compiling direct_entries
+   Compiling objc2_app_kit
+   Compiling objc2_foundation
+   Compiling ria_engine
+   Compiling rune
+   Compiling objc2
+   Compiling rune_core
+   Compiling std
+   Compiling rune_edit
+   Compiling rune_image
+   Compiling rune_media
+   Compiling rune_text
+   Compiling parley
+   Compiling rune_gpu
+   Compiling rune_spell
+   Compiling rune_staging
+   Compiling wgpu
+   Compiling wgpu_core
+   Compiling wgpu_types
+   Compiling fontique
+   Compiling wgpu_hal
+   Compiling naga
+   Compiling rune_motion
+   Compiling objc_sys
+   Compiling naga_types
+   Compiling linebender_resource_handle
+   Compiling accesskit_macos
+   Compiling accesskit_consumer
+   Compiling objc2 v0.5.3
+   Compiling rustc_hash
+   Compiling hashbrown
+   Compiling indexmap
+   Compiling objc2_app_kit v0.2.2
+   Compiling accesskit
+   Compiling rune_taffy
+   Compiling objc2_core_foundation
+   Compiling swash
+   Compiling zeno
+   Compiling parlance
+   Compiling skrifa
+   Compiling usvg
+   Compiling serde_json
+   Compiling libc
+   Compiling parley_engine
+   Compiling taffy
+   Compiling read_fonts
+   Compiling pollster
+   Compiling tiny_skia_path v0.11.4
+   Compiling parking_lot
+   Compiling parking_lot_core
+   Compiling resvg
+   Compiling roxmltree
+   Compiling simplecss
+   Compiling font_types
+   Compiling rgb
+   Compiling tiny_skia
+   Compiling imagesize
+   Compiling codespan_reporting
+   Compiling harfrust
+   Compiling raw_window_metal
+   Compiling rustc_demangle
+     Linking direct_entries
+      Linked direct_entries in 1.27s
+     Rebuilt 4507 fns: main, on, over_then_write_unpremultiplies, look, drop, over, write, new (uses what changed) and 4499 more; 2m34s
+        Took 2m34s: codegen 47.3s (3.3/10 cores), names 27.8s (3.9/10), workspace 18.2s (1.0/10)
+     Slowest fns: <rune::runtime::RuntimeCore>::apply 0.46s, <rune::runtime::RuntimeCore>::paint_content 0.44s, <rune_text::TextSystem>::layout_keyed 0.41s, process_lookup_inner 0.34s, …Writer<alloc::string::String>>::write_functions 0.32s (and 6 more)
+warning: 52.2s with no step named, after program
+             `blaze why` says more
+    Finished `test` profile [blaze] target(s) in 154.75s
+     Running unittests src/lib.rs (target/debug/deps/ria_surface-9b400801e1a1f844)
+
+running 1 test
+test shot::tests::over_then_write_unpremultiplies ... ok
+
+test result: ok. 1 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+     Running tests/direct_entries.rs (target/debug/deps/direct_entries-2a059a183a3180f2)
+surface: native queries, input counts and coordinates, shared state, and appearance passed
+display frames: 600, intervals over 20.7 ms: 0
+surface: native queries, input counts and coordinates, shared state, appearance, and display frames passed
+     Running tests/text_ranges.rs (target/debug/deps/text_ranges-0e6a51df1f01f626)
+
+running 2 tests
+test reconversion_selects_complete_unicode_scalars ... ok
+test a_selection_cannot_split_a_utf8_scalar ... ok
+
+test result: ok. 2 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.00s
+
+       Tests 1 test run every time (`blaze test --why` says why)
+symbols: 0 in 138.5µs
+load workspace: 16.9s
+resolve: 259 crates in 6.2s
+frozen, of 256 crates: def maps of 256, impls of 256, lang items of 256 from the store, 0 written in 132.1µs
+wasm proc macros: 0 ran in 0.000s, 1173 from the store in 0.550s, 0 modules loaded in 0.000s; 1 modules expand in sessions (keep state or not seen yet)
+   Doc-tests ria_surface
+
+running 0 tests
+doctests: 0 built by blaze, 0 not built; compiling took 2.6µs
+
+test result: ok. 0 passed; 0 failed; 0 ignored; 0 measured; 0 filtered out; finished in 0.12s
+

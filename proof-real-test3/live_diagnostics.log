@@ -1,0 +1,27 @@
+   Compiling ria-host-mac v0.0.0 (/private/tmp/ria-real-test3/rust/crates/ria-host-mac)
+   Compiling live_diagnostics
+   Compiling std
+   Compiling libc
+   Compiling ria_host_mac
+   Compiling serde_json
+   Compiling objc2_app_kit
+   Compiling objc2
+   Compiling objc2_foundation
+   Compiling objc2_core_foundation
+    Compiled libc: 14 fns compiled, 0 kept in 1.43s
+    Compiled objc2: 100 fns compiled, 0 kept in 1.12s
+    Compiled objc2_app_kit: 357 fns compiled, 0 kept in 1.33s
+    Compiled objc2_core_foundation: 5 fns compiled, 0 kept in 0.71s
+    Compiled objc2_foundation: 84 fns compiled, 0 kept in 1.12s
+    Compiled ria_host_mac: 2430 fns compiled, 0 kept in 1.43s
+    Compiled serde_json: 105 fns compiled, 0 kept in 1.43s
+    Compiled std: 121 fns compiled, 0 kept in 1.54s
+     Rebuilt 263 fns: main, parent, child, default, engine_shut_down, app_tab_id_value, engine_started, names_of_loaded_profile (uses what changed) and 255 more; 5.13s
+        Took 5.13s: codegen live_diagnostics 4.44s (3.3/10 cores), link live_diagnostics 0.38s (2.3/10)
+             `blaze why` says more
+    Finished `test` profile [blaze] target(s) in 5.68s
+     Running tests/live_diagnostics.rs (target/debug/deps/live_diagnostics-ea3a0d160046c3a3)
+/var/folders/dn/rb9kwwms3yq_c7ym5vgtp1740000gn/T/ria-diag-live-5046/Live.app/Contents/MacOS/live_diagnostics: replacing existing signature
+[ardiacore] engine started (Chromium 158.0.8127.36)
+live_diagnostics: freeze record, stack sample, field timing, pointer trace, hover, paint, pixel grid and reveal guards checked
+live_diagnostics: engine shut down cleanly

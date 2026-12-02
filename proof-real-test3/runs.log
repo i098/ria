@@ -1,0 +1,55 @@
+[ardiacore] engine started (Chromium 158.0.8127.36)
+[ardiacore] no profile named "Default": that's a Chromium folder name, not a profile
+[2473:13980157:1202/001850.240506:ERROR:base/mac/process_requirement.cc:159] Unable to derive validation category for current process. Signature validation of current process failed: Error Domain=NSOSStatusErrorDomain Code=-67030 "(null)" (-67030)
+[ria] script Open("http://127.0.0.1:8765/")
+[ria] script Shot("1-page")
+[ria] shot /tmp/ria-real-test3/shots/close/1-page.png
+[ria] script NewTab
+[ria] script Shot("2-two-tabs")
+[ria] shot /tmp/ria-real-test3/shots/close/2-two-tabs.png
+[ria] script Close
+[ria] script Shot("3-after-close-first")
+[ria] shot /tmp/ria-real-test3/shots/close/3-after-close-first.png
+[ria] script Close
+[ria] script Wait(4s)
+[ria] script Shot("4-after-last-close")
+[ria] shot /tmp/ria-real-test3/shots/close/4-after-last-close.png
+[ardiacore] engine started (Chromium 158.0.8127.36)
+[ardiacore] no profile named "Default": that's a Chromium folder name, not a profile
+[3440:13998092:1202/002605.618702:ERROR:base/mac/process_requirement.cc:159] Unable to derive validation category for current process. Signature validation of current process failed: Error Domain=NSOSStatusErrorDomain Code=-67030 "(null)" (-67030)
+[ria] script Open("http://127.0.0.1:8765/")
+[ria] script Close
+[ria] script Wait(4s)
+[ria] script Shot("after-last-close")
+[ria] shot /tmp/ria-real-test3/shots/close2/after-last-close.png
+[ardiacore] engine started (Chromium 158.0.8127.36)
+[ardiacore] no profile named "Default": that's a Chromium folder name, not a profile
+[ria] shot /tmp/ria-real-test3/shots/swipe/open-swipe-overlays.png
+[2746:13983650:1202/001946.531843:ERROR:base/mac/process_requirement.cc:159] Unable to derive validation category for current process. Signature validation of current process failed: Error Domain=NSOSStatusErrorDomain Code=-67030 "(null)" (-67030)
+[ria] script Open("http://127.0.0.1:8765/")
+[ria] script Shot("swipe-overlay")
+[ria] shot /tmp/ria-real-test3/shots/swipe/swipe-overlay.png
+[ria] script Quit
+[ardiacore] engine started (Chromium 158.0.8127.36)
+[ardiacore] no profile named "Default": that's a Chromium folder name, not a profile
+[2819:13984563:1202/001957.261554:ERROR:base/mac/process_requirement.cc:159] Unable to derive validation category for current process. Signature validation of current process failed: Error Domain=NSOSStatusErrorDomain Code=-67030 "(null)" (-67030)
+[ria] script Open("http://127.0.0.1:8765/")
+[ria] script Type("rt3")
+rune: `memo("suggestion-row-0", ..)` at crates/ria-ui/src/omnibox/suggestions/rows.rs:224:27 replaced its root's key "suggestion-search:https://www.google.com/search?q=rt3" with "suggestion-row-0": look it up by "suggestion-row-0", or key the memo with the id you want. (debug builds only; RUNE_PERF_WARN=0 silences)
+[ria] script Shot("command-bar")
+[ria] shot /tmp/ria-real-test3/shots/layers/command-bar.png
+[ria] script Quit
+t+: windows=1
+t+: windows=1
+still running
+[ria] script Open("http://127.0.0.1:8765/")
+[ria] script Close
+[ria] script Wait(4s)
+[ria] script Shot("after-last-close")
+[ria] shot /tmp/ria-real-test3/shots/close2/after-last-close.png
+ENGINE_DIR=/tmp/ria-real-test3/ardia/apps/browser/build-ardiacore/prebuilt/9673f9e9b5e9
+live_windows exit=101
+live_swipe exit=0
+live_diagnostics exit=0
+live_tabs exit=0
+ria-surface exit=1
