@@ -245,11 +245,6 @@ impl Runtime {
             || reason != LaunchReason::Hidden
                 && !NSApplication::sharedApplication(self.mtm).isHidden();
         let profile_id = directory_name.strip_prefix("Profile ").unwrap_or_default();
-        crate::core::content_blocker::profile_loaded(
-            profile_id,
-            profile,
-            self.config.data_directory().to_owned(),
-        );
         let session = self.session.as_ref().filter(|_| restore_hint);
         let layout = session
             .filter(|_| show && reason == LaunchReason::Normal)
@@ -308,13 +303,8 @@ impl Runtime {
                 eprintln!("[ria] could not save tabs: {error}");
             }
         });
-        let data = system_signals::current().map(|signals| {
-            AppData::new(
-                signals.engine().clone(),
-                directory_name,
-                profile.path().to_string(),
-            )
-        });
+        let data = system_signals::current()
+            .map(|signals| AppData::new(signals.engine().clone(), directory_name, profile));
         let mut providers = Providers::default();
         if let Some(data) = &data {
             (self.register)(data, &mut providers);
