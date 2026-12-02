@@ -1,0 +1,8 @@
+{"fn": "eventRecord", "args": [[]], "actual": {"error": "event is not an object"}, "reason": "typed API: the argument is not a QueuedEvent (JS reads missing fields as undefined); the port returns an error"}
+{"fn": "eventRecord", "args": [{"a": {"b": "c"}}], "actual": {"error": "`uuid` is not a string"}, "reason": "typed API: the argument is not a QueuedEvent (JS reads missing fields as undefined); the port returns an error"}
+{"fn": "eventRecord", "args": [0], "actual": {"error": "event is not an object"}, "reason": "typed API: the argument is not a QueuedEvent (JS reads missing fields as undefined); the port returns an error"}
+{"fn": "eventRecord", "args": ["x"], "actual": {"error": "event is not an object"}, "reason": "typed API: the argument is not a QueuedEvent (JS reads missing fields as undefined); the port returns an error"}
+{"fn": "eventRecord", "args": [["a", 1]], "actual": {"error": "event is not an object"}, "reason": "typed API: the argument is not a QueuedEvent (JS reads missing fields as undefined); the port returns an error"}
+{"fn": "eventRecord", "args": [{"a": "b"}], "actual": {"error": "`uuid` is not a string"}, "reason": "typed API: the argument is not a QueuedEvent (JS reads missing fields as undefined); the port returns an error"}
+{"fn": "eventRecord", "args": [{}], "actual": {"error": "`uuid` is not a string"}, "reason": "typed API: the argument is not a QueuedEvent (JS reads missing fields as undefined); the port returns an error"}
+{"fn": "eventRecord", "args": [true], "actual": {"error": "event is not an object"}, "reason": "typed API: the argument is not a QueuedEvent (JS reads missing fields as undefined); the port returns an error"}
