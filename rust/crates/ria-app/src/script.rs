@@ -22,6 +22,10 @@
 //! - `releaseprofile=<name>`: release profile `name` from the engine, as `ArdiaHost releaseProfile:` does.
 //! - `swipe=back|forward`: swipe over the middle of the window with synthetic trackpad events through `NSApp`; the
 //!   log holds the trace and whether the page hooks are installed.
+//! - `hide=<profile>:<filter>` / `restore=<profile>:<filter>`: hide an element by its cosmetic filter, or show it
+//!   again, in the content blocker of `<profile>` (`""` is `Default`, `incognito1@` a private window), as the context
+//!   menu and the hidden-elements panel do; the log tells the result.
+//! - `paint`: log the paint probe line of the window, as the focus summary shows it.
 //! - `quit`: quit as the Quit menu item does, so the engine saves its stores.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,6 +35,7 @@ use objc2::rc::Retained;
 use objc2_foundation::NSString;
 use ria_engine::domains::data::navigation_downloads::NavigationDownloads;
 use ria_host_mac::core::bindings::{Engine, Tab};
+use ria_host_mac::core::content_blocker;
 use ria_host_mac::launch::host_launch::{after, quit};
 use ria_host_mac::launch::script_input::{close_first_tab, new_tab, shot, swipe, type_text};
 use ria_host_mac::launch::system_signals;
@@ -56,6 +61,12 @@ enum Step {
     Wait(Duration),
     Profile(ProfileStep, String),
     Swipe(bool),
+    Hidden {
+        hide: bool,
+        profile: String,
+        filter: String,
+    },
+    Paint,
     Quit,
 }
 
@@ -78,12 +89,20 @@ fn parse(text: &str) -> Vec<Step> {
                 Some(("swipe", way)) => {
                     (way == "back" || way == "forward").then(|| Step::Swipe(way == "back"))
                 }
+                Some((way @ ("hide" | "restore"), pair)) => {
+                    pair.split_once(':').map(|(profile, filter)| Step::Hidden {
+                        hide: way == "hide",
+                        profile: profile.to_owned(),
+                        filter: filter.to_owned(),
+                    })
+                }
                 Some((key, name)) => PROFILE_STEPS
                     .iter()
                     .find(|(known, _)| *known == key)
                     .map(|&(_, kind)| Step::Profile(kind, name.to_owned())),
                 None if step == "newtab" => Some(Step::NewTab),
                 None if step == "close" => Some(Step::Close),
+                None if step == "paint" => Some(Step::Paint),
                 None if step == "quit" => Some(Step::Quit),
                 _ => None,
             };
@@ -96,7 +115,7 @@ fn parse(text: &str) -> Vec<Step> {
 }
 
 /// Run the steps of `RIA_SCRIPT`, when it is set, on the first tab of the first browser window.
-pub fn run(host: &WindowHost) {
+pub fn run(host: &std::rc::Rc<WindowHost>) {
     static STARTED: AtomicBool = AtomicBool::new(false);
     let Ok(text) = std::env::var("RIA_SCRIPT") else {
         return;
@@ -114,10 +133,10 @@ pub fn run(host: &WindowHost) {
     };
     let mut steps = parse(&text);
     steps.reverse();
-    next(steps, tab, GAP);
+    next(steps, tab, host.clone(), GAP);
 }
 
-fn next(mut steps: Vec<Step>, tab: Retained<Tab>, delay: Duration) {
+fn next(mut steps: Vec<Step>, tab: Retained<Tab>, host: std::rc::Rc<WindowHost>, delay: Duration) {
     let Some(step) = steps.pop() else { return };
     after(delay, move || {
         eprintln!("[ria] script {step:?}");
@@ -153,9 +172,18 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, delay: Duration) {
             Step::Wait(time) => time,
             Step::Profile(kind, name) => done(profile_step(name, kind)),
             Step::Swipe(back) => done(swipe(back)),
+            Step::Hidden {
+                hide,
+                profile,
+                filter,
+            } => done(hidden(hide, profile, filter)),
+            Step::Paint => {
+                eprintln!("[ria] script paint {}", host.paint_line());
+                GAP
+            }
             Step::Quit => return quit(),
         };
-        next(steps, tab, delay);
+        next(steps, tab, host, delay);
     });
 }
 
@@ -212,6 +240,29 @@ fn profile_step(name: String, step: ProfileStep) -> bool {
     true
 }
 
+/// Hides `filter`, or shows it again, in the content blocker of `profile`, and logs the result. False when the engine
+/// is not running.
+fn hidden(hide: bool, profile: String, filter: String) -> bool {
+    let Some(blocker) = content_blocker::blocker() else {
+        return false;
+    };
+    let filters = [filter];
+    let way = if hide { "hide" } else { "restore" };
+    let name = profile.clone();
+    let log = Box::new(move |error: Option<String>| {
+        eprintln!(
+            "[ria] script {way} {name:?}: {}",
+            error.as_deref().unwrap_or("ok")
+        );
+    });
+    if hide {
+        blocker.hide_elements(&filters, &profile, log);
+    } else {
+        blocker.restore_elements(&filters, &profile, log);
+    }
+    true
+}
+
 /// Writes `<name>.png` of the browser window to the `RIA_LIVE_SHOT` folder.
 fn write_shot(name: &str) -> bool {
     let Some(dir) = std::env::var_os("RIA_LIVE_SHOT") else {
@@ -237,7 +288,8 @@ mod tests {
             "bookmark=https://a.test/x?q=1; open=https://b.test ;setting=searchEngine=\"bing\";\
              setting=restoreSession=false;setting=searchEngine=duckduckgo;type=rust book;newtab;close;\
              shot=typed;wait=500;nope=1;profile=Work;deleteprofile=Work;releaseprofile=Home;swipe=back;\
-             swipe=forward;swipe=up;quit;",
+             swipe=forward;swipe=up;hide=:127.0.0.1##h1;restore=incognito1@:127.0.0.1##[id=a];restore=nocolon;paint;\
+             quit;",
         );
         assert_eq!(
             steps,
@@ -257,6 +309,17 @@ mod tests {
                 Step::Profile(ProfileStep::Release, "Home".into()),
                 Step::Swipe(true),
                 Step::Swipe(false),
+                Step::Hidden {
+                    hide: true,
+                    profile: "".into(),
+                    filter: "127.0.0.1##h1".into()
+                },
+                Step::Hidden {
+                    hide: false,
+                    profile: "incognito1@".into(),
+                    filter: "127.0.0.1##[id=a]".into()
+                },
+                Step::Paint,
                 Step::Quit,
             ]
         );
