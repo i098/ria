@@ -54,6 +54,8 @@ pub struct Controller {
     show_inactive: Cell<bool>,
 }
 
+type TabRemoved = Box<dyn Fn(&Tab)>;
+
 pub struct Controllers {
     mtm: MainThreadMarker,
     background: bool,
@@ -62,7 +64,7 @@ pub struct Controllers {
     keys: ReservedKeys,
     should_close: Box<dyn Fn(&NSWindow) -> bool>,
     /// `[[self viewFor:tab] tabRemovedFromWindow:]`: the page host that holds the tab registry answers it.
-    tab_removed: RefCell<Option<Box<dyn Fn(&Tab)>>>,
+    tab_removed: RefCell<Option<TabRemoved>>,
 }
 
 impl Controllers {
