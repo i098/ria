@@ -14,7 +14,7 @@ use std::cell::Cell;
 use std::rc::Rc;
 
 use objc2::rc::{Retained, Weak};
-use objc2::{MainThreadMarker, Message};
+use objc2::{DefinedClass, MainThreadMarker, Message};
 use objc2_app_kit::{NSAutoresizingMaskOptions, NSView};
 use ria_ui::window::swipe::motion::swipe_progress;
 use serde_json::Value;
