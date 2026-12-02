@@ -6,12 +6,14 @@
 //! A profile name is the app name (`""` for the personal profile); the Chromium folder name is `Default` or `Profile <name>`.
 
 use std::cell::RefCell;
-use std::collections::{HashMap, HashSet};
+use std::collections::{BTreeMap, HashMap, HashSet};
+use std::path::Path;
 use std::rc::Rc;
 
 use serde_json::json;
 
 use super::host::{CoreEngine, EventSink, Profile, ProfileLoadHooks};
+use super::navigation_downloads::NavigationDownloads;
 
 type Waiter = Box<dyn FnOnce(Option<Profile>)>;
 
@@ -235,6 +237,91 @@ impl ProfileRegistry {
             .borrow_mut()
             .deletions_after_load
             .insert(name.to_owned(), Box::new(deletion));
+    }
+
+    /// `+[ArdiaHost deleteProfileData:completion:]` (`ArdiaHost.mm:118`): `done` gets what is left, `data` or
+    /// `files`, or nothing. A private profile has no data. A profile that is not loaded loses its folder under
+    /// `data_directory`; a profile that is loading is deleted once it loads.
+    pub fn delete_profile_data(
+        &self,
+        name: &str,
+        data_directory: &Path,
+        done: impl FnOnce(Vec<String>) + 'static,
+    ) {
+        if self.is_private_profile(name) {
+            return done(Vec::new());
+        }
+        if name.is_empty() {
+            return done(vec!["data".to_owned()]);
+        }
+        let loaded = self.loaded_profile(name);
+        self.mark_deleted(name);
+        let (registry, owned) = (self.clone(), name.to_owned());
+        let folder = data_directory.join(profile_directory_name(name));
+        let remove = move |loaded: Option<Profile>| {
+            let Some(loaded) = loaded else {
+                _ = std::fs::remove_dir_all(&folder);
+                let left = folder.exists().then(|| "files".to_owned());
+                return done(left.into_iter().collect());
+            };
+            let core = registry.0.core.clone();
+            core.delete_profile(
+                &loaded,
+                Box::new(move |deleted| {
+                    let mut state = registry.0.state.borrow_mut();
+                    if deleted {
+                        state.profiles.remove(&owned);
+                    } else {
+                        state.deleted.remove(&owned);
+                    }
+                    drop(state);
+                    done(if deleted {
+                        Vec::new()
+                    } else {
+                        vec!["data".to_owned()]
+                    });
+                }),
+            );
+        };
+        if loaded.is_none() && self.0.state.borrow().waiters.contains_key(name) {
+            return self.delete_after_load(name, remove);
+        }
+        remove(loaded);
+    }
+
+    /// `+[ArdiaHost releaseProfile:]` (`ArdiaHost.mm:143`). A private session is forgotten first, with its navigation
+    /// downloads; its profile stays with the engine while another name still holds it.
+    pub fn release_profile(&self, name: &str, navigation_downloads: &NavigationDownloads) {
+        let loaded = self.loaded_profile(name);
+        if self.is_private_profile(name) {
+            self.mark_private_released(name);
+            navigation_downloads.forget_private(name);
+            let held = loaded.as_ref().is_some_and(|loaded| {
+                self.0
+                    .state
+                    .borrow()
+                    .profiles
+                    .values()
+                    .any(|known| Rc::ptr_eq(known, loaded))
+            });
+            if held {
+                return;
+            }
+        }
+        if let Some(loaded) = loaded {
+            self.0.core.release_profile(&loaded);
+        }
+    }
+
+    /// `+[ArdiaHost loadedProfilePaths]` (`ArdiaHost.mm:192`): the folder of each loaded data profile, by name.
+    pub fn loaded_profile_paths(&self) -> BTreeMap<String, String> {
+        self.loaded_data_profile_names()
+            .into_iter()
+            .filter_map(|name| {
+                let path = self.loaded_profile(&name)?.path();
+                Some((name, path))
+            })
+            .collect()
     }
 
     /// The app name of a loaded profile.
