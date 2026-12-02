@@ -55,6 +55,12 @@ impl WindowHost {
         let chrome = ChromeWindowHost::new(mtm, state, controllers.clone());
         let popups = Popups::new(mtm, background, chrome.strips().clone());
         Rc::new_cyclic(|this: &std::rc::Weak<Self>| {
+            let removed = this.clone();
+            controllers.on_tab_removed(move |window, tab| {
+                if let Some(host) = removed.upgrade() {
+                    host.tab_removed(window, tab);
+                }
+            });
             let weak = this.clone();
             let hooks = PageHooks::new(
                 Rc::new(LiveViews::default()),
@@ -123,6 +129,7 @@ impl WindowHost {
             self.chrome.tab_registry(),
             created,
         );
+        super::page_swipe::add(mtm, &page, tab);
         let mut pages = self.pages.borrow_mut();
         pages.retain(|page| !page.tab_closed());
         pages.push(page.clone());
@@ -146,7 +153,30 @@ impl WindowHost {
         if let Some(page) = page {
             page.show_held_page_after_load();
             page.focus_after_load();
+            super::page_swipe::refresh(&page, tab);
         }
+    }
+
+    /// `window:didRemoveTab:` (`ArdiaWindowController.mm:290-292`): the tab leaves its strip's active and pinned
+    /// records (`ArdiaTabStrip removed:fromWindow:`), and the page view of a tab that closed lets the tab go.
+    fn tab_removed(self: &Rc<Self>, window: &Window, tab: &Tab) {
+        let strip = tab
+            .profile()
+            .map_or(-1, |profile| window.chrome_window_id_for_profile(&profile));
+        self.strips().borrow_mut().removed(strip, tab);
+        let page = self
+            .pages
+            .borrow()
+            .iter()
+            .find(|page| page.shows_tab(tab))
+            .cloned();
+        let Some(page) = page else { return };
+        let host = Rc::downgrade(self);
+        page.tab_removed_from_window(move |view| {
+            if let Some(host) = host.upgrade() {
+                view.detach(host.chrome.tab_registry());
+            }
+        });
     }
 
     /// Tell the page view of `tab` whether it is the visible, selected page (`setVisible:` and `setSelected:`).

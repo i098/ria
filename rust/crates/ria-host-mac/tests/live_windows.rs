@@ -59,8 +59,11 @@ mod mac {
     use ria_host_mac::launch::window_host::WindowHost;
     use ria_host_mac::tabs::ardia_page_cover::PageCover;
     use ria_host_mac::tabs::ardia_page_draw_wait::after_page_draw;
+    use ria_host_mac::tabs::ardia_page_hooks::PageHooks;
     use ria_host_mac::tabs::ardia_tab_registry::TabRegistry;
     use ria_host_mac::tabs::ardia_tab_strip::{StripCommandResult, StripWindow, TabStrips};
+    use ria_host_mac::tabs::ardia_web_view::LiveViews;
+    use ria_host_mac::tabs::chromium_tab_view::ChromiumTabView;
     use ria_host_mac::windows::ardia_chrome_window_host::ChromeWindowHost;
     use ria_host_mac::windows::ardia_chrome_window_host_little_fit::little_frame_for_size;
     use ria_host_mac::windows::ardia_display_identity::frame_on_screen;
@@ -144,10 +147,15 @@ mod mac {
         let exited = shutdown.clone();
         let exit = host_launch::run(
             Rc::new(move |event| match event {
-                LaunchEvent::WindowOpened { .. } => main_queue::post(Box::new(|| {
-                    check_pip_hooks_installed();
-                    check_windows(&Engine::shared().unwrap().default_profile());
-                })),
+                LaunchEvent::WindowOpened { .. } => {
+                    // `wait_for` waits on main-queue work, which a main-queue block cannot run; a run loop block can.
+                    let check = RcBlock::new(|| {
+                        check_pip_hooks_installed();
+                        check_windows(&Engine::shared().unwrap().default_profile());
+                    });
+                    // SAFETY: The main run loop runs the block once, on the main thread.
+                    unsafe { NSRunLoop::mainRunLoop().performBlock(&check) };
+                }
                 LaunchEvent::WindowHostReady(host) => {
                     main_queue::post(Box::new(move || check_app_host_pin(&host)));
                 }
@@ -622,7 +630,8 @@ mod mac {
         main_queue::after(
             Duration::from_millis(500),
             Box::new(move || {
-                // NSApp.sendEvent, as Ardia's drag uses it, drops mouse events while the app is inactive, so drag delivery is not checked.
+                // NSApp.sendEvent, as Ardia's drag uses it, may drop mouse events while the app is inactive, so drag
+                // delivery, which follows the clicks, is not checked.
                 let expected = [
                     (Event::LeftMouseDown, left),
                     (Event::LeftMouseUp, left),
@@ -630,7 +639,11 @@ mod mac {
                     (Event::RightMouseUp, right),
                 ];
                 let events = window.ivars().events.borrow();
-                assert_eq!(events.len(), expected.len());
+                assert!(
+                    events.len() >= expected.len(),
+                    "{} mouse events",
+                    events.len()
+                );
                 for (&(kind, point, flags), (expected_kind, expected_point)) in
                     events.iter().zip(expected)
                 {
@@ -1165,12 +1178,58 @@ mod mac {
         assert!(controllers.claim_chrome(token).is_none());
         let stray = controllers.make_stray();
         assert_eq!(stray.kind(), WindowKind::Stray);
-        assert!(controllers.user_sees(&stray.core.window()));
+        let stray_window = stray.core.window();
+        assert!(controllers.user_sees(&stray_window));
         let standalone = controllers.standalone(profile);
         assert_eq!(standalone.kind(), WindowKind::Standalone);
         assert!(standalone.core.internal());
         assert!(Rc::ptr_eq(&standalone, &controllers.standalone(profile)));
         assert_eq!(controllers.all().len(), 4);
+        assert!(!normal.app_changing());
+        normal.host_changes.set(1);
+        assert!(normal.app_changing());
+        normal.host_changes.set(0);
+        let closing = normal
+            .core
+            .open_tab(ns_string!("about:blank"), profile, false);
+        normal.note_closing(&closing);
+        assert!(normal.app_changing());
+        let started = Instant::now();
+        wait_for("noteClosing did not end after 3 s", || {
+            !normal.app_changing()
+        });
+        assert!(started.elapsed() >= Duration::from_secs(3));
+        closing.close_now();
+        assert!(!chrome.shows_inactive());
+        let last = stray
+            .core
+            .open_tab(ns_string!("about:blank"), profile, false);
+        last.close_now();
+        wait_for("An empty stray window stayed open", || {
+            controllers.all().len() == 3
+        });
+        assert!(controllers.for_window(&stray_window).is_none());
+        let hooks = PageHooks::new(Rc::new(LiveViews::default()), |_| None, |_| {});
+        let page = ChromiumTabView::make_page(mtm, &hooks);
+        let registry = Rc::new(std::cell::RefCell::new(TabRegistry::default()));
+        let attached = normal
+            .core
+            .open_tab(ns_string!("about:blank"), profile, false);
+        page.attach_tab(attached.clone(), "detach".into(), &registry, false);
+        assert!(registry.borrow().view_for_tab(&attached).is_some());
+        let (view, held) = (page.clone(), registry.clone());
+        controllers.on_tab_removed(move |_, tab| {
+            if view.shows_tab(tab) {
+                let registry = held.clone();
+                view.tab_removed_from_window(move |view| view.detach(&registry));
+            }
+        });
+        attached.close_now();
+        wait_for("A closed tab stayed on its page view", || {
+            !page.shows_tab(&attached)
+        });
+        assert!(registry.borrow().view_for_tab(&attached).is_none());
+        assert!(page.tab_closed());
 
         let window = normal.core.window();
         let lights = normal.traffic_lights.as_ref().unwrap();

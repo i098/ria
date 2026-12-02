@@ -37,6 +37,10 @@ A=$physical/ B=$root/ C=$HOME/ perl -0777 -pi -e \
 ! LC_ALL=C grep -q -a -F -e "$root/" -e "$physical/" -e "$HOME/" "$bin" || die 'A build path is still in the binary.'
 ! LC_ALL=C grep -q -a -E '/tmp/[A-Za-z0-9._-]+/rust/' "$bin" || die 'A tmp build path is still in the binary.'
 cp -cR "$framework" "$app/Contents/Frameworks/"
+# The content blocker loads uBlock Origin from Resources/Extensions/ublock (`ContentBlocker::extension_path`).
+"${fetch%/*}/ubo.sh"
+mkdir -p "$app/Contents/Resources/Extensions"
+cp -cR "${fetch%/*}/../vendor/ubo/ext" "$app/Contents/Resources/Extensions/ublock"
 codesign --force --sign "$RIA_SIGN_IDENTITY" "$app" ||
   die "codesign failed with \"$RIA_SIGN_IDENTITY\". Unlock the login keychain, or set RIA_SIGN_IDENTITY=- to sign ad hoc."
 codesign --verify --strict "$app"

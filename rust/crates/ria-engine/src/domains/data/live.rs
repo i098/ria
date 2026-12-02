@@ -290,6 +290,9 @@ mod mac {
             done(None, Some("not in the live test".into()))
         }
         fn release_profile(&self, _: &Profile) {}
+        fn delete_profile(&self, _: &Profile, done: Box<dyn FnOnce(bool)>) {
+            done(false)
+        }
     }
 
     struct NoEvents;

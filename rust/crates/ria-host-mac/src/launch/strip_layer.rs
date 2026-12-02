@@ -1245,7 +1245,11 @@ fn run(host: &WindowHost, state: &Shared, action: Action) {
             }
         }
         Action::Strip(StripAction::Close(key)) => {
+            // `closeTab` (`state/browser/actions.ts:73-77`): closing the last tab closes its window.
             if rows.len() < 2 {
+                if let Some(window) = host.main() {
+                    window.close();
+                }
                 return;
             }
             let Some(tab) = host.chrome().tab_registry().borrow().tab_with_app_id(&key) else {

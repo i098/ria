@@ -20,6 +20,7 @@ use super::call_table::{CallReply, Settled};
 use super::ctx::DataCtx;
 use super::favicons::Favicons;
 use super::host::{CoreEngine, CoreProfile, EventSink, PageEngine, Profile, ServiceDone, Services};
+use super::navigation_downloads::NavigationDownloads;
 use super::page_engines::clear_chromium_browsing_data;
 use super::profile_data::delete_default;
 use super::profiles::ProfileRegistry;
@@ -104,6 +105,7 @@ impl CoreProfile for FakeProfile {
 
 type BaseLoad = Box<dyn FnOnce(Option<Profile>)>;
 type PrivateLoad = Box<dyn FnOnce(Option<Profile>, Option<String>)>;
+type Deleted = Box<dyn FnOnce(bool)>;
 
 #[derive(Default)]
 struct FakeCore {
@@ -111,6 +113,7 @@ struct FakeCore {
     defer_base_load: bool,
     pending_base: RefCell<Option<BaseLoad>>,
     pending_private: RefCell<Option<PrivateLoad>>,
+    pending_delete: RefCell<Option<Deleted>>,
     released: RefCell<Vec<Profile>>,
 }
 
@@ -133,6 +136,9 @@ impl CoreEngine for FakeCore {
     }
     fn release_profile(&self, profile: &Profile) {
         self.released.borrow_mut().push(profile.clone());
+    }
+    fn delete_profile(&self, _: &Profile, done: Box<dyn FnOnce(bool)>) {
+        assert!(self.pending_delete.replace(Some(done)).is_none());
     }
 }
 
@@ -622,6 +628,114 @@ fn releasing_a_session_before_its_base_loads_skips_private_creation() {
     })));
     assert!(registry.loaded_profile("work").is_some());
     assert!(core.pending_private.borrow().is_none());
+}
+
+type Left = Rc<RefCell<Option<Vec<String>>>>;
+
+fn settled_list() -> (Left, impl FnOnce(Vec<String>) + 'static) {
+    let left = Rc::new(RefCell::new(None));
+    let out = left.clone();
+    (left, move |list| *out.borrow_mut() = Some(list))
+}
+
+#[test]
+fn deleting_a_loaded_profile_keeps_it_when_the_engine_refuses() {
+    let core = Rc::new(FakeCore::default());
+    let registry = ProfileRegistry::new(core.clone(), Rc::new(NoEvents));
+    registry.with_profile("work", |_| {});
+    let dir = std::env::temp_dir();
+
+    let (left, done) = settled_list();
+    registry.delete_profile_data("work", &dir, done);
+    assert!(left.borrow().is_none());
+    core.pending_delete.take().unwrap()(false);
+    assert_eq!(left.take(), Some(vec!["data".to_owned()]));
+    assert!(!registry.is_deleted_profile("work"));
+    assert!(registry.loaded_profile("work").is_some());
+
+    let (left, done) = settled_list();
+    registry.delete_profile_data("work", &dir, done);
+    core.pending_delete.take().unwrap()(true);
+    assert_eq!(left.take(), Some(Vec::new()));
+    assert!(registry.loaded_profile("work").is_none());
+    let found = Rc::new(Cell::new(true));
+    let seen = found.clone();
+    registry.with_profile("work", move |profile| seen.set(profile.is_some()));
+    assert!(!found.get(), "a deleted profile does not load again");
+}
+
+#[test]
+fn deleting_an_unloaded_profile_removes_its_folder_and_waits_for_a_load() {
+    let dir = std::env::temp_dir().join(format!("ria-delete-{}", std::process::id()));
+    std::fs::create_dir_all(dir.join("Profile gone/Cache")).unwrap();
+    let core = Rc::new(FakeCore {
+        defer_base_load: true,
+        ..FakeCore::default()
+    });
+    let registry = ProfileRegistry::new(core.clone(), Rc::new(NoEvents));
+    let (left, done) = settled_list();
+    registry.delete_profile_data("gone", &dir, done);
+    assert_eq!(left.take(), Some(Vec::new()));
+    assert!(!dir.join("Profile gone").exists());
+
+    registry.with_profile("loading", |_| {});
+    let (left, done) = settled_list();
+    registry.delete_profile_data("loading", &dir, done);
+    assert!(
+        core.pending_delete.borrow().is_none(),
+        "the delete waits for the load"
+    );
+    core.pending_base.take().unwrap()(Some(Rc::new(FakeProfile {
+        directory: "Profile loading".into(),
+        private: false,
+    })));
+    core.pending_delete.take().unwrap()(true);
+    assert_eq!(left.take(), Some(Vec::new()));
+    assert!(registry.loaded_profile("loading").is_none());
+
+    let (left, done) = settled_list();
+    registry.delete_profile_data("incognito1@work", &dir, done);
+    assert_eq!(
+        left.take(),
+        Some(Vec::new()),
+        "a private session has no data"
+    );
+    let (left, done) = settled_list();
+    registry.delete_profile_data("", &dir, done);
+    assert_eq!(left.take(), Some(vec!["data".to_owned()]));
+    std::fs::remove_dir_all(&dir).unwrap();
+}
+
+#[test]
+fn releasing_profiles_lets_the_engine_go_and_lists_loaded_paths() {
+    let core = Rc::new(FakeCore::default());
+    let registry = ProfileRegistry::new(core.clone(), Rc::new(NoEvents));
+    let downloads = NavigationDownloads::new(&std::env::temp_dir());
+    registry.with_profile("work", |_| {});
+    registry.with_profile("incognito1@work", |_| {});
+    let private: Profile = Rc::new(FakeProfile {
+        directory: "Profile work".into(),
+        private: true,
+    });
+    core.pending_private.take().unwrap()(Some(private.clone()), None);
+    assert_eq!(
+        registry
+            .loaded_profile_paths()
+            .into_iter()
+            .collect::<Vec<_>>(),
+        [("work".to_owned(), "/data/Profile work".to_owned())]
+    );
+
+    downloads.note("https://a.test/f", "incognito1@work", true);
+    registry.release_profile("incognito1@work", &downloads);
+    assert!(registry.is_private_released("incognito1@work"));
+    assert!(!downloads.was("https://a.test/f", "incognito1@work", true));
+    assert!(matches!(&core.released.borrow()[..], [one] if Rc::ptr_eq(one, &private)));
+
+    registry.release_profile("work", &downloads);
+    assert_eq!(core.released.borrow().len(), 2);
+    registry.release_profile("absent", &downloads);
+    assert_eq!(core.released.borrow().len(), 2);
 }
 
 #[test]
