@@ -6,9 +6,10 @@
 //! `onSwipe` goes back or forward in the tab's history. Adding the area registers it with `ardia_swipe`, which
 //! installs the scroll and swipe event monitor.
 //!
-//! Changes from Ardia: the capsule and the history list of `SwipeOverlay.tsx` are not drawn here, because the Rune
-//! overlay of `ria_ui::window::swipe::overlay` is not mounted in the browser window; the navigation follows its rule:
-//! a swipe that travels one `SWIPE_UNIT` is confirmed and navigates on lift, a flick navigates at once.
+//! Changes from Ardia: the navigation follows the rule of `SwipeOverlay.tsx` here: a swipe that travels one
+//! `SWIPE_UNIT` is confirmed and navigates on lift, a flick navigates at once. The capsule of
+//! `ria_ui::window::swipe::overlay` gets each event and draws in the overlay layer above the page (issue #579); it
+//! shows no history list.
 
 use std::cell::Cell;
 use std::rc::Rc;
@@ -17,6 +18,7 @@ use objc2::rc::{Retained, Weak};
 use objc2::{DefinedClass, MainThreadMarker, Message};
 use objc2_app_kit::{NSAutoresizingMaskOptions, NSView};
 use ria_ui::window::swipe::motion::swipe_progress;
+use ria_ui::window::swipe::{Direction, Phase, SwipeEvent};
 use serde_json::Value;
 
 use crate::core::bindings::Tab;
@@ -35,6 +37,32 @@ fn navigates(confirmed: &Cell<bool>, phase: &str, distance: f64) -> bool {
     false
 }
 
+/// The `SwipeEvent` of the capsule from the `onSwipe` payload of `ardia_swipe::emit`.
+fn swipe_event(event: &Value) -> Option<SwipeEvent> {
+    let phase = match event["phase"].as_str()? {
+        "began" => Phase::Began,
+        "changed" => Phase::Changed,
+        "ended" => Phase::Ended,
+        "cancelled" => Phase::Cancelled,
+        "swipe" => Phase::Swipe,
+        _ => return None,
+    };
+    let back = event["direction"] == "back";
+    let distance = event["distance"].as_f64().unwrap_or_default() as f32;
+    Some(SwipeEvent {
+        phase,
+        direction: if back {
+            Direction::Back
+        } else {
+            Direction::Forward
+        },
+        distance,
+        dx: if back { distance } else { -distance },
+        dy: event["dy"].as_f64().unwrap_or_default() as f32,
+        width: event["width"].as_f64().unwrap_or_default() as f32,
+    })
+}
+
 /// Adds a swipe area over `page` that navigates `tab`.
 pub fn add(mtm: MainThreadMarker, page: &NSView, tab: &Tab) {
     let area = SwipeArea::new(mtm, page.bounds());
@@ -44,10 +72,17 @@ pub fn add(mtm: MainThreadMarker, page: &NSView, tab: &Tab) {
     update(&area, Some(tab));
     let tab = Weak::from_retained(&tab.retain());
     let confirmed = Rc::new(Cell::new(false));
+    let weak_area = Weak::from_retained(&area);
     area.set_events(Some(Rc::new(move |name, event: Value| {
         let Some(tab) = tab.load().filter(|_| name == "onSwipe") else {
             return;
         };
+        if let Some(area) = weak_area.load()
+            && let Some(window) = area.window()
+            && let Some(e) = swipe_event(&event)
+        {
+            super::strip_layer::native_swipe(&window, &e, area.bounds().size.height as f32);
+        }
         let phase = event["phase"].as_str().unwrap_or_default();
         let distance = event["distance"].as_f64().unwrap_or_default();
         if navigates(&confirmed, phase, distance) {

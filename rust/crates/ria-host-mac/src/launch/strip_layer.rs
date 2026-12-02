@@ -55,6 +55,8 @@ use ria_ui::provider::Providers;
 use ria_ui::route::Route;
 use ria_ui::tabstrip::chips::tokens::{CHIP_PAD_RIGHT, GAP as CHIP_GAP, ITEM_HEIGHT, MAX_CHIP};
 use ria_ui::ui::theme::icon_button;
+use ria_ui::window::swipe::overlay::NativeSwipe;
+use ria_ui::window::swipe::{Phase, SwipeEvent};
 use ria_ui::windows::{Kind, WindowKind};
 use rune::{AppSpec, Cx, El, Runtime, TextEdit, col, el};
 
@@ -203,6 +205,10 @@ pub(super) struct ChromeState {
     pub(super) owns: bool,
     /// The chrome rects that the floating overlays place themselves by, for the overlay layer's copy.
     anchors: Vec<(&'static str, [f32; 4])>,
+    /// The capsule of a native swipe over the page, for the overlay layer's copy (issue #579).
+    swipe: NativeSwipe,
+    /// The rect of the page slot, for the overlay layer's copy: the capsule draws over it.
+    page: Option<[f32; 4]>,
 }
 
 /// The live tab list of the window as the `Tabs` provider (#490): the strip and the sidebar read the rows through
@@ -258,16 +264,68 @@ pub(super) type ScriptTarget = (Weak<Surface<ChromeState>>, Option<Retained<NSWi
 thread_local! {
     /// The Rune layers and the window of the first browser window, for `script_input`.
     pub(super) static SCRIPTED: RefCell<ScriptTarget> = const { RefCell::new((Weak::new(), None)) };
+    /// The Rune layers and the window of each browser window, for the capsule of a native swipe.
+    static BROWSERS: RefCell<Vec<(Weak<Surface<ChromeState>>, objc2::rc::Weak<NSWindow>)>> =
+        const { RefCell::new(Vec::new()) };
 }
 
-/// Keeps the layers of the first browser window that opens.
+/// Keeps the layers of the first browser window that opens for `script_input`, and of each one for
+/// [`native_swipe`].
 fn register_script(surface: &Rc<Surface<ChromeState>>, window: Option<Retained<NSWindow>>) {
+    if let Some(window) = &window {
+        BROWSERS.with_borrow_mut(|list| {
+            list.retain(|(s, _)| s.strong_count() > 0);
+            list.push((
+                Rc::downgrade(surface),
+                objc2::rc::Weak::from_retained(window),
+            ));
+        });
+    }
     SCRIPTED.with(|s| {
         let mut s = s.borrow_mut();
         if s.0.upgrade().is_none() {
             *s = (Rc::downgrade(surface), window);
         }
     });
+}
+
+/// How long the capsule stays after the fingers lift: the flick delay and the dismiss fade.
+const CAPSULE_FADE: Duration = Duration::from_millis(600);
+
+/// One `onSwipe` event of the native swipe area over a page of `window`, `height` points tall: the overlay layer
+/// shows the capsule above the page while the gesture runs and until it faded (`SwipeOverlay.tsx`, issue #579).
+pub(super) fn native_swipe(window: &NSWindow, e: &SwipeEvent, height: f32) {
+    let surface = BROWSERS.with_borrow(|list| {
+        list.iter()
+            .find(|(_, w)| w.load().is_some_and(|w| std::ptr::eq(&*w, window)))
+            .and_then(|(s, _)| s.upgrade())
+    });
+    let Some(surface) = surface else {
+        return;
+    };
+    let now = surface.presentation_time().unwrap_or(0.0);
+    show_capsule(&surface, |swipe| swipe.step(e, height, now));
+    if matches!(e.phase, Phase::Ended | Phase::Cancelled | Phase::Swipe) {
+        let surface = Rc::downgrade(&surface);
+        after(CAPSULE_FADE, move || {
+            if let Some(surface) = surface.upgrade() {
+                show_capsule(&surface, NativeSwipe::clear_faded);
+            }
+        });
+    }
+}
+
+/// Runs `edit` on the capsule of the overlay layer and shows the layer while the capsule or a context menu shows.
+fn show_capsule(surface: &Surface<ChromeState>, edit: impl FnOnce(&mut NativeSwipe)) {
+    let Some(shown) = surface.edit_overlay(|overlay| {
+        edit(&mut overlay.swipe);
+        overlay.swipe.shown()
+    }) else {
+        return;
+    };
+    let menu = ria_ui::menus::source::read(|m| m.open.is_some());
+    surface.set_overlay_visible(shown || menu);
+    surface.mark_dirty(true, true);
 }
 
 impl ChromeState {
@@ -280,6 +338,8 @@ impl ChromeState {
             ui,
             owns: false,
             anchors: Vec::new(),
+            swipe: NativeSwipe::default(),
+            page: None,
         }
     }
 
@@ -575,12 +635,23 @@ fn overlay(state: &ChromeState, cx: &mut Cx<ChromeState>) -> El {
         .anchors
         .iter()
         .map(|&(key, [x, y, w, h])| el().key(key).absolute(x, y).size(w, h));
+    let capsule = state.page.and_then(|[x, y, w, h]| {
+        let capsule = state.swipe.capsule([w, h])?;
+        Some(
+            el().key("native-swipe")
+                .absolute(x, y)
+                .size(w, h)
+                .inert()
+                .child(capsule),
+        )
+    });
     col()
         .key("overlay")
         .w_full()
         .h_full()
         .children(anchors)
         .children(shown)
+        .children(capsule)
         .children(ria_ui::menus::popup::popup::<ChromeState>([0.0, 0.0, w, h]))
 }
 
@@ -591,6 +662,7 @@ fn sync(chrome: &mut Runtime<ChromeState>, overlay: &mut Runtime<ChromeState>) -
         .into_iter()
         .filter_map(|key| Some((key, chrome.presented(key)?.0)))
         .collect();
+    overlay.state.page = chrome.presented(PAGE_SLOT).map(|p| p.0);
     let moved = move_ui(&mut chrome.state, &mut overlay.state);
     if overlay.state.owns && overlay.state.anchors != anchors {
         overlay.state.anchors = anchors;
