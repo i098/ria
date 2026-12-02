@@ -243,10 +243,7 @@ impl Controllers {
                     let Some(controller) = weak.upgrade() else {
                         return;
                     };
-                    if controller.kind() != WindowKind::AwaitingApp {
-                        return;
-                    }
-                    controller.kind.set(WindowKind::Stray);
+                    controller.stop_awaiting_app();
                 }),
             );
         }
@@ -299,6 +296,23 @@ impl Controller {
     /// `-appChanging`: the app moves tabs in this window (`hostChanges`) or closes one.
     pub fn app_changing(&self) -> bool {
         self.host_changes.get() > 0 || self.closing.borrow().iter().any(|tab| tab.load().is_some())
+    }
+
+    /// `stopAwaitingApp` (`ArdiaWindowController.mm:120`): a Chrome-made window that no app claimed becomes stray,
+    /// and closes when it holds no tab of a loaded profile. Its other tabs stay in the window: Ria has no JS app to
+    /// hand them to (`HandOffTab`), so they are not offered.
+    fn stop_awaiting_app(&self) {
+        if self.kind() != WindowKind::AwaitingApp {
+            return;
+        }
+        self.kind.set(WindowKind::Stray);
+        let profiles = system_signals::current().map_or_else(Vec::new, |s| s.loaded_profiles());
+        if !profiles
+            .iter()
+            .any(|p| self.core.tabs_for_profile(p).count() > 0)
+        {
+            self.core.close();
+        }
     }
 
     /// `window:didRemoveTab:`: a stray, standalone or awaiting window with no tab of a loaded profile left closes.
