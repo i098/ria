@@ -22,6 +22,9 @@
 //! - `releaseprofile=<name>`: release profile `name` from the engine, as `ArdiaHost releaseProfile:` does.
 //! - `swipe=back|forward`: swipe over the middle of the window with synthetic trackpad events through `NSApp`; the
 //!   log holds the trace and whether the page hooks are installed.
+//! - `hide=<profile>:<filter>` / `restore=<profile>:<filter>`: hide an element by its cosmetic filter, or show it
+//!   again, in the content blocker of `<profile>` (`""` is `Default`, `incognito1@` a private window), as the context
+//!   menu and the hidden-elements panel do; the log tells the result.
 //! - `quit`: quit as the Quit menu item does, so the engine saves its stores.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -31,6 +34,7 @@ use objc2::rc::Retained;
 use objc2_foundation::NSString;
 use ria_engine::domains::data::navigation_downloads::NavigationDownloads;
 use ria_host_mac::core::bindings::{Engine, Tab};
+use ria_host_mac::core::content_blocker;
 use ria_host_mac::launch::host_launch::{after, quit};
 use ria_host_mac::launch::script_input::{close_first_tab, new_tab, shot, swipe, type_text};
 use ria_host_mac::launch::system_signals;
@@ -172,17 +176,21 @@ enum ProfileStep {
     Load,
     Delete,
     Release,
+    Hide,
+    Restore,
 }
 
 /// The script key of each profile step.
-const PROFILE_STEPS: [(&str, ProfileStep); 3] = [
+const PROFILE_STEPS: [(&str, ProfileStep); 5] = [
     ("profile", ProfileStep::Load),
     ("deleteprofile", ProfileStep::Delete),
     ("releaseprofile", ProfileStep::Release),
+    ("hide", ProfileStep::Hide),
+    ("restore", ProfileStep::Restore),
 ];
 
-/// Loads, deletes or releases the profile `name` through the app's profile registry, and logs the result. False
-/// when the engine is not running.
+/// Loads, deletes or releases the profile `name` through the app's profile registry, or hides or restores the filter
+/// of `name` (`<profile>:<filter>`), and logs the result. False when the engine is not running.
 fn profile_step(name: String, step: ProfileStep) -> bool {
     let Some(signals) = system_signals::current() else {
         return false;
@@ -208,6 +216,34 @@ fn profile_step(name: String, step: ProfileStep) -> bool {
             let loaded = profiles.loaded_profile_names();
             eprintln!("[ria] script releaseprofile {name:?}: loaded now {loaded:?}");
         }
+        ProfileStep::Hide | ProfileStep::Restore => {
+            return hidden(step == ProfileStep::Hide, &name);
+        }
+    }
+    true
+}
+
+/// Hides the filter of `pair` (`<profile>:<filter>`), or shows it again, in the content blocker of its profile, and
+/// logs the result. False when the pair has no `:` or the blocker is not ready.
+fn hidden(hide: bool, pair: &str) -> bool {
+    let (Some((profile, filter)), Some(blocker)) =
+        (pair.split_once(':'), content_blocker::blocker())
+    else {
+        return false;
+    };
+    let filters = [filter.to_owned()];
+    let way = if hide { "hide" } else { "restore" };
+    let name = profile.to_owned();
+    let log = Box::new(move |error: Option<String>| {
+        eprintln!(
+            "[ria] script {way} {name:?}: {}",
+            error.as_deref().unwrap_or("ok")
+        );
+    });
+    if hide {
+        blocker.hide_elements(&filters, profile, log);
+    } else {
+        blocker.restore_elements(&filters, profile, log);
     }
     true
 }
@@ -237,7 +273,7 @@ mod tests {
             "bookmark=https://a.test/x?q=1; open=https://b.test ;setting=searchEngine=\"bing\";\
              setting=restoreSession=false;setting=searchEngine=duckduckgo;type=rust book;newtab;close;\
              shot=typed;wait=500;nope=1;profile=Work;deleteprofile=Work;releaseprofile=Home;swipe=back;\
-             swipe=forward;swipe=up;quit;",
+             swipe=forward;swipe=up;hide=:127.0.0.1##h1;restore=incognito1@:127.0.0.1##[id=a];quit;",
         );
         assert_eq!(
             steps,
@@ -257,6 +293,8 @@ mod tests {
                 Step::Profile(ProfileStep::Release, "Home".into()),
                 Step::Swipe(true),
                 Step::Swipe(false),
+                Step::Profile(ProfileStep::Hide, ":127.0.0.1##h1".into()),
+                Step::Profile(ProfileStep::Restore, "incognito1@:127.0.0.1##[id=a]".into()),
                 Step::Quit,
             ]
         );
