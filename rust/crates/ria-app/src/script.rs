@@ -20,6 +20,8 @@
 //! - `deleteprofile=<name>`: delete the data of profile `name`, as `ArdiaHost deleteProfileData:` does; the log
 //!   tells what is left.
 //! - `releaseprofile=<name>`: release profile `name` from the engine, as `ArdiaHost releaseProfile:` does.
+//! - `swipe=back|forward`: swipe over the middle of the window with synthetic trackpad events through `NSApp`; the
+//!   log holds the trace and whether the page hooks are installed.
 //! - `quit`: quit as the Quit menu item does, so the engine saves its stores.
 
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -30,7 +32,7 @@ use objc2_foundation::NSString;
 use ria_engine::domains::data::navigation_downloads::NavigationDownloads;
 use ria_host_mac::core::bindings::{Engine, Tab};
 use ria_host_mac::launch::host_launch::{after, quit};
-use ria_host_mac::launch::script_input::{close_first_tab, new_tab, shot, type_text};
+use ria_host_mac::launch::script_input::{close_first_tab, new_tab, shot, swipe, type_text};
 use ria_host_mac::launch::system_signals;
 use ria_host_mac::launch::window_host::WindowHost;
 use ria_ui::bookmarks::bar::source::{
@@ -52,9 +54,8 @@ enum Step {
     Close,
     Shot(String),
     Wait(Duration),
-    Profile(String),
-    DeleteProfile(String),
-    ReleaseProfile(String),
+    Profile(ProfileStep, String),
+    Swipe(bool),
     Quit,
 }
 
@@ -74,9 +75,13 @@ fn parse(text: &str) -> Vec<Step> {
                 Some(("type", text)) => Some(Step::Type(text.to_owned())),
                 Some(("shot", name)) => Some(Step::Shot(name.to_owned())),
                 Some(("wait", ms)) => ms.parse().ok().map(Duration::from_millis).map(Step::Wait),
-                Some(("profile", name)) => Some(Step::Profile(name.to_owned())),
-                Some(("deleteprofile", name)) => Some(Step::DeleteProfile(name.to_owned())),
-                Some(("releaseprofile", name)) => Some(Step::ReleaseProfile(name.to_owned())),
+                Some(("swipe", way)) => {
+                    (way == "back" || way == "forward").then(|| Step::Swipe(way == "back"))
+                }
+                Some((key, name)) => PROFILE_STEPS
+                    .iter()
+                    .find(|(known, _)| *known == key)
+                    .map(|&(_, kind)| Step::Profile(kind, name.to_owned())),
                 None if step == "newtab" => Some(Step::NewTab),
                 None if step == "close" => Some(Step::Close),
                 None if step == "quit" => Some(Step::Quit),
@@ -146,9 +151,8 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, delay: Duration) {
             Step::Close => done(close_first_tab()),
             Step::Shot(name) => done(write_shot(&name)),
             Step::Wait(time) => time,
-            Step::Profile(name) => done(profile_step(name, ProfileStep::Load)),
-            Step::DeleteProfile(name) => done(profile_step(name, ProfileStep::Delete)),
-            Step::ReleaseProfile(name) => done(profile_step(name, ProfileStep::Release)),
+            Step::Profile(kind, name) => done(profile_step(name, kind)),
+            Step::Swipe(back) => done(swipe(back)),
             Step::Quit => return quit(),
         };
         next(steps, tab, delay);
@@ -163,11 +167,19 @@ fn done(ok: bool) -> Duration {
     GAP
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
 enum ProfileStep {
     Load,
     Delete,
     Release,
 }
+
+/// The script key of each profile step.
+const PROFILE_STEPS: [(&str, ProfileStep); 3] = [
+    ("profile", ProfileStep::Load),
+    ("deleteprofile", ProfileStep::Delete),
+    ("releaseprofile", ProfileStep::Release),
+];
 
 /// Loads, deletes or releases the profile `name` through the app's profile registry, and logs the result. False
 /// when the engine is not running.
@@ -224,7 +236,8 @@ mod tests {
         let steps = parse(
             "bookmark=https://a.test/x?q=1; open=https://b.test ;setting=searchEngine=\"bing\";\
              setting=restoreSession=false;setting=searchEngine=duckduckgo;type=rust book;newtab;close;\
-             shot=typed;wait=500;nope=1;profile=Work;deleteprofile=Work;releaseprofile=Home;quit;",
+             shot=typed;wait=500;nope=1;profile=Work;deleteprofile=Work;releaseprofile=Home;swipe=back;\
+             swipe=forward;swipe=up;quit;",
         );
         assert_eq!(
             steps,
@@ -239,9 +252,11 @@ mod tests {
                 Step::Close,
                 Step::Shot("typed".into()),
                 Step::Wait(Duration::from_millis(500)),
-                Step::Profile("Work".into()),
-                Step::DeleteProfile("Work".into()),
-                Step::ReleaseProfile("Home".into()),
+                Step::Profile(ProfileStep::Load, "Work".into()),
+                Step::Profile(ProfileStep::Delete, "Work".into()),
+                Step::Profile(ProfileStep::Release, "Home".into()),
+                Step::Swipe(true),
+                Step::Swipe(false),
                 Step::Quit,
             ]
         );

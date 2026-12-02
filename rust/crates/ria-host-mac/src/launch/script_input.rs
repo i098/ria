@@ -50,3 +50,26 @@ pub fn close_first_tab() -> bool {
     .flatten()
     .is_some()
 }
+
+/// Swipes `back` or forward over the middle of the first browser window with synthetic trackpad events sent through
+/// `NSApp`, the path a real trackpad swipe takes, and logs the trace and whether the page hooks are installed.
+/// Returns false when the window is not ready.
+pub fn swipe(back: bool) -> bool {
+    let Some(window) = SCRIPTED.with(|s| s.borrow().1.clone()) else {
+        return false;
+    };
+    let size = window.contentLayoutRect().size;
+    let dx = if back { 30 } else { -30 };
+    let steps = vec![
+        serde_json::json!({"phase": "began", "dx": 0, "dispatch": "app"}),
+        serde_json::json!({"phase": "changed", "dx": dx, "dispatch": "app"}),
+        serde_json::json!({"phase": "changed", "dx": dx, "dispatch": "app"}),
+        serde_json::json!({"phase": "ended", "dx": 0, "dispatch": "app"}),
+    ];
+    let hooks = crate::swipe::ardia_swipe::hooks().is_some();
+    let point = objc2_foundation::NSPoint::new(size.width / 2.0, size.height / 2.0);
+    crate::swipe::ardia_swipe::simulate_in_window(&window, point, steps, true, move |trace| {
+        eprintln!("[ria] script swipe back={back} hooks={hooks} trace={trace}");
+    });
+    true
+}
