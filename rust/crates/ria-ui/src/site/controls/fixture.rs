@@ -14,6 +14,7 @@
 
 use std::cell::RefCell;
 use std::collections::{BTreeMap, BTreeSet};
+use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use ria_state::shared::platform_features::PLATFORM_FEATURES;
@@ -621,6 +622,69 @@ pub fn site_controls_fixture() -> Fixture {
 
 thread_local! {
     static FIXTURE: RefCell<Fixture> = RefCell::new(site_controls_fixture());
+    static STORE: RefCell<Option<Rc<dyn SiteStore>>> = const { RefCell::new(None) };
+}
+
+/// The real stores behind the header and toggles: `ria-app` sets it; tests and the gallery keep the fixture.
+pub trait SiteStore {
+    /// `sites.settings` of `origin` as last read, `None` until the read arrives. A miss starts a read.
+    fn settings(&self, origin: &str) -> Option<BTreeMap<SettingType, Setting>>;
+    /// `contentBlocker.state`: whether it is on and the hosts it is off for, `None` until the read arrives.
+    fn blocker(&self) -> Option<(bool, BTreeSet<String>)>;
+    /// `sites.setSetting`.
+    fn set_setting(&self, origin: &str, kind: SettingType, value: SettingValue);
+    /// `contentBlocker.setAllowed`.
+    fn set_allowed(&self, host: &str, allowed: bool);
+}
+
+/// Put the real stores in place of the fixture values.
+pub fn set_store(store: Rc<dyn SiteStore>) {
+    STORE.set(Some(store));
+}
+
+fn store() -> Option<Rc<dyn SiteStore>> {
+    STORE.with_borrow(Clone::clone)
+}
+
+/// The id of the open tab's page when a store is set.
+const OPEN: &str = "open";
+
+/// With a store, the shown page is the open tab: its host, the stored settings of its origin and the blocker
+/// state. The fixture tabs go; a new URL starts a fresh tab.
+pub fn load_open_tab(title: &str, url: &str) {
+    let Some(store) = store() else {
+        return;
+    };
+    let settings_of = |origin: Option<&str>| origin.and_then(|o| store.settings(o));
+    update(|f| {
+        if f.tab(OPEN).is_none_or(|t| t.url != url) {
+            f.tabs = vec![tab(OPEN, title, url)];
+            f.shown = OPEN.into();
+            f.featured = None;
+        }
+        let origin = f.tabs[0].origin.clone();
+        let settings = settings_of(origin.as_deref());
+        let blocker = store.blocker();
+        f.tabs[0].loads = blocker.is_some() && (origin.is_none() || settings.is_some());
+        if let (Some(origin), Some(settings)) = (origin, settings) {
+            let engine = f.tabs[0].engine;
+            f.settings.retain(|(o, _, _), _| *o != origin);
+            f.settings.extend(
+                settings
+                    .into_iter()
+                    .map(|(kind, s)| ((origin.clone(), engine, kind), s)),
+            );
+        }
+        if let Some((enabled, allowed)) = blocker {
+            f.blocker_enabled = enabled;
+            f.blocker_allowed = allowed;
+        }
+        // `SiteControls.tsx:101`: the featured permissions are fixed once the settings of the page arrive.
+        if f.panel_open && f.featured.is_none() {
+            let t = f.tabs[0].clone();
+            f.featured = f.settings_of(&t).map(|s| f.featured_of(&t, &s));
+        }
+    });
 }
 
 /// A copy of the fixture as it is now.
@@ -743,6 +807,9 @@ impl Fixture {
             }
             if value == SettingValue::Allow {
                 self.settings.remove(&key);
+                if let Some(store) = store() {
+                    store.set_setting(&origin, kind, SettingValue::Default);
+                }
             }
         } else if value == SettingValue::Default {
             self.settings.remove(&key);
@@ -754,6 +821,11 @@ impl Fixture {
                     is_default: false,
                 },
             );
+        }
+        if kind != SettingType::Sound
+            && let Some(store) = store()
+        {
+            store.set_setting(&origin, kind, value);
         }
         self.note(format!("{origin}: {kind:?} set to {}", value.id()));
     }
@@ -772,6 +844,9 @@ impl Fixture {
             self.blocker_allowed.insert(host.into());
         } else {
             self.blocker_allowed.remove(host);
+        }
+        if let Some(store) = store() {
+            store.set_allowed(host, allow);
         }
         self.note(format!(
             "Blocker {} for {host}",
@@ -1148,6 +1223,63 @@ mod tests {
         assert!(
             page.can_switch_engine(),
             "another host that starts with the store name"
+        );
+    }
+
+    struct Stores(RefCell<Vec<String>>);
+
+    impl SiteStore for Stores {
+        fn settings(&self, origin: &str) -> Option<BTreeMap<SettingType, Setting>> {
+            (origin == "http://127.0.0.1:8766").then(|| {
+                let blocked = Setting {
+                    value: SettingValue::Block,
+                    is_default: false,
+                };
+                BTreeMap::from([(SettingType::Microphone, blocked)])
+            })
+        }
+        fn blocker(&self) -> Option<(bool, BTreeSet<String>)> {
+            Some((true, BTreeSet::from(["127.0.0.1:8766".to_string()])))
+        }
+        fn set_setting(&self, origin: &str, kind: SettingType, value: SettingValue) {
+            self.0
+                .borrow_mut()
+                .push(format!("{origin} {kind:?} {}", value.id()));
+        }
+        fn set_allowed(&self, host: &str, allowed: bool) {
+            self.0.borrow_mut().push(format!("{host} {allowed}"));
+        }
+    }
+
+    #[test]
+    fn with_a_store_the_open_tab_replaces_the_sample_page() {
+        let stores = Rc::new(Stores(RefCell::default()));
+        set_store(stores.clone());
+        load_open_tab("Two", "http://127.0.0.1:8766/two.html");
+        let f = fixture();
+        let tab = f.current().clone();
+        assert_eq!((f.tabs.len(), tab.host()), (1, "127.0.0.1:8766".into()));
+        let settings = f.settings_of(&tab).unwrap();
+        assert_eq!(
+            f.permission_value(&tab, SettingType::Microphone, Some(&settings)),
+            Some(SettingValue::Block)
+        );
+        assert_eq!(
+            f.permission_value(&tab, SettingType::Camera, Some(&settings)),
+            Some(SettingValue::Ask)
+        );
+        assert_eq!(f.featured, Some(BTreeSet::from([SettingType::Microphone])));
+        assert_eq!(
+            blocker_label(f.blocker(&tab), tab.blocked),
+            "Off for this site"
+        );
+        update(|f| {
+            f.set_permission(OPEN, SettingType::Camera, SettingValue::Allow);
+            f.set_blocking("127.0.0.1:8766", false);
+        });
+        assert_eq!(
+            *stores.0.borrow(),
+            ["http://127.0.0.1:8766 Camera allow", "127.0.0.1:8766 false"]
         );
     }
 }
