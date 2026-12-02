@@ -55,6 +55,12 @@ impl WindowHost {
         let chrome = ChromeWindowHost::new(mtm, state, controllers.clone());
         let popups = Popups::new(mtm, background, chrome.strips().clone());
         Rc::new_cyclic(|this: &std::rc::Weak<Self>| {
+            let removed = this.clone();
+            controllers.on_tab_removed(move |tab| {
+                if let Some(host) = removed.upgrade() {
+                    host.tab_removed(tab);
+                }
+            });
             let weak = this.clone();
             let hooks = PageHooks::new(
                 Rc::new(LiveViews::default()),
@@ -147,6 +153,24 @@ impl WindowHost {
             page.show_held_page_after_load();
             page.focus_after_load();
         }
+    }
+
+    /// `[[controller viewFor:tab] tabRemovedFromWindow:window]` (`ArdiaWindowController.mm:292`): the page view of a
+    /// tab that left its window and closed lets the tab go.
+    fn tab_removed(self: &Rc<Self>, tab: &Tab) {
+        let page = self
+            .pages
+            .borrow()
+            .iter()
+            .find(|page| page.shows_tab(tab))
+            .cloned();
+        let Some(page) = page else { return };
+        let host = Rc::downgrade(self);
+        page.tab_removed_from_window(move |view| {
+            if let Some(host) = host.upgrade() {
+                view.detach(host.chrome.tab_registry());
+            }
+        });
     }
 
     /// Tell the page view of `tab` whether it is the visible, selected page (`setVisible:` and `setSelected:`).

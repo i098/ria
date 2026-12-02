@@ -54,6 +54,8 @@ pub struct Controller {
     show_inactive: Cell<bool>,
 }
 
+type TabRemoved = Box<dyn Fn(&Tab)>;
+
 pub struct Controllers {
     mtm: MainThreadMarker,
     background: bool,
@@ -61,6 +63,8 @@ pub struct Controllers {
     windows: RefCell<HashMap<*const NSWindow, Rc<Controller>>>,
     keys: ReservedKeys,
     should_close: Box<dyn Fn(&NSWindow) -> bool>,
+    /// `[[self viewFor:tab] tabRemovedFromWindow:]`: the page host that holds the tab registry answers it.
+    tab_removed: RefCell<Option<TabRemoved>>,
 }
 
 impl Controllers {
@@ -77,7 +81,13 @@ impl Controllers {
             windows: RefCell::default(),
             keys: ReservedKeys::default(),
             should_close: Box::new(should_close),
+            tab_removed: RefCell::default(),
         })
+    }
+
+    /// Install what runs when a tab leaves a controlled window.
+    pub fn on_tab_removed(&self, removed: impl Fn(&Tab) + 'static) {
+        *self.tab_removed.borrow_mut() = Some(Box::new(removed));
     }
 
     pub fn for_window(&self, window: &NSWindow) -> Option<Rc<Controller>> {
@@ -380,6 +390,11 @@ define_class!(
         #[unsafe(method(window:didRemoveTab:))]
         fn removed_tab(&self, _window: &Window, tab: &Tab) {
             if let Some(controller) = self.ivars().0.upgrade() {
+                if let Some(owner) = controller.owner.upgrade()
+                    && let Some(removed) = owner.tab_removed.borrow().as_ref()
+                {
+                    removed(tab);
+                }
                 controller.tab_removed(tab);
             }
         }

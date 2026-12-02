@@ -50,7 +50,7 @@ use super::ardia_page_hooks::{PageHooks, in_tab_page};
 use super::ardia_tab_presses::PressId;
 use super::ardia_tab_registry::TabRegistry;
 use super::ardia_web_view_context_menu::ElementPick;
-use super::ardia_web_view_first_paint::{FRAME_INTERVAL, PagePaintHold, PaintSurface};
+use super::ardia_web_view_first_paint::{FRAME_INTERVAL, PagePaintHold, PaintEnd, PaintSurface};
 use super::ardia_web_view_focus::{self, FocusSurface, PageFocus, RestoreFocus};
 use super::ardia_web_view_navigation::{NavigationReports, NavigationRequest};
 use super::ardia_web_view_page_commands::PageCommands;
@@ -672,6 +672,62 @@ impl ArdiaWebView {
         drop(state);
         self.schedule_painting();
         adoption
+    }
+
+    /// `-[ArdiaWebView detach]` (`ArdiaWebView+Tab.mm:140`): end the first-paint hold, unkey the view in `registry`,
+    /// stash the page reports, unmount the page, and drop the reveal, frame hold and focus state. The view has no
+    /// dev tools, blocked-page, front or stand-in state wired yet, so those steps have nothing to end.
+    pub fn detach(&self, registry: &RefCell<TabRegistry>) {
+        if self.state().attached.tab.is_none() {
+            return;
+        }
+        let hold = self.state().paint_hold.clone();
+        if let Some(hold) = hold {
+            hold.show(PaintEnd::Detached);
+            hold.reset(false);
+        }
+        let (mut attached, mut stashed) = {
+            let mut state = self.state();
+            (
+                std::mem::take(&mut state.attached),
+                std::mem::take(&mut state.stashed),
+            )
+        };
+        attached.detach(self, registry, &mut stashed, |_, _| {}, |_| {});
+        {
+            let mut state = self.state();
+            state.attached = attached;
+            state.stashed = stashed;
+        }
+        self.drop_reveal();
+        self.finish_frame_hold();
+        let mut state = self.state();
+        state.focus = PageFocus::default();
+        state.asked_ahead = DeferredFocus::default();
+    }
+
+    /// `-[ArdiaWebView tabRemovedFromWindow:]` (`ArdiaWebView+Tab.mm:347`): when the removed tab turns out closed on
+    /// the next main-queue turn, `detach` runs on the view (the caller holds the registry).
+    pub fn tab_removed_from_window(&self, detach: impl FnOnce(&Self) + 'static) {
+        let removed = {
+            let state = self.state();
+            if state.attached.life.moving || state.attached.life.closed() {
+                return;
+            }
+            let Some(tab) = state.attached.tab.clone() else {
+                return;
+            };
+            tab
+        };
+        let view = Weak::from(self);
+        main_queue::post(Box::new(move || {
+            if let Some(view) = view.load()
+                && view.shows_tab(&removed)
+                && removed.closed()
+            {
+                detach(&view);
+            }
+        }));
     }
 
     /// `-[ArdiaWebView holdPageUntilPainted:]` (`ArdiaWebView+FirstPaint.mm:46`): hide the page of `tab` until its
