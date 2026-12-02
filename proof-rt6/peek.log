@@ -1,0 +1,10 @@
+[ardiacore] engine started (Chromium 158.0.8127.36)
+[ardiacore] no profile named "Default": that's a Chromium folder name, not a profile
+[ria] shot /tmp/ria-rt6/shots/open-peek.png
+[60468:15136924:1202/054105.715999:ERROR:base/mac/process_requirement.cc:159] Unable to derive validation category for current process. Signature validation of current process failed: Error Domain=NSOSStatusErrorDomain Code=-67030 "(null)" (-67030)
+[ria] script Open("http://127.0.0.1:8766/")
+[ria] script Wait(4s)
+[ria] script Shot("peek-after-open")
+[ria] shot /tmp/ria-rt6/shots/peek-after-open.png
+[ria] script Quit
+peek exit=0
