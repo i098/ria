@@ -1,0 +1,10 @@
+[ardiacore] engine started (Chromium 158.0.8127.36)
+[ardiacore] no profile named "Default": that's a Chromium folder name, not a profile
+[ria] shot /tmp/ria-rt6/shots/open-site-controls.png
+[60386:15136087:1202/054051.888189:ERROR:base/mac/process_requirement.cc:159] Unable to derive validation category for current process. Signature validation of current process failed: Error Domain=NSOSStatusErrorDomain Code=-67030 "(null)" (-67030)
+[ria] script Open("http://127.0.0.1:8766/two.html")
+[ria] script Wait(4s)
+[ria] script Shot("sc-two")
+[ria] shot /tmp/ria-rt6/shots/sc-two.png
+[ria] script Quit
+sc exit=0
