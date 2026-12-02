@@ -61,11 +61,8 @@ enum Step {
     Wait(Duration),
     Profile(ProfileStep, String),
     Swipe(bool),
-    Hidden {
-        hide: bool,
-        profile: String,
-        filter: String,
-    },
+    /// Hide (`true`) or restore the filter of `<profile>:<filter>`.
+    Hidden(bool, String),
     Paint,
     Quit,
 }
@@ -90,11 +87,7 @@ fn parse(text: &str) -> Vec<Step> {
                     (way == "back" || way == "forward").then(|| Step::Swipe(way == "back"))
                 }
                 Some((way @ ("hide" | "restore"), pair)) => {
-                    pair.split_once(':').map(|(profile, filter)| Step::Hidden {
-                        hide: way == "hide",
-                        profile: profile.to_owned(),
-                        filter: filter.to_owned(),
-                    })
+                    Some(Step::Hidden(way == "hide", pair.to_owned()))
                 }
                 Some((key, name)) => PROFILE_STEPS
                     .iter()
@@ -172,11 +165,7 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, host: std::rc::Rc<WindowHost>,
             Step::Wait(time) => time,
             Step::Profile(kind, name) => done(profile_step(name, kind)),
             Step::Swipe(back) => done(swipe(back)),
-            Step::Hidden {
-                hide,
-                profile,
-                filter,
-            } => done(hidden(hide, profile, filter)),
+            Step::Hidden(hide, pair) => done(hidden(hide, &pair)),
             Step::Paint => {
                 eprintln!("[ria] script paint {}", host.paint_line());
                 GAP
@@ -240,15 +229,17 @@ fn profile_step(name: String, step: ProfileStep) -> bool {
     true
 }
 
-/// Hides `filter`, or shows it again, in the content blocker of `profile`, and logs the result. False when the engine
-/// is not running.
-fn hidden(hide: bool, profile: String, filter: String) -> bool {
-    let Some(blocker) = content_blocker::blocker() else {
+/// Hides the filter of `pair` (`<profile>:<filter>`), or shows it again, in the content blocker of its profile, and
+/// logs the result. False when the pair has no `:` or the engine is not running.
+fn hidden(hide: bool, pair: &str) -> bool {
+    let (Some((profile, filter)), Some(blocker)) =
+        (pair.split_once(':'), content_blocker::blocker())
+    else {
         return false;
     };
-    let filters = [filter];
+    let filters = [filter.to_owned()];
     let way = if hide { "hide" } else { "restore" };
-    let name = profile.clone();
+    let name = profile.to_owned();
     let log = Box::new(move |error: Option<String>| {
         eprintln!(
             "[ria] script {way} {name:?}: {}",
@@ -309,16 +300,9 @@ mod tests {
                 Step::Profile(ProfileStep::Release, "Home".into()),
                 Step::Swipe(true),
                 Step::Swipe(false),
-                Step::Hidden {
-                    hide: true,
-                    profile: "".into(),
-                    filter: "127.0.0.1##h1".into()
-                },
-                Step::Hidden {
-                    hide: false,
-                    profile: "incognito1@".into(),
-                    filter: "127.0.0.1##[id=a]".into()
-                },
+                Step::Hidden(true, ":127.0.0.1##h1".into()),
+                Step::Hidden(false, "incognito1@:127.0.0.1##[id=a]".into()),
+                Step::Hidden(false, "nocolon".into()),
                 Step::Paint,
                 Step::Quit,
             ]
