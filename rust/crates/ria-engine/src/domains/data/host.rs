@@ -45,6 +45,8 @@ pub trait CoreEngine {
     );
     /// `releaseProfile:`.
     fn release_profile(&self, profile: &Profile);
+    /// `deleteProfile:completion:`: `done` gets true when the engine deleted the profile and its data.
+    fn delete_profile(&self, profile: &Profile, done: Box<dyn FnOnce(bool)>);
 }
 
 /// `ArdiaEvents emit:data:`: sends an event to the app. The mover rewrite of `downloads.changed` is the job of the caller.
