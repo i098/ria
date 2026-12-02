@@ -55,8 +55,6 @@ use ria_ui::provider::Providers;
 use ria_ui::route::Route;
 use ria_ui::tabstrip::chips::tokens::{CHIP_PAD_RIGHT, GAP as CHIP_GAP, ITEM_HEIGHT, MAX_CHIP};
 use ria_ui::ui::theme::icon_button;
-use ria_ui::window::swipe::overlay::NativeSwipe;
-use ria_ui::window::swipe::{Phase, SwipeEvent};
 use ria_ui::windows::{Kind, WindowKind};
 use rune::{AppSpec, Cx, El, Runtime, TextEdit, col, el};
 
@@ -206,7 +204,7 @@ pub(super) struct ChromeState {
     /// The chrome rects that the floating overlays place themselves by, for the overlay layer's copy.
     anchors: Vec<(&'static str, [f32; 4])>,
     /// The capsule of a native swipe over the page, for the overlay layer's copy (issue #579).
-    swipe: NativeSwipe,
+    pub(super) swipe: ria_ui::window::swipe::overlay::NativeSwipe,
     /// The rect of the page slot, for the overlay layer's copy: the capsule draws over it.
     page: Option<[f32; 4]>,
 }
@@ -266,12 +264,12 @@ type Browser = (Weak<Surface<ChromeState>>, objc2::rc::Weak<NSWindow>);
 thread_local! {
     /// The Rune layers and the window of the first browser window, for `script_input`.
     pub(super) static SCRIPTED: RefCell<ScriptTarget> = const { RefCell::new((Weak::new(), None)) };
-    /// The Rune layers and the window of each browser window, for the capsule of a native swipe.
-    static BROWSERS: RefCell<Vec<Browser>> = const { RefCell::new(Vec::new()) };
+    /// The Rune layers and the window of each browser window, for the capsule of a native swipe (`page_swipe`).
+    pub(super) static BROWSERS: RefCell<Vec<Browser>> = const { RefCell::new(Vec::new()) };
 }
 
-/// Keeps the layers of the first browser window that opens for `script_input`, and of each one for
-/// [`native_swipe`].
+/// Keeps the layers of the first browser window that opens for `script_input`, and of each one for the capsule of
+/// a native swipe.
 fn register_script(surface: &Rc<Surface<ChromeState>>, window: Option<Retained<NSWindow>>) {
     if let Some(window) = &window {
         BROWSERS.with_borrow_mut(|list| {
@@ -290,45 +288,6 @@ fn register_script(surface: &Rc<Surface<ChromeState>>, window: Option<Retained<N
     });
 }
 
-/// How long the capsule stays after the fingers lift: the flick delay and the dismiss fade.
-const CAPSULE_FADE: Duration = Duration::from_millis(600);
-
-/// One `onSwipe` event of the native swipe area over a page of `window`, `height` points tall: the overlay layer
-/// shows the capsule above the page while the gesture runs and until it faded (`SwipeOverlay.tsx`, issue #579).
-pub(super) fn native_swipe(window: &NSWindow, e: &SwipeEvent, height: f32) {
-    let surface = BROWSERS.with_borrow(|list| {
-        list.iter()
-            .find(|(_, w)| w.load().is_some_and(|w| std::ptr::eq(&*w, window)))
-            .and_then(|(s, _)| s.upgrade())
-    });
-    let Some(surface) = surface else {
-        return;
-    };
-    let now = surface.presentation_time().unwrap_or(0.0);
-    show_capsule(&surface, |swipe| swipe.step(e, height, now));
-    if matches!(e.phase, Phase::Ended | Phase::Cancelled | Phase::Swipe) {
-        let surface = Rc::downgrade(&surface);
-        after(CAPSULE_FADE, move || {
-            if let Some(surface) = surface.upgrade() {
-                show_capsule(&surface, NativeSwipe::clear_faded);
-            }
-        });
-    }
-}
-
-/// Runs `edit` on the capsule of the overlay layer and shows the layer while the capsule or a context menu shows.
-fn show_capsule(surface: &Surface<ChromeState>, edit: impl FnOnce(&mut NativeSwipe)) {
-    let Some(shown) = surface.edit_overlay(|overlay| {
-        edit(&mut overlay.swipe);
-        overlay.swipe.shown()
-    }) else {
-        return;
-    };
-    let menu = ria_ui::menus::source::read(|m| m.open.is_some());
-    surface.set_overlay_visible(shown || menu);
-    surface.mark_dirty(true, true);
-}
-
 impl ChromeState {
     /// The state of the browser window's layer, with the live rows of `strip` as its tab provider.
     fn browser(strip: Shared, mut ui: Ui) -> Self {
@@ -339,7 +298,7 @@ impl ChromeState {
             ui,
             owns: false,
             anchors: Vec::new(),
-            swipe: NativeSwipe::default(),
+            swipe: Default::default(),
             page: None,
         }
     }
