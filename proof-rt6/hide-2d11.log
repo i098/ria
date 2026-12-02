@@ -1,0 +1,19 @@
+[ardiacore] engine started (Chromium 158.0.8127.36)
+[ardiacore] no profile named "Default": that's a Chromium folder name, not a profile
+[ria] shot /tmp/ria-rt6/shots/open-site-page-overlays.png
+[65426:15234034:1202/060904.735535:ERROR:base/mac/process_requirement.cc:159] Unable to derive validation category for current process. Signature validation of current process failed: Error Domain=NSOSStatusErrorDomain Code=-67030 "(null)" (-67030)
+[ria] script Open("http://127.0.0.1:8766/")
+[ria] script Wait(3s)
+[ria] script Shot("h-0-before")
+[ria] shot /tmp/ria-rt6/shots/h-0-before.png
+[ria] script Profile(Hide, ":127.0.0.1##h1")
+[ria] script hide "": ok
+[ria] script Wait(3s)
+[ria] script Shot("h-1-hidden")
+[ria] shot /tmp/ria-rt6/shots/h-1-hidden.png
+[ria] script Profile(Restore, "incognito1@:127.0.0.1##h1")
+[ria] script restore "incognito1@": a private window keeps its hidden elements for the session
+[ria] script Wait(3s)
+[ria] script Shot("h-2-after-private-restore")
+[ria] shot /tmp/ria-rt6/shots/h-2-after-private-restore.png
+[ria] script Quit
