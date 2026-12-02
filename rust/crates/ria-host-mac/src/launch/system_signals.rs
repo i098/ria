@@ -88,6 +88,7 @@ impl ServiceHost for ProductHost {
 
 pub struct SystemSignals {
     services: Services,
+    profiles: ProfileRegistry,
 }
 
 impl SystemSignals {
@@ -104,9 +105,15 @@ impl SystemSignals {
         engine.did_start();
         let profiles = ProfileRegistry::new(Rc::new(MacEngine), Rc::new(Events(emit.clone())));
         profiles.set_load_hooks(Rc::new(LoadHooks));
-        let services = Services::new(engine, Rc::new(ProductHost { emit, profiles }));
+        let services = Services::new(
+            engine,
+            Rc::new(ProductHost {
+                emit,
+                profiles: profiles.clone(),
+            }),
+        );
         services.watch_download_events();
-        CURRENT.set(Some(Rc::new(Self { services })));
+        CURRENT.set(Some(Rc::new(Self { services, profiles })));
     }
 
     /// Call on `engineWillShutDown`.
@@ -117,6 +124,15 @@ impl SystemSignals {
     /// `ArdiaServices watchDownloads:` for a loaded profile: emits its listed downloads and starts its events.
     pub(super) fn watch_downloads(&self, profile: &str) {
         self.services.watch_downloads(profile);
+    }
+
+    /// `ardia_host::LoadedProfiles`: the engine profiles of the loaded registry profiles.
+    pub fn loaded_profiles(&self) -> Vec<Retained<Profile>> {
+        self.profiles
+            .loaded_profiles()
+            .iter()
+            .filter_map(engine_profile)
+            .collect()
     }
 
     /// The engine call layer of the app: the one whose event sink is live.

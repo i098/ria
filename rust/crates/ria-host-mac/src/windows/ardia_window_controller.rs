@@ -23,6 +23,7 @@ use super::ardia_reserved_keys::{KeyContext, ReservedKeys};
 use super::ardia_traffic_lights::TrafficLights;
 use super::ardia_window_full_screen::FullScreen;
 use crate::core::bindings::{Profile, Tab, Window};
+use crate::launch::system_signals;
 
 const CHROME_CLAIM: Duration = Duration::from_secs(20);
 const CLOSING_HOLD: Duration = Duration::from_secs(3);
@@ -288,6 +289,42 @@ impl Controller {
     pub fn app_changing(&self) -> bool {
         self.host_changes.get() > 0 || self.closing.borrow().iter().any(|tab| tab.load().is_some())
     }
+
+    /// `window:didRemoveTab:`: a stray, standalone or awaiting window with no tab of a loaded profile left closes.
+    /// The tab also stops counting as closing.
+    fn tab_removed(self: &Rc<Self>, tab: &Tab) {
+        let (weak, removed) = (Rc::downgrade(self), tab.profile());
+        if self.utility() || self.kind() == WindowKind::AwaitingApp {
+            let weak = weak.clone();
+            main_queue::post(Box::new(move || {
+                let Some(controller) = weak.upgrade() else {
+                    return;
+                };
+                let mut profiles =
+                    system_signals::current().map_or_else(Vec::new, |s| s.loaded_profiles());
+                profiles.extend(removed);
+                if profiles
+                    .iter()
+                    .any(|p| controller.core.tabs_for_profile(p).count() > 0)
+                {
+                    return;
+                }
+                if controller.kind() == WindowKind::Normal {
+                    return;
+                }
+                controller.core.close();
+            }));
+        }
+        let tab = ObjcWeak::from(tab);
+        main_queue::post(Box::new(move || {
+            if let (Some(controller), Some(tab)) = (weak.upgrade(), tab.load()) {
+                controller
+                    .closing
+                    .borrow_mut()
+                    .retain(|item| item.load().is_some_and(|item| item != tab));
+            }
+        }));
+    }
 }
 
 impl Drop for Controller {
@@ -337,6 +374,13 @@ define_class!(
                 && controller.kind() == WindowKind::AwaitingApp
             {
                 controller.show_inactive.set(!active);
+            }
+        }
+
+        #[unsafe(method(window:didRemoveTab:))]
+        fn removed_tab(&self, _window: &Window, tab: &Tab) {
+            if let Some(controller) = self.ivars().0.upgrade() {
+                controller.tab_removed(tab);
             }
         }
 
