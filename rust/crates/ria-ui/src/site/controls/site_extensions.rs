@@ -6,8 +6,9 @@
 //! tile.
 //!
 //! Changes from Ardia:
-//! - The extensions, their icons and every action come from the extensions toolbar fixture
-//!   ([`crate::extensions::toolbar::fixture`]); an action writes a line to its log.
+//! - The grid lists the engine's extensions through the store of `ria-app` (`profile_extensions::set_source`);
+//!   with no store (tests, gallery) it lists the extensions toolbar fixture ([`crate::extensions::toolbar::fixture`]).
+//!   The actions and the action icons still come from that fixture; an action writes a line to its log.
 //! - A tile measures its window rect on layout ([`anchors::measured`]), and the press reads it back, in place of
 //!   `measureInWindow` at press time.
 
@@ -18,7 +19,8 @@ use rune::{El, PopupItem, PopupMenu, Tx, el};
 use super::parts::{extension_tile, site_panel, tile_grid};
 use crate::extensions::toolbar::anchors;
 use crate::extensions::toolbar::button::show_extension_menu;
-use crate::extensions::toolbar::fixture::{Extension, fixture, icon_pixels, update};
+use crate::extensions::toolbar::fixture::{Extension, Fixture, fixture, icon_pixels, update};
+use crate::settings::profile_extensions::live_source;
 use crate::sidebar::kit::labels::section_label;
 use crate::ui::controls::{Lit, TextButton, TextLook};
 use crate::ui::floating::popover::panel as metrics;
@@ -51,6 +53,34 @@ pub fn tile_name(ext: &Extension) -> String {
     }
 }
 
+/// The enabled extensions of the grid: the store of `ria-app` (the engine's list) when it is set, else the fixture.
+fn window_extensions(f: &Fixture, window: &str) -> Vec<Extension> {
+    let Some(source) = live_source() else {
+        return f.window_extensions(window);
+    };
+    let private = f.window(window).is_some_and(|w| w.private);
+    // shortcut: one list for the loaded profile, as `ria-app` `providers/extensions.rs` keeps it.
+    let list = source.borrow().list("");
+    list.into_iter()
+        .filter(|x| x.enabled && (!private || x.incognito))
+        .map(|x| Extension {
+            id: x.id,
+            name: x.name,
+            enabled: true,
+            incognito: x.incognito,
+            pinned: x.pinned,
+            pinned_index: None,
+            action_title: String::new(),
+            action_icon: None,
+            icon: None,
+            popup: String::new(),
+            options_url: x.options_url.is_some(),
+            side_panel: false,
+            may_modify: x.may_modify,
+        })
+        .collect()
+}
+
 /// `SiteExtensions` (SiteExtensions.tsx:12-55) for `window`. `close` closes the panel.
 pub fn site_extensions<S: 'static>(
     theme: &Theme,
@@ -74,8 +104,7 @@ pub fn site_extensions<S: 'static>(
             update(|f| f.run_list_choice(&window, "manage"));
         })
     };
-    let mut cells: Vec<El> = f
-        .window_extensions(window)
+    let mut cells: Vec<El> = window_extensions(&f, window)
         .iter()
         .map(|ext| grid_tile::<S>(theme, window, &tab, ext, close))
         .collect();

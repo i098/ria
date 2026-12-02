@@ -208,9 +208,20 @@ impl Tracker {
 }
 
 /// The route `SwipeOverlays`: the swipe surfaces of one window over the placeholder store.
-pub fn view<S: Host>(_state: &S, cx: &mut Cx<S>) -> El {
+pub fn view<S: Host>(state: &S, cx: &mut Cx<S>) -> El {
     let theme = use_theme();
-    let (title, url) = with_store(|s| s.current_page());
+    // The open tabs of the window (`Providers::tabs`) replace the placeholder's tabs; the open tab is the page.
+    let open = state.tabs();
+    let (title, url) = match open.iter().find(|t| t.active) {
+        Some(t) => {
+            state::with_placeholder(|p| {
+                p.tabs = open.iter().map(|t| t.title.clone()).collect();
+                p.active_tab = open.iter().position(|t| t.active).unwrap_or(0);
+            });
+            (t.title.clone(), t.url.clone())
+        }
+        None => with_store(|s| s.current_page()),
+    };
     let (tabs, active) = with_store(|s| s.tabs());
     let profiles = with_store(|s| s.profile_pages());
     let position = with_store(|s| s.pager_position());

@@ -76,6 +76,11 @@ pub fn set_source(source: Source) {
     SOURCE.set(Some(source));
 }
 
+/// The store that [`set_source`] put in place, if any; the Site Controls grid reads it too.
+pub(crate) fn live_source() -> Option<Source> {
+    SOURCE.with_borrow(Clone::clone)
+}
+
 /// The knob of the switch `key`, kept across frames.
 pub(crate) fn knob(key: String) -> Knob {
     KNOBS.with(|k| k.borrow_mut().entry(key).or_default().clone())
