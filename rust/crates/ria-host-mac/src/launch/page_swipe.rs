@@ -1,0 +1,123 @@
+// Ported from ardia apps/browser/src/components/window/SwipeOverlay.tsx at 551d3c13c.
+// Copyright 2026 Mantra Patel, Apache-2.0.
+// This file is a Rust port of that file, with changes.
+
+//! The swipe area over each page view (issue #575): the native `SwipeArea` of `SwipeOverlay.tsx:235-242`, whose
+//! `onSwipe` goes back or forward in the tab's history. Adding the area registers it with `ardia_swipe`, which
+//! installs the scroll and swipe event monitor.
+//!
+//! Changes from Ardia: the capsule and the history list of `SwipeOverlay.tsx` are not drawn here, because the Rune
+//! overlay of `ria_ui::window::swipe::overlay` is not mounted in the browser window; the navigation follows its rule:
+//! a swipe that travels one `SWIPE_UNIT` is confirmed and navigates on lift, a flick navigates at once.
+
+use std::cell::Cell;
+use std::rc::Rc;
+
+use objc2::rc::{Retained, Weak};
+use objc2::{MainThreadMarker, Message};
+use objc2_app_kit::{NSAutoresizingMaskOptions, NSView};
+use ria_ui::window::swipe::motion::swipe_progress;
+use serde_json::Value;
+
+use crate::core::bindings::Tab;
+use crate::swipe::swipe_area::SwipeArea;
+
+/// `onSwipe` (`SwipeOverlay.tsx:187-216`) without the capsule: whether the event navigates, given whether the
+/// gesture is `confirmed` so far.
+fn navigates(confirmed: &Cell<bool>, phase: &str, distance: f64) -> bool {
+    match phase {
+        "began" | "cancelled" => confirmed.set(false),
+        "changed" => confirmed.set(swipe_progress(distance as f32) >= 1.0),
+        "ended" => return confirmed.replace(false),
+        "swipe" => return true,
+        _ => {}
+    }
+    false
+}
+
+/// Adds a swipe area over `page` that navigates `tab`.
+pub fn add(mtm: MainThreadMarker, page: &NSView, tab: &Tab) {
+    let area = SwipeArea::new(mtm, page.bounds());
+    area.setAutoresizingMask(
+        NSAutoresizingMaskOptions::ViewWidthSizable | NSAutoresizingMaskOptions::ViewHeightSizable,
+    );
+    update(&area, Some(tab));
+    let tab = Weak::from_retained(&tab.retain());
+    let confirmed = Rc::new(Cell::new(false));
+    area.set_events(Some(Rc::new(move |name, event: Value| {
+        let Some(tab) = tab.load().filter(|_| name == "onSwipe") else {
+            return;
+        };
+        let phase = event["phase"].as_str().unwrap_or_default();
+        let distance = event["distance"].as_f64().unwrap_or_default();
+        if navigates(&confirmed, phase, distance) {
+            if event["direction"] == "back" {
+                tab.go_back();
+            } else {
+                tab.go_forward();
+            }
+        }
+    })));
+    page.addSubview(&area);
+}
+
+/// The swipe area of `page`, when it has one.
+fn area_of(page: &NSView) -> Option<Retained<SwipeArea>> {
+    page.subviews()
+        .iter()
+        .find_map(|view| view.downcast::<SwipeArea>().ok())
+}
+
+/// `canSwipeBack` and `canSwipeForward` (`SwipeOverlay.tsx:238-239`) of the area over `page`, from `tab`'s history.
+pub fn refresh(page: &NSView, tab: &Tab) {
+    if let Some(area) = area_of(page) {
+        update(&area, Some(tab));
+    }
+}
+
+fn update(area: &SwipeArea, tab: Option<&Tab>) {
+    let ivars = area.ivars();
+    ivars.can_swipe_back.set(tab.is_some_and(Tab::can_go_back));
+    ivars
+        .can_swipe_forward
+        .set(tab.is_some_and(Tab::can_go_forward));
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn navigates_on_lift_after_one_unit_or_at_once_on_a_flick() {
+        let confirmed = Cell::new(false);
+        let run = |steps: &[(&str, f64)]| {
+            steps
+                .iter()
+                .map(|&(phase, distance)| navigates(&confirmed, phase, distance))
+                .collect::<Vec<_>>()
+        };
+        assert_eq!(
+            run(&[("began", 0.0), ("changed", 80.0), ("ended", 0.0)]),
+            [false, false, true]
+        );
+        assert_eq!(
+            run(&[
+                ("began", 0.0),
+                ("changed", 80.0),
+                ("changed", 20.0),
+                ("ended", 0.0)
+            ]),
+            [false, false, false, false]
+        );
+        assert_eq!(
+            run(&[
+                ("began", 0.0),
+                ("changed", 90.0),
+                ("cancelled", 0.0),
+                ("ended", 0.0)
+            ]),
+            [false, false, false, false]
+        );
+        assert_eq!(run(&[("swipe", 0.0)]), [true]);
+    }
+}
