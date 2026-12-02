@@ -65,8 +65,9 @@ pub fn swipe(back: bool) -> bool {
         serde_json::json!({"phase": "changed", "dx": dx, "dispatch": "app"}),
         serde_json::json!({"phase": "changed", "dx": dx, "dispatch": "app"}),
         // The monitor emits `began` at 60 pt; this step emits `changed` past `SWIPE_UNIT` (75 pt), so it confirms.
-        // The fingers then rest 1.5 s, so a `shot` step can take the confirmed capsule (issue #579).
-        serde_json::json!({"phase": "changed", "dx": dx, "dispatch": "app", "delayMs": 1500}),
+        // The fingers then rest 5 s, past the 3 s gap after the step, so a `shot` step can take the confirmed capsule
+        // (issue #579).
+        serde_json::json!({"phase": "changed", "dx": dx, "dispatch": "app", "delayMs": 5000}),
         serde_json::json!({"phase": "ended", "dx": 0, "dispatch": "app"}),
     ];
     let hooks = crate::swipe::ardia_swipe::hooks().is_some();
