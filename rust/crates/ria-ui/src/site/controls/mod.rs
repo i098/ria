@@ -9,7 +9,8 @@
 //! Changes from Ardia:
 //! - The screen shows one window of [`fixture`]: a row of chips picks the page that the toolbar shows, a chip
 //!   stands in for the zoom shortcut that opens the zoom bubble, and the last lines of the fixture log show what
-//!   each action would do.
+//!   each action would do. With the stores of `ria-app` set ([`fixture::set_store`]), the page is the open tab,
+//!   with its stored site settings and the blocker state.
 //! - The address field is a plain field with the host. The omnibox (issue of the toolbar) owns the real one.
 //! - The zoom bubble closes when the app's poll hook calls [`poll`]. No code calls the poll of a screen yet.
 
@@ -212,7 +213,10 @@ pub fn poll(tx: &mut Tx) -> bool {
 }
 
 /// The screen of `Route::SiteControls`.
-pub fn view<S: Host>(_state: &S, _cx: &mut Cx<S>) -> El {
+pub fn view<S: Host>(state: &S, _cx: &mut Cx<S>) -> El {
+    if let Some(open) = state.tabs().into_iter().find(|t| t.active) {
+        fixture::load_open_tab(&open.title, &open.url);
+    }
     let theme = use_theme();
     let f = fixture();
     let metrics = use_toolbar_row();

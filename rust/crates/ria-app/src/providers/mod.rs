@@ -17,6 +17,7 @@ mod omnibox;
 mod onboarding;
 mod plugins;
 mod settings;
+mod site_controls;
 mod tabs;
 
 use ria_host_mac::launch::app_data::AppData;
@@ -34,6 +35,7 @@ const FAMILIES: &[fn(&AppData, &mut Providers)] = &[
     onboarding::register,      // issue #470
     plugins::register,         // issue #470
     hidden_elements::register, // issue #558
+    site_controls::register,   // issue #578
     extensions::register,      // issue #470
 ];
 
