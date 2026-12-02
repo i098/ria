@@ -147,10 +147,15 @@ mod mac {
         let exited = shutdown.clone();
         let exit = host_launch::run(
             Rc::new(move |event| match event {
-                LaunchEvent::WindowOpened { .. } => main_queue::post(Box::new(|| {
-                    check_pip_hooks_installed();
-                    check_windows(&Engine::shared().unwrap().default_profile());
-                })),
+                LaunchEvent::WindowOpened { .. } => {
+                    // `wait_for` waits on main-queue work, which a main-queue block cannot run; a run loop block can.
+                    let check = RcBlock::new(|| {
+                        check_pip_hooks_installed();
+                        check_windows(&Engine::shared().unwrap().default_profile());
+                    });
+                    // SAFETY: The main run loop runs the block once, on the main thread.
+                    unsafe { NSRunLoop::mainRunLoop().performBlock(&check) };
+                }
                 LaunchEvent::WindowHostReady(host) => {
                     main_queue::post(Box::new(move || check_app_host_pin(&host)));
                 }
@@ -625,7 +630,8 @@ mod mac {
         main_queue::after(
             Duration::from_millis(500),
             Box::new(move || {
-                // NSApp.sendEvent, as Ardia's drag uses it, drops mouse events while the app is inactive, so drag delivery is not checked.
+                // NSApp.sendEvent, as Ardia's drag uses it, may drop mouse events while the app is inactive, so drag
+                // delivery, which follows the clicks, is not checked.
                 let expected = [
                     (Event::LeftMouseDown, left),
                     (Event::LeftMouseUp, left),
@@ -633,7 +639,11 @@ mod mac {
                     (Event::RightMouseUp, right),
                 ];
                 let events = window.ivars().events.borrow();
-                assert_eq!(events.len(), expected.len());
+                assert!(
+                    events.len() >= expected.len(),
+                    "{} mouse events",
+                    events.len()
+                );
                 for (&(kind, point, flags), (expected_kind, expected_point)) in
                     events.iter().zip(expected)
                 {
@@ -1168,7 +1178,8 @@ mod mac {
         assert!(controllers.claim_chrome(token).is_none());
         let stray = controllers.make_stray();
         assert_eq!(stray.kind(), WindowKind::Stray);
-        assert!(controllers.user_sees(&stray.core.window()));
+        let stray_window = stray.core.window();
+        assert!(controllers.user_sees(&stray_window));
         let standalone = controllers.standalone(profile);
         assert_eq!(standalone.kind(), WindowKind::Standalone);
         assert!(standalone.core.internal());
@@ -1197,7 +1208,7 @@ mod mac {
         wait_for("An empty stray window stayed open", || {
             controllers.all().len() == 3
         });
-        assert!(controllers.for_window(&stray.core.window()).is_none());
+        assert!(controllers.for_window(&stray_window).is_none());
         let hooks = PageHooks::new(Rc::new(LiveViews::default()), |_| None, |_| {});
         let page = ChromiumTabView::make_page(mtm, &hooks);
         let registry = Rc::new(std::cell::RefCell::new(TabRegistry::default()));
