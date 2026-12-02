@@ -1187,6 +1187,14 @@ mod mac {
         assert!(started.elapsed() >= Duration::from_secs(3));
         closing.close_now();
         assert!(!chrome.shows_inactive());
+        let last = stray
+            .core
+            .open_tab(ns_string!("about:blank"), profile, false);
+        last.close_now();
+        wait_for("An empty stray window stayed open", || {
+            controllers.all().len() == 3
+        });
+        assert!(controllers.for_window(&stray.core.window()).is_none());
 
         let window = normal.core.window();
         let lights = normal.traffic_lights.as_ref().unwrap();
