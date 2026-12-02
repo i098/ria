@@ -265,6 +265,14 @@ impl ChromeWindowHost {
         self.controllers.reconsider_sight(window);
     }
 
+    pub fn focus(&self) -> &FocusState {
+        &self.focus
+    }
+
+    pub fn controllers(&self) -> &Rc<Controllers> {
+        &self.controllers
+    }
+
     pub fn focus_state(&self, mtm: MainThreadMarker) -> String {
         self.focus.summary(&NSApplication::sharedApplication(mtm))
     }

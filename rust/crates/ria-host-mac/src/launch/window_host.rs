@@ -20,10 +20,14 @@ use objc2_app_kit::{NSView, NSWindow};
 use ria_engine::types::{Number, TabStripCommand};
 use serde_json::Value;
 
+use super::profile_swipe;
 use super::strip_layer::LAUNCH_KEY;
 use crate::core::bindings::{Tab, Window};
 use crate::core::host::State;
+use crate::diagnostics::ardia_hover_probe::{HoverHost, WindowRole, watch_hover};
 use crate::diagnostics::ardia_paint_probe::PaintProbe;
+use crate::diagnostics::{ardia_freeze_capture, ardia_freeze_watch};
+use crate::swipe::swipe_area::SwipeArea;
 use crate::tabs::ardia_page_hooks::PageHooks;
 use crate::tabs::ardia_tab_strip::{StripCommandResult, StripWindow, TabStrips};
 use crate::tabs::ardia_web_view::{ArdiaWebView, LiveViews};
@@ -32,29 +36,53 @@ use crate::windows::ardia_chrome_window_host::ChromeWindowHost;
 use crate::windows::ardia_popup_window::Popups;
 use crate::windows::ardia_window_controller::Controllers;
 
+type Emit = Rc<dyn Fn(&str, Value)>;
+
 pub struct WindowHost {
     chrome: ChromeWindowHost,
     popups: Rc<Popups>,
     main: RefCell<Option<Retained<Window>>>,
     hooks: Rc<PageHooks>,
     paint_probe: Rc<PaintProbe>,
+    background: bool,
+    emit: Emit,
     /// The page views of the tabs; the registry and `LiveViews` hold them weakly.
     pages: RefCell<Vec<Retained<ArdiaWebView>>>,
     launch_attach_loading: Cell<Option<bool>>,
+    /// The profile swipe area over the sidebar of the browser window.
+    profile_area: RefCell<Option<Retained<SwipeArea>>>,
 }
 
 impl WindowHost {
-    /// `emit` takes the events of the paint probe.
+    /// `ACFreezeWatch.start` (`ArdiaFreezeWatch.mm:257`), on by default on macOS (`platformFeatures.ts:59`), with the
+    /// settings `ArdiaFreezeCapture.mm:415` reads from `ArdiaLaunchConfig`. The app has no `ardiaFreeze` listener
+    /// (`state/telemetry/freezes.ts`) yet, so each record goes to the log.
+    pub fn start_freeze_watch(
+        mtm: MainThreadMarker,
+        data_directory: std::path::PathBuf,
+        acted_out: bool,
+    ) {
+        // shortcut: no consent epoch exists in the app yet, as for the paint probe.
+        ardia_freeze_capture::configure(ardia_freeze_capture::Config {
+            data_directory,
+            acted_out,
+            consent_epoch: Box::new(String::new),
+        });
+        ardia_freeze_watch::start(mtm, |record| eprintln!("[ria] ardiaFreeze {record}"));
+    }
+
+    /// `emit` takes the events of the paint and hover probes.
     pub fn new(
         mtm: MainThreadMarker,
         state: Rc<State>,
         background: bool,
         emit: impl Fn(&str, Value) + 'static,
     ) -> Rc<Self> {
+        let emit: Emit = Rc::new(emit);
         let controllers = Controllers::new(mtm, background, false, |_| true);
         let chrome = ChromeWindowHost::new(mtm, state, controllers.clone());
         let popups = Popups::new(mtm, background, chrome.strips().clone());
-        Rc::new_cyclic(|this: &std::rc::Weak<Self>| {
+        let host = Rc::new_cyclic(|this: &std::rc::Weak<Self>| {
             let removed = this.clone();
             controllers.on_tab_removed(move |window, tab| {
                 if let Some(host) = removed.upgrade() {
@@ -69,7 +97,12 @@ impl WindowHost {
             );
             // `make_page` installs the hooks: guarding `NSApplication` here would make the plain class before the engine's own.
             // shortcut: no consent epoch exists in the app yet, so the probe reports with an empty one.
-            let paint_probe = hooks.paint_probe(controllers, emit, String::new);
+            let paint_emit = emit.clone();
+            let paint_probe = hooks.paint_probe(
+                controllers,
+                move |name, data| paint_emit(name, data),
+                String::new,
+            );
             paint_probe.watch();
             Self {
                 chrome,
@@ -77,10 +110,16 @@ impl WindowHost {
                 main: RefCell::default(),
                 hooks,
                 paint_probe,
+                background,
+                emit,
                 pages: RefCell::default(),
                 launch_attach_loading: Cell::default(),
+                profile_area: RefCell::default(),
             }
-        })
+        });
+        // `ArdiaFocusState.mm:216` starts the hover watch with the focus watch.
+        watch_hover(Rc::new(Hover(Rc::downgrade(&host))));
+        host
     }
 
     /// The chrome root of `window`. The app's Rune strip has no chrome root; its surface lives in the host view.
@@ -205,9 +244,21 @@ impl WindowHost {
         self.chrome.strips()
     }
 
-    /// Record the browser window: it opens popups and is the scope of strip commands.
+    /// Record the browser window: it opens popups and is the scope of strip commands. Its sidebar gets the profile
+    /// swipe area with its pager.
     pub fn set_main(&self, window: Option<Retained<Window>>) {
+        if let (Some(window), Some(mtm)) = (&window, MainThreadMarker::new()) {
+            *self.profile_area.borrow_mut() = Some(profile_swipe::add(mtm, window));
+        }
         *self.main.borrow_mut() = window;
+    }
+
+    /// Configures the profile pager of the browser window again; call when a data profile loads, as that changes
+    /// the profile order.
+    pub fn profiles_changed(&self) {
+        if let (Some(area), Some(window)) = (&*self.profile_area.borrow(), self.main()) {
+            profile_swipe::configure(area, &window);
+        }
     }
 
     /// The browser window, once the launch recorded it.
@@ -262,5 +313,60 @@ impl WindowHost {
         self.strips()
             .borrow_mut()
             .command(number, command, &scopes, &mut registry)
+    }
+}
+
+/// The `HoverHost` of the app: the browser window host's windows, focus state and events.
+struct Hover(std::rc::Weak<WindowHost>);
+
+impl HoverHost for Hover {
+    fn background(&self) -> bool {
+        self.0.upgrade().is_some_and(|host| host.background)
+    }
+
+    /// Ria's hidden content-blocker pages are engine tabs without a window.
+    fn is_hidden_page_window(&self, _: &NSWindow) -> bool {
+        false
+    }
+
+    fn window_role(&self, window: &NSWindow) -> Option<WindowRole> {
+        let host = self.0.upgrade()?;
+        if host.root_view(window).is_some() {
+            return Some(WindowRole::Browser);
+        }
+        let controller = host.chrome.controllers().for_window(window)?;
+        Some(if controller.utility() || controller.core.internal() {
+            WindowRole::Internal
+        } else {
+            WindowRole::Panel
+        })
+    }
+
+    fn root(&self, window: &NSWindow) -> Option<Retained<NSView>> {
+        self.0.upgrade()?.root_view(window)
+    }
+
+    fn note_focus_change(&self, change: &str, window: Option<&NSWindow>) {
+        if let Some(host) = self.0.upgrade() {
+            host.chrome.focus().record(change, window);
+        }
+    }
+
+    fn describe_focus_window(&self, window: Option<&NSWindow>) -> String {
+        self.0.upgrade().map_or_else(
+            || "none".into(),
+            |host| host.chrome.focus().describe(window),
+        )
+    }
+
+    /// shortcut: no consent epoch exists in the app yet, as for the paint probe.
+    fn consent_epoch(&self) -> String {
+        String::new()
+    }
+
+    fn emit(&self, name: &str, data: Value) {
+        if let Some(host) = self.0.upgrade() {
+            (host.emit)(name, data);
+        }
     }
 }

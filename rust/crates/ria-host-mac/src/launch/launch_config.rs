@@ -93,6 +93,7 @@ const APP_TEST_KEYS: &[&str] = &[
     "officialPin",
     "applePasswordsPanel",
     "systemPanelRace",
+    "freezeWatchActive",
 ];
 const COMMA_KEYS: &[&str] = &[
     "chromiumSwitches",

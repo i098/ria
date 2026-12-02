@@ -14,6 +14,7 @@ mod open_urls;
 mod page_swipe;
 mod platform;
 mod profile;
+pub mod profile_swipe;
 pub mod saved_document;
 pub mod saved_session;
 pub mod script_input;

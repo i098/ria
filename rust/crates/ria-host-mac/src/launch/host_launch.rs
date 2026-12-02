@@ -103,6 +103,11 @@ fn run_in_pool(mtm: MainThreadMarker, observer: Observer, register: Register) ->
     let sequence = Rc::new(LaunchSequence::default());
     let state = State::new();
     let emit_observer = observer.clone();
+    WindowHost::start_freeze_watch(
+        mtm,
+        config.data_directory().to_owned(),
+        config.test_flag("freezeWatchActive"),
+    );
     let host = WindowHost::new(mtm, state.clone(), config.background, move |topic, data| {
         emit_observer(LaunchEvent::Emit {
             topic: topic.to_owned(),
@@ -426,7 +431,14 @@ impl Runtime {
 impl Hooks for Runtime {
     fn engine_started(&self) {
         let observer = self.observer.clone();
+        let host = Rc::downgrade(&self.host);
         SystemSignals::start(Rc::new(move |topic, data| {
+            // `profiles.loaded` changes the profile order of the profile pager (`usePagerNativeConfig`).
+            if topic == "profiles.loaded"
+                && let Some(host) = host.upgrade()
+            {
+                host.profiles_changed();
+            }
             observer(LaunchEvent::Emit {
                 topic: topic.to_owned(),
                 data,
