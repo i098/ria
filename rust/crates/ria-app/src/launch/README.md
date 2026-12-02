@@ -78,6 +78,7 @@ Set `RIA_LIVE_SHOT` to a folder with `RIA_OPEN` to write a picture of that scree
 Set `RIA_SCRIPT` to steps separated by `;` to add data the way a user does, 3 seconds apart, for example `RIA_SCRIPT='bookmark=https://www.rust-lang.org/;open=https://example.com/;setting=separateDownloadFolders=true;quit'`.
 `bookmark=<url>` adds the link to the end of the bookmarks bar, `open=<url>` loads the URL in the first tab (a page adds a history visit, a file starts a download), `setting=<key>=<value>` changes a setting by its `session.json` key, `wait=<ms>` waits longer, and `quit` quits so that the stores save.
 `type=<text>` types the text into the Search Tabs field when `RIA_OPEN=search-tabs` shows it, else into the command bar, which opens first. `newtab` opens a new tab, `close` closes the first tab (Search Tabs lists it under Recently Closed), and `shot=<name>` writes `<name>.png` of the browser window to the `RIA_LIVE_SHOT` folder.
+`profile=<name>` loads the engine profile `name` (the engine makes its `Profile <name>` folder when it is new), `deleteprofile=<name>` deletes the data of that profile, and `releaseprofile=<name>` releases it from the engine; the log shows each result.
 For example, `RIA_OPEN=search-tabs RIA_LIVE_SHOT=/tmp/shots RIA_SCRIPT='open=https://www.rust-lang.org/;newtab;close;type=rust;shot=typed'` pictures typed Search Tabs results with the closed tab.
 Relaunch with the same `RIA_DATA_DIR`, `RIA_OPEN` and `RIA_LIVE_SHOT` to take a picture of the kept data.
 
