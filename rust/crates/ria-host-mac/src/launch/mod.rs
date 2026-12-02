@@ -11,6 +11,7 @@ pub mod launch_sequence;
 mod main_menu;
 mod open_shot;
 mod open_urls;
+mod page_swipe;
 mod platform;
 mod profile;
 pub mod saved_document;

@@ -129,6 +129,7 @@ impl WindowHost {
             self.chrome.tab_registry(),
             created,
         );
+        super::page_swipe::add(mtm, &page, tab);
         let mut pages = self.pages.borrow_mut();
         pages.retain(|page| !page.tab_closed());
         pages.push(page.clone());
@@ -152,6 +153,7 @@ impl WindowHost {
         if let Some(page) = page {
             page.show_held_page_after_load();
             page.focus_after_load();
+            super::page_swipe::refresh(&page, tab);
         }
     }
 
