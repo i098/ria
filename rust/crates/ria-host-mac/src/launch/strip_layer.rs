@@ -260,13 +260,14 @@ fn record_closed(closed: &mut Vec<Row>, previous: &[Row], rows: &[Row]) {
 }
 
 pub(super) type ScriptTarget = (Weak<Surface<ChromeState>>, Option<Retained<NSWindow>>);
+/// The Rune layers and the window of one browser window.
+type Browser = (Weak<Surface<ChromeState>>, objc2::rc::Weak<NSWindow>);
 
 thread_local! {
     /// The Rune layers and the window of the first browser window, for `script_input`.
     pub(super) static SCRIPTED: RefCell<ScriptTarget> = const { RefCell::new((Weak::new(), None)) };
     /// The Rune layers and the window of each browser window, for the capsule of a native swipe.
-    static BROWSERS: RefCell<Vec<(Weak<Surface<ChromeState>>, objc2::rc::Weak<NSWindow>)>> =
-        const { RefCell::new(Vec::new()) };
+    static BROWSERS: RefCell<Vec<Browser>> = const { RefCell::new(Vec::new()) };
 }
 
 /// Keeps the layers of the first browser window that opens for `script_input`, and of each one for
