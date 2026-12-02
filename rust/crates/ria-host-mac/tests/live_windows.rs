@@ -1207,7 +1207,7 @@ mod mac {
         page.attach_tab(attached.clone(), "detach".into(), &registry, false);
         assert!(registry.borrow().view_for_tab(&attached).is_some());
         let (view, held) = (page.clone(), registry.clone());
-        controllers.on_tab_removed(move |tab| {
+        controllers.on_tab_removed(move |_, tab| {
             if view.shows_tab(tab) {
                 let registry = held.clone();
                 view.tab_removed_from_window(move |view| view.detach(&registry));

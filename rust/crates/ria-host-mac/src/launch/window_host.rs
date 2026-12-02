@@ -56,9 +56,9 @@ impl WindowHost {
         let popups = Popups::new(mtm, background, chrome.strips().clone());
         Rc::new_cyclic(|this: &std::rc::Weak<Self>| {
             let removed = this.clone();
-            controllers.on_tab_removed(move |tab| {
+            controllers.on_tab_removed(move |window, tab| {
                 if let Some(host) = removed.upgrade() {
-                    host.tab_removed(tab);
+                    host.tab_removed(window, tab);
                 }
             });
             let weak = this.clone();
@@ -155,9 +155,13 @@ impl WindowHost {
         }
     }
 
-    /// `[[controller viewFor:tab] tabRemovedFromWindow:window]` (`ArdiaWindowController.mm:292`): the page view of a
-    /// tab that left its window and closed lets the tab go.
-    fn tab_removed(self: &Rc<Self>, tab: &Tab) {
+    /// `window:didRemoveTab:` (`ArdiaWindowController.mm:290-292`): the tab leaves its strip's active and pinned
+    /// records (`ArdiaTabStrip removed:fromWindow:`), and the page view of a tab that closed lets the tab go.
+    fn tab_removed(self: &Rc<Self>, window: &Window, tab: &Tab) {
+        let strip = tab
+            .profile()
+            .map_or(-1, |profile| window.chrome_window_id_for_profile(&profile));
+        self.strips().borrow_mut().removed(strip, tab);
         let page = self
             .pages
             .borrow()

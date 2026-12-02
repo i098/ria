@@ -54,7 +54,7 @@ pub struct Controller {
     show_inactive: Cell<bool>,
 }
 
-type TabRemoved = Box<dyn Fn(&Tab)>;
+type TabRemoved = Box<dyn Fn(&Window, &Tab)>;
 
 pub struct Controllers {
     mtm: MainThreadMarker,
@@ -63,7 +63,8 @@ pub struct Controllers {
     windows: RefCell<HashMap<*const NSWindow, Rc<Controller>>>,
     keys: ReservedKeys,
     should_close: Box<dyn Fn(&NSWindow) -> bool>,
-    /// `[[self viewFor:tab] tabRemovedFromWindow:]`: the page host that holds the tab registry answers it.
+    /// `ArdiaTabStrip removed:fromWindow:` and `[[self viewFor:tab] tabRemovedFromWindow:]`: the page host that holds
+    /// the strips and the tab registry answers them.
     tab_removed: RefCell<Option<TabRemoved>>,
 }
 
@@ -86,7 +87,7 @@ impl Controllers {
     }
 
     /// Install what runs when a tab leaves a controlled window.
-    pub fn on_tab_removed(&self, removed: impl Fn(&Tab) + 'static) {
+    pub fn on_tab_removed(&self, removed: impl Fn(&Window, &Tab) + 'static) {
         *self.tab_removed.borrow_mut() = Some(Box::new(removed));
     }
 
@@ -388,12 +389,12 @@ define_class!(
         }
 
         #[unsafe(method(window:didRemoveTab:))]
-        fn removed_tab(&self, _window: &Window, tab: &Tab) {
+        fn removed_tab(&self, window: &Window, tab: &Tab) {
             if let Some(controller) = self.ivars().0.upgrade() {
                 if let Some(owner) = controller.owner.upgrade()
                     && let Some(removed) = owner.tab_removed.borrow().as_ref()
                 {
-                    removed(tab);
+                    removed(window, tab);
                 }
                 controller.tab_removed(tab);
             }
