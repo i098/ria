@@ -103,15 +103,7 @@ fn parse(text: &str) -> Vec<Step> {
                     .iter()
                     .find(|(known, _)| *known == key)
                     .map(|&(_, kind)| Step::Profile(kind, name.to_owned())),
-                None => [
-                    ("newtab", Step::NewTab),
-                    ("close", Step::Close),
-                    ("probes", Step::Probe(Probe::Lines)),
-                    ("quit", Step::Quit),
-                ]
-                .into_iter()
-                .find(|(known, _)| *known == step)
-                .map(|(_, bare)| bare),
+                None => bare_step(step),
             };
             if parsed.is_none() {
                 eprintln!("[ria] script: unknown step {step:?}");
@@ -119,6 +111,16 @@ fn parse(text: &str) -> Vec<Step> {
             parsed
         })
         .collect()
+}
+
+fn bare_step(step: &str) -> Option<Step> {
+    Some(match step {
+        "newtab" => Step::NewTab,
+        "close" => Step::Close,
+        "probes" => Step::Probe(Probe::Lines),
+        "quit" => Step::Quit,
+        _ => return None,
+    })
 }
 
 /// Run the steps of `RIA_SCRIPT`, when it is set, on the first tab of the first browser window.
@@ -161,17 +163,7 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, host: Weak<WindowHost>, delay:
                 tab.load_url(&NSString::from_str(&url), true);
                 GAP
             }
-            Step::Setting(key, value) => {
-                update_placeholder_settings(|settings| {
-                    let mut fields = serde_json::to_value(&*settings).unwrap_or_default();
-                    fields[&key] = value;
-                    match serde_json::from_value(fields) {
-                        Ok(changed) => *settings = changed,
-                        Err(error) => eprintln!("[ria] script setting {key}: {error}"),
-                    }
-                });
-                GAP
-            }
+            Step::Setting(key, value) => update_setting(&key, value),
             Step::Type(text) => done(type_text(&text)),
             Step::NewTab => done(new_tab()),
             Step::Close => done(close_first_tab()),
@@ -185,6 +177,18 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, host: Weak<WindowHost>, delay:
         };
         next(steps, tab, host, delay);
     });
+}
+
+fn update_setting(key: &str, value: Value) -> Duration {
+    update_placeholder_settings(|settings| {
+        let mut fields = serde_json::to_value(&*settings).unwrap_or_default();
+        fields[key] = value;
+        match serde_json::from_value(fields) {
+            Ok(changed) => *settings = changed,
+            Err(error) => eprintln!("[ria] script setting {key}: {error}"),
+        }
+    });
+    GAP
 }
 
 /// The gap after a step; a step that found no window, field or tab is logged.
