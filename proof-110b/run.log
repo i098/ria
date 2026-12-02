@@ -1,0 +1,21 @@
+$ RIA_BACKGROUND=1 RIA_DATA_DIR=/tmp/ria-ui-110b/data RIA_LIVE_SHOT=/tmp/ria-ui-110b/shots RIA_SCRIPT="profile=Work;wait=2000;shot=created;releaseprofile=Work;deleteprofile=Work;wait=3000;shot=deleted;profile=Work;quit" Applications/Ria.app/Contents/MacOS/ria-app
+exit=0
+[ria] script Profile("Work")
+[ria] script profile "Work": loaded at Some("/private/tmp/ria-ui-110b/data/Chromium/Profile Work")
+[ria] script Wait(2s)
+[ria] script Shot("created")
+[ria] shot /tmp/ria-ui-110b/shots/created.png
+[ria] script ReleaseProfile("Work")
+[ria] script releaseprofile "Work": loaded now ["Work"]
+[ria] script DeleteProfile("Work")
+[ria] script deleteprofile "Work": left []
+[ria] script Wait(3s)
+[ria] script Shot("deleted")
+[ria] shot /tmp/ria-ui-110b/shots/deleted.png
+[ria] script Profile("Work")
+[ria] script profile "Work": loaded at None
+[ria] script Quit
+# data/Chromium "Profile *" folders, sampled each second:
+01:36:15 (none)
+01:36:26 Profile Work
+01:36:38 (none)
