@@ -40,7 +40,11 @@ impl AppData {
         let profile_dir = loaded.path().to_string();
         // The profile folder is `<data>/Chromium/<profile>`.
         if let Some(data_dir) = Path::new(&profile_dir).ancestors().nth(2) {
-            let id = profile.strip_prefix("Profile ").unwrap_or_default();
+            // A private window's profile keeps its session id (`incognito1@`), as `ArdiaHost.WithProfile` names it.
+            let id = match profile {
+                "Default" => "",
+                _ => profile.strip_prefix("Profile ").unwrap_or(profile),
+            };
             content_blocker::profile_loaded(id, loaded, data_dir.to_owned());
         }
         Self {

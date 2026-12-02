@@ -8,7 +8,9 @@ use std::rc::{Rc, Weak};
 
 use objc2::MainThreadMarker;
 use objc2::rc::Retained;
-use objc2_app_kit::{NSApplication, NSEvent};
+use objc2_app_kit::{
+    NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSApplication, NSEvent,
+};
 use objc2_foundation::NSString;
 use ria_engine::call::main_queue;
 use ria_ui::provider::Providers;
@@ -32,7 +34,7 @@ use super::open_urls::{self, Entry, Inbox};
 use super::platform;
 use super::saved_session::{self, BLANK_URL, SavedSession, StripTab};
 use super::startup;
-use super::strip_layer::{Row, StripLayer};
+use super::strip_layer::{LAUNCH_KEY, Row, StripLayer};
 use super::system_signals::{self, SystemSignals};
 use super::window_host::WindowHost;
 
@@ -129,6 +131,8 @@ fn run_in_pool(mtm: MainThreadMarker, observer: Observer, register: Register) ->
         inbox: Inbox::default(),
         reopening: Cell::new(false),
         failed: Cell::new(false),
+        private: RefCell::default(),
+        private_count: Cell::new(0),
     });
     let weak = Rc::downgrade(&runtime);
     let urls_weak = weak.clone();
@@ -184,6 +188,10 @@ struct Runtime {
     /// A window that a reopen asked for is not open yet.
     reopening: Cell<bool>,
     failed: Cell<bool>,
+    /// The private windows with their Rune strips. Drop them before the engine shuts down.
+    private: RefCell<Vec<(BrowserWindow, StripLayer)>>,
+    /// The number of private windows opened, for their session ids (`incognito<n>@<profile>`).
+    private_count: Cell<u32>,
 }
 
 impl Runtime {
@@ -318,6 +326,7 @@ impl Runtime {
             &self.host,
             window.core(),
             window.tab(),
+            LAUNCH_KEY,
             changed,
             save,
             providers,
@@ -328,13 +337,10 @@ impl Runtime {
                 if let Some(data) = &data {
                     data.on_redraw(strip.redraw());
                 }
-                let run = strip.menu_command();
-                // Quit runs here: the strip layer does not reach back into the launch module.
-                let run = Box::new(move |id: &str| match id {
-                    "std:quit:" => quit(),
-                    _ => run(id),
-                });
-                *self.menu.borrow_mut() = Some(menu::install(self.mtm, run));
+                *self.menu.borrow_mut() = Some(menu::install(
+                    self.mtm,
+                    self.menu_runner(strip.menu_command()),
+                ));
                 *self.strip.borrow_mut() = Some(strip);
             }
             Err(error) => eprintln!("[ria] tab strip layer: {error}"),
@@ -342,6 +348,98 @@ impl Runtime {
         *self.window.borrow_mut() = Some(window);
         (self.observer)(LaunchEvent::WindowHostReady(self.host.clone()));
         self.inbox.flush(|urls| self.deliver(urls));
+    }
+
+    /// What the main menu runs: Quit and New Incognito Window here, since the strip layer does not reach back into the
+    /// launch module; every other row in the strip layer.
+    fn menu_runner(&self, run: Box<dyn Fn(&str)>) -> Box<dyn Fn(&str)> {
+        let this = self.this.clone();
+        Box::new(move |id: &str| match id {
+            "std:quit:" => quit(),
+            "newIncognitoWindow" => {
+                if let Some(runtime) = this.upgrade() {
+                    runtime.open_private_window();
+                }
+            }
+            _ => run(id),
+        })
+    }
+
+    /// `commands.ts` `newIncognitoWindow`: `openWindow({ kind: "private" })` over the profile of the browser window.
+    /// The engine gives the off-the-record profile of that profile.
+    fn open_private_window(&self) {
+        let (Some(engine), Some(profile)) = (
+            Engine::shared(),
+            self.host.main().and_then(|window| window.active_profile()),
+        ) else {
+            return eprintln!("[ria] private window: no browser window");
+        };
+        let directory = profile.name().to_string();
+        let original = directory.strip_prefix("Profile ").unwrap_or_default();
+        self.private_count.set(self.private_count.get() + 1);
+        let name = format!("incognito{}@{original}", self.private_count.get());
+        let weak = self.this.clone();
+        engine.off_the_record_profile_for(&profile, move |private, error| {
+            let (weak, name) = (weak.clone(), name.clone());
+            later(move || {
+                let Some(runtime) = weak.upgrade().filter(|r| r.sequence.engine_running()) else {
+                    return;
+                };
+                match private.filter(|profile| !profile.destroyed()) {
+                    Some(profile) => runtime.private_ready(&profile, &name),
+                    None => eprintln!("[ria] private window: {}", error.unwrap_or_default()),
+                }
+            });
+        });
+    }
+
+    /// `WindowManager.open` with `incognito`: a dark window whose tabs keep nothing (no session save).
+    fn private_ready(&self, profile: &Profile, name: &str) {
+        let window = BrowserWindow::open(
+            profile,
+            BLANK_URL,
+            None,
+            true,
+            self.config.background,
+            &self.observer,
+            {
+                let host = self.host.clone();
+                Rc::new(move |tab: &Tab| host.tab_loaded(tab))
+            },
+        );
+        // SAFETY: an AppKit constant string.
+        let dark = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua });
+        window.core().window().setAppearance(dark.as_deref());
+        self.host.add_private(window.core());
+        let data = system_signals::current()
+            .map(|signals| AppData::new(signals.engine().clone(), name, profile));
+        let mut providers = Providers::default();
+        if let Some(data) = &data {
+            (self.register)(data, &mut providers);
+        }
+        let keep_nothing = Rc::new(|_: &[Row]| {});
+        match StripLayer::install(
+            &self.host,
+            window.core(),
+            window.tab(),
+            &format!("{LAUNCH_KEY}-{name}"),
+            keep_nothing.clone(),
+            keep_nothing,
+            providers,
+            None,
+            self.config.background,
+        ) {
+            Ok(strip) => {
+                if let Some(data) = &data {
+                    data.on_redraw(strip.redraw());
+                }
+                eprintln!("[ria] private window {name} opened");
+                let mut private = self.private.borrow_mut();
+                private.retain(|(window, _)| !window.closed());
+                private.push((window, strip));
+            }
+            Err(error) => eprintln!("[ria] private window strip layer: {error}"),
+        }
     }
 
     fn restore_strip(
@@ -455,6 +553,7 @@ impl Hooks for Runtime {
             strip.save_session(&self.host);
         }
         self.strip.borrow_mut().take();
+        self.private.borrow_mut().clear();
         self.host.drop_pages();
         (self.observer)(LaunchEvent::EngineWillShutDown);
     }

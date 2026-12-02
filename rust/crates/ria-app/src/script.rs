@@ -13,6 +13,8 @@
 //!   shows (`RIA_OPEN=search-tabs`), else the command bar, which opens first. The bar lists its suggestions.
 //! - `newtab`: open a new tab, as the New Tab button does.
 //! - `close`: close the first tab, as its close button does; Search Tabs lists it as recently closed.
+//! - `menu=<id>`: run the main menu row of command `<id>` (`newIncognitoWindow`), as a click on it does. The later
+//!   steps act on the window that the row opened.
 //! - `shot=<name>`: write `<name>.png` of the browser window to the `RIA_LIVE_SHOT` folder, offscreen.
 //! - `wait=<ms>`: wait longer before the next step.
 //! - `profile=<name>`: load the engine profile `name`, as `ArdiaHost.WithProfile` does; the engine makes its
@@ -42,7 +44,9 @@ use ria_host_mac::core::content_blocker;
 use ria_host_mac::diagnostics::ardia_hover_probe::{hover_probe_dev, hover_probe_line};
 use ria_host_mac::launch::host_launch::{after, quit};
 use ria_host_mac::launch::profile_swipe::pager_key;
-use ria_host_mac::launch::script_input::{close_first_tab, new_tab, shot, swipe, type_text};
+use ria_host_mac::launch::script_input::{
+    close_first_tab, menu_command, new_tab, shot, swipe, type_text,
+};
 use ria_host_mac::launch::system_signals;
 use ria_host_mac::launch::window_host::WindowHost;
 use ria_host_mac::swipe::pager::Pager;
@@ -69,6 +73,7 @@ enum Step {
     /// Whether the swipe goes back, and whether it runs over the sidebar (the profile pager) or the page.
     Swipe(bool, bool),
     Probe(Probe),
+    Menu(String),
     Quit,
 }
 
@@ -88,6 +93,7 @@ fn parse(text: &str) -> Vec<Step> {
                 Some(("type", text)) => Some(Step::Type(text.to_owned())),
                 Some(("shot", name)) => Some(Step::Shot(name.to_owned())),
                 Some(("wait", ms)) => ms.parse().ok().map(Duration::from_millis).map(Step::Wait),
+                Some(("menu", id)) => Some(Step::Menu(id.to_owned())),
                 Some(("swipe", way)) => swipe_step(way),
                 Some(("stall", ms)) => ms
                     .parse()
@@ -174,6 +180,7 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, host: Weak<WindowHost>, delay:
             Step::Profile(kind, name) => done(profile_step(name, kind)),
             Step::Swipe(back, sidebar) => done(swipe(back, sidebar)),
             Step::Probe(probe) => done(host.upgrade().is_some_and(|host| probe.run(&host))),
+            Step::Menu(id) => done(menu_command(&id)),
             Step::Quit => return quit(),
         };
         next(steps, tab, host, delay);
@@ -342,7 +349,8 @@ mod tests {
             "bookmark=https://a.test/x?q=1; open=https://b.test ;setting=searchEngine=\"bing\";\
              setting=restoreSession=false;setting=searchEngine=duckduckgo;type=rust book;newtab;close;\
              shot=typed;wait=500;nope=1;profile=Work;deleteprofile=Work;releaseprofile=Home;swipe=back;\
-             swipe=forward;swipe=up;swipe=sidebar-forward;stall=600;probes;hide=:127.0.0.1##h1;restore=incognito1@:127.0.0.1##[id=a];quit;",
+             swipe=forward;swipe=up;swipe=sidebar-forward;stall=600;probes;hide=:127.0.0.1##h1;restore=incognito1@:127.0.0.1##[id=a];\
+             menu=newIncognitoWindow;quit;",
         );
         assert_eq!(
             steps,
@@ -367,6 +375,7 @@ mod tests {
                 Step::Probe(Probe::Lines),
                 Step::Profile(ProfileStep::Hide, ":127.0.0.1##h1".into()),
                 Step::Profile(ProfileStep::Restore, "incognito1@:127.0.0.1##[id=a]".into()),
+                Step::Menu("newIncognitoWindow".into()),
                 Step::Quit,
             ]
         );

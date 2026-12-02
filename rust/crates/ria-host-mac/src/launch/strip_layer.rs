@@ -919,13 +919,14 @@ fn menu_runner(
 }
 
 impl StripLayer {
-    /// Key the launch tab, host the Rune layers in the window, and show the page inside them. The screens read
-    /// `providers`. `open` is the route of `RIA_OPEN`: it shows over the page, or in a window of its own.
+    /// Key the launch tab as `key`, host the Rune layers in the window, and show the page inside them. The screens
+    /// read `providers`. `open` is the route of `RIA_OPEN`: it shows over the page, or in a window of its own.
     #[allow(clippy::too_many_arguments)]
     pub(super) fn install(
         host: &Rc<WindowHost>,
         core: &Window,
         tab: &Tab,
+        key: &str,
         changed: ChangedFn,
         save: ChangedFn,
         providers: Providers,
@@ -934,13 +935,13 @@ impl StripLayer {
     ) -> Result<Self, String> {
         let profile = core.active_profile().ok_or("the window has no profile")?;
         let page = host
-            .page_for(tab, LAUNCH_KEY)
+            .page_for(tab, key)
             .ok_or("the launch tab has no view")?;
         let state = Rc::new(RefCell::new(StripState {
             strip: core.chrome_window_id_for_profile(&profile),
             changed: Some(changed),
             save: Some(save),
-            want_active: Some(LAUNCH_KEY.to_owned()),
+            want_active: Some(key.to_owned()),
             ..StripState::default()
         }));
         let queue = ActionQueue::new();

@@ -42,6 +42,8 @@ pub struct WindowHost {
     chrome: ChromeWindowHost,
     popups: Rc<Popups>,
     main: RefCell<Option<Retained<Window>>>,
+    /// The private windows (`newIncognitoWindow`); their Rune surfaces live in their host views too.
+    private: RefCell<Vec<objc2::rc::Weak<Window>>>,
     hooks: Rc<PageHooks>,
     paint_probe: Rc<PaintProbe>,
     background: bool,
@@ -108,6 +110,7 @@ impl WindowHost {
                 chrome,
                 popups,
                 main: RefCell::default(),
+                private: RefCell::default(),
                 hooks,
                 paint_probe,
                 background,
@@ -127,12 +130,16 @@ impl WindowHost {
         if let Some(root) = self.chrome.root_view(window) {
             return Some(root);
         }
-        let core = self.main()?;
-        if std::ptr::eq(&*core.window(), window) {
-            Some(core.host_view())
-        } else {
-            None
-        }
+        self.main()
+            .into_iter()
+            .chain(
+                self.private
+                    .borrow()
+                    .iter()
+                    .filter_map(objc2::rc::Weak::load),
+            )
+            .find(|core| std::ptr::eq(&*core.window(), window))
+            .map(|core| core.host_view())
     }
 
     pub fn hooks(&self) -> &Rc<PageHooks> {
@@ -264,6 +271,13 @@ impl WindowHost {
     /// The browser window, once the launch recorded it.
     pub fn main(&self) -> Option<Retained<Window>> {
         self.main.borrow().clone()
+    }
+
+    /// Record a private window, so its pages find the host view of its Rune surface.
+    pub fn add_private(&self, window: &Window) {
+        let mut private = self.private.borrow_mut();
+        private.retain(|core| core.load().is_some());
+        private.push(objc2::rc::Weak::from(window));
     }
 
     /// `ardia_host::PopupWindowForChromeBrowser`.
