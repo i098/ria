@@ -1171,6 +1171,22 @@ mod mac {
         assert!(standalone.core.internal());
         assert!(Rc::ptr_eq(&standalone, &controllers.standalone(profile)));
         assert_eq!(controllers.all().len(), 4);
+        assert!(!normal.app_changing());
+        normal.host_changes.set(1);
+        assert!(normal.app_changing());
+        normal.host_changes.set(0);
+        let closing = normal
+            .core
+            .open_tab(ns_string!("about:blank"), profile, false);
+        normal.note_closing(&closing);
+        assert!(normal.app_changing());
+        let started = Instant::now();
+        wait_for("noteClosing did not end after 3 s", || {
+            !normal.app_changing()
+        });
+        assert!(started.elapsed() >= Duration::from_secs(3));
+        closing.close_now();
+        assert!(!chrome.shows_inactive());
 
         let window = normal.core.window();
         let lights = normal.traffic_lights.as_ref().unwrap();

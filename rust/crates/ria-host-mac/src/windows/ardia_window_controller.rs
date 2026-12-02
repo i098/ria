@@ -25,6 +25,7 @@ use super::ardia_window_full_screen::FullScreen;
 use crate::core::bindings::{Profile, Tab, Window};
 
 const CHROME_CLAIM: Duration = Duration::from_secs(20);
+const CLOSING_HOLD: Duration = Duration::from_secs(3);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum WindowKind {
@@ -46,6 +47,10 @@ pub struct Controller {
     owner: Weak<Controllers>,
     _delegate: Retained<Delegate>,
     close_observer: Retained<AnyObject>,
+    /// `hostChanges`: how many app moves of tabs in this window are running.
+    pub host_changes: Cell<isize>,
+    closing: RefCell<Vec<ObjcWeak<Tab>>>,
+    show_inactive: Cell<bool>,
 }
 
 pub struct Controllers {
@@ -212,6 +217,9 @@ impl Controllers {
                 owner: Rc::downgrade(self),
                 _delegate: delegate,
                 close_observer,
+                host_changes: Cell::new(0),
+                closing: RefCell::default(),
+                show_inactive: Cell::new(false),
             }
         });
         self.windows.borrow_mut().insert(key, controller.clone());
@@ -252,6 +260,33 @@ impl Controller {
         } else {
             KeyContext::Windowed
         }
+    }
+
+    /// `showRequestedActive:` answer: Chrome asked to show the window without focus.
+    pub fn shows_inactive(&self) -> bool {
+        self.show_inactive.get()
+    }
+
+    /// `-noteClosing:`: the app closes `tab`; for 3 s the window counts as changing.
+    pub fn note_closing(self: &Rc<Self>, tab: &Tab) {
+        self.closing.borrow_mut().push(ObjcWeak::from(tab));
+        let (weak, tab) = (Rc::downgrade(self), ObjcWeak::from(tab));
+        main_queue::after(
+            CLOSING_HOLD,
+            Box::new(move || {
+                if let (Some(controller), Some(tab)) = (weak.upgrade(), tab.load()) {
+                    controller
+                        .closing
+                        .borrow_mut()
+                        .retain(|item| item.load().is_some_and(|item| item != tab));
+                }
+            }),
+        );
+    }
+
+    /// `-appChanging`: the app moves tabs in this window (`hostChanges`) or closes one.
+    pub fn app_changing(&self) -> bool {
+        self.host_changes.get() > 0 || self.closing.borrow().iter().any(|tab| tab.load().is_some())
     }
 }
 
@@ -294,6 +329,15 @@ define_class!(
             self.ivars().0.upgrade().is_some_and(|controller| controller.owner.upgrade().is_some_and(|owner| {
                 owner.keys.perform(&NSApplication::sharedApplication(controller.mtm), event, controller.key_context())
             }))
+        }
+
+        #[unsafe(method(window:showRequestedActive:))]
+        fn show_requested_active(&self, _window: &Window, active: bool) {
+            if let Some(controller) = self.ivars().0.upgrade()
+                && controller.kind() == WindowKind::AwaitingApp
+            {
+                controller.show_inactive.set(!active);
+            }
         }
 
         #[unsafe(method(window:handleKeyEvent:))]
