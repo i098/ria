@@ -27,7 +27,6 @@ use std::time::Duration;
 
 use objc2::rc::Retained;
 use objc2_foundation::NSString;
-use ria_engine::domains::data::host::CoreProfile;
 use ria_engine::domains::data::navigation_downloads::NavigationDownloads;
 use ria_host_mac::core::bindings::{Engine, Tab};
 use ria_host_mac::launch::host_launch::{after, quit};
