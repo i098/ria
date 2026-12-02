@@ -1,0 +1,22 @@
+[ardiacore] engine started (Chromium 158.0.8127.36)
+[ardiacore] no profile named "Default": that's a Chromium folder name, not a profile
+[23081:14356103:1202/020417.442774:ERROR:base/mac/process_requirement.cc:159] Unable to derive validation category for current process. Signature validation of current process failed: Error Domain=NSOSStatusErrorDomain Code=-67030 "(null)" (-67030)
+[ria] script Open("http://127.0.0.1:8766/")
+[ria] script Open("http://127.0.0.1:8766/two.html")
+[ria] script Shot("1-two")
+[ria] shot /tmp/ria-101b-run/shots/1-two.png
+[ria] script Swipe(true)
+[ria] script swipe back=true hooks=true trace={"where":{"hit":"RenderWidgetHostViewCocoa","target":false,"window":98940,"systemSwipeEnabled":true},"startNs":522523830927541,"events":[{"phase":"began","time":522523.831450291,"atMs":0.514084,"lateMs":0.0,"nsPhase":1,"nsMomentumPhase":0,"scrollingDeltaX":0.0,"scrollingDeltaY":0.0,"dispatch":"app","monitorEntered":false,"monitorSwallowed":null,"seq":0,"state":0,"targetWindow":0},{"phase":"changed","time":522523.851525458,"atMs":20.587,"lateMs":0.0,"nsPhase":4,"nsMomentumPhase":0,"scrollingDeltaX":30.0,"scrollingDeltaY":0.0,"dispatch":"app","monitorEntered":false,"monitorSwallowed":null,"seq":0,"state":0,"targetWindow":0},{"phase":"changed","time":522523.869181083,"atMs":38.243542,"lateMs":0.0,"nsPhase":4,"nsMomentumPhase":0,"scrollingDeltaX":30.0,"scrollingDeltaY":0.0,"dispatch":"app","monitorEntered":false,"monitorSwallowed":null,"seq":0,"state":0,"targetWindow":0},{"phase":"ended","time":522523.890737666,"atMs":59.799834,"lateMs":0.0,"nsPhase":8,"nsMomentumPhase":0,"scrollingDeltaX":0.0,"scrollingDeltaY":0.0,"dispatch":"app","monitorEntered":false,"monitorSwallowed":null,"seq":0,"state":0,"targetWindow":0}],"acks":[],"responder":{"takesSwipes":false,"valid":{"checkSpelling:":true,"showGuessPanel:":true,"toggleContinuousSpellChecking:":true,"toggleGrammarChecking:":true,"startSpeaking:":true,"stopSpeaking:":false}}}
+[ria] script Wait(2s)
+[ria] script Shot("2-after-back")
+[ria] shot /tmp/ria-101b-run/shots/2-after-back.png
+[23081:14355327:1202/020434.080861:ERROR:chrome/browser/ui/views/user_education/impl/browser_user_education_interface_impl.cc:186] Attempting to show IPH IPH_SideBySideTabSwitchFeature before browser initialization; IPH will not be shown.
+[23081:14355327:1202/020434.586116:ERROR:chrome/browser/ui/views/user_education/impl/browser_user_education_interface_impl.cc:186] Attempting to show IPH IPH_SideBySideTabSwitchFeature before browser initialization; IPH will not be shown.
+[23081:14355327:1202/020435.596196:ERROR:chrome/browser/ui/views/user_education/impl/browser_user_education_interface_impl.cc:186] Attempting to show IPH IPH_SideBySideTabSwitchFeature before browser initialization; IPH will not be shown.
+[ria] script Swipe(false)
+[ria] script swipe back=false hooks=true trace={"where":{"hit":"RenderWidgetHostViewCocoa","target":false,"window":98940,"systemSwipeEnabled":true},"startNs":522532417550333,"events":[{"phase":"began","time":522532.417703375,"atMs":0.147875,"lateMs":0.0,"nsPhase":1,"nsMomentumPhase":0,"scrollingDeltaX":0.0,"scrollingDeltaY":0.0,"dispatch":"app","monitorEntered":false,"monitorSwallowed":null,"seq":0,"state":0,"targetWindow":0},{"phase":"changed","time":522532.437621166,"atMs":20.063625,"lateMs":0.0,"nsPhase":4,"nsMomentumPhase":0,"scrollingDeltaX":-30.0,"scrollingDeltaY":0.0,"dispatch":"app","monitorEntered":false,"monitorSwallowed":null,"seq":0,"state":0,"targetWindow":0},{"phase":"changed","time":522532.456154416,"atMs":38.597833,"lateMs":0.0,"nsPhase":4,"nsMomentumPhase":0,"scrollingDeltaX":-30.0,"scrollingDeltaY":0.0,"dispatch":"app","monitorEntered":false,"monitorSwallowed":null,"seq":0,"state":0,"targetWindow":0},{"phase":"ended","time":522532.476413916,"atMs":58.856708,"lateMs":0.0,"nsPhase":8,"nsMomentumPhase":0,"scrollingDeltaX":0.0,"scrollingDeltaY":0.0,"dispatch":"app","monitorEntered":false,"monitorSwallowed":null,"seq":0,"state":0,"targetWindow":0}],"acks":[],"responder":{"takesSwipes":false,"valid":{"checkSpelling:":true,"showGuessPanel:":true,"toggleContinuousSpellChecking:":true,"toggleGrammarChecking:":true,"startSpeaking:":true,"stopSpeaking:":false}}}
+[ria] script Wait(2s)
+[ria] script Shot("3-after-forward")
+[ria] shot /tmp/ria-101b-run/shots/3-after-forward.png
+[ria] script Wait(20s)
+[ria] script Quit
