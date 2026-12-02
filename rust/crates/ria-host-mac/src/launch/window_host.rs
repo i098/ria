@@ -251,6 +251,10 @@ impl WindowHost {
         self.chrome.strips()
     }
 
+    pub(super) fn prune_closed_pages(&self) {
+        self.pages.borrow_mut().retain(|page| !page.tab_closed());
+    }
+
     /// Record the browser window: it opens popups and is the scope of strip commands. Its sidebar gets the profile
     /// swipe area with its pager.
     pub fn set_main(&self, window: Option<Retained<Window>>) {
@@ -305,6 +309,12 @@ impl WindowHost {
             .borrow()
             .iter()
             .cloned()
+            .chain(
+                self.private
+                    .borrow()
+                    .iter()
+                    .filter_map(objc2::rc::Weak::load),
+            )
             .chain(self.popups.windows())
             .filter_map(|window| {
                 let profile = window.active_profile()?;

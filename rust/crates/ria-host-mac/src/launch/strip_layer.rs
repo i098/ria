@@ -172,6 +172,7 @@ struct Nav {
 #[derive(Default)]
 pub struct StripState {
     strip: i32,
+    window: Option<objc2::rc::Weak<Window>>,
     pub(super) rows: Vec<Row>,
     send: Option<Box<dyn Fn(Action)>>,
     /// A press changed the active mark since the last read; the next read reports it.
@@ -779,8 +780,7 @@ fn mark_active(previous: &[Row], next: &mut [Row]) {
 }
 
 /// Read the rows of the browser window. A tab without a strip key gets one. Return None when the window has no profile.
-fn read_rows(host: &WindowHost, previous: &[Row]) -> Option<Vec<Row>> {
-    let window = host.main()?;
+fn read_rows(host: &WindowHost, window: &Window, previous: &[Row]) -> Option<Vec<Row>> {
     let profile = window.active_profile()?;
     let strips = host.strips().borrow();
     let mut rows = Vec::new();
@@ -939,6 +939,7 @@ impl StripLayer {
             .ok_or("the launch tab has no view")?;
         let state = Rc::new(RefCell::new(StripState {
             strip: core.chrome_window_id_for_profile(&profile),
+            window: Some(objc2::rc::Weak::from(core)),
             changed: Some(changed),
             save: Some(save),
             want_active: Some(key.to_owned()),
@@ -1000,6 +1001,20 @@ impl StripLayer {
             utility,
             state,
             menu,
+        })
+    }
+
+    pub(super) fn set_script_target(&self, window: Retained<NSWindow>) {
+        SCRIPTED.with_borrow_mut(|target| *target = (Rc::downgrade(&self.surface), Some(window)));
+    }
+
+    pub(super) fn clear_script_target(&self) -> bool {
+        SCRIPTED.with_borrow_mut(|target| {
+            if target.0.as_ptr() != Rc::as_ptr(&self.surface) {
+                return false;
+            }
+            *target = (Weak::new(), None);
+            true
         })
     }
 
@@ -1081,15 +1096,16 @@ fn round_page(view: &NSView) {
 
 /// Read the tab list again and redraw when it changed. Stop when the layer is gone.
 fn refresh(host: &WindowHost, surface: &Surface<ChromeState>, state: &Shared) {
-    let (previous, touched, want) = {
+    let (window, previous, touched, want) = {
         let mut state = state.borrow_mut();
         (
+            state.window.as_ref().and_then(objc2::rc::Weak::load),
             state.rows.clone(),
             std::mem::take(&mut state.touched),
             state.want_active.clone(),
         )
     };
-    let Some(mut rows) = read_rows(host, &previous) else {
+    let Some(mut rows) = window.and_then(|window| read_rows(host, &window, &previous)) else {
         return;
     };
     if let Some(key) = want.filter(|key| rows.iter().any(|row| row.key == *key)) {
@@ -1280,7 +1296,12 @@ fn run(host: &WindowHost, state: &Shared, action: Action) {
         Action::Strip(StripAction::Close(key)) => {
             // `closeTab` (`state/browser/actions.ts:73-77`): closing the last tab closes its window.
             if rows.len() < 2 {
-                if let Some(window) = host.main() {
+                let window = state
+                    .borrow()
+                    .window
+                    .as_ref()
+                    .and_then(objc2::rc::Weak::load);
+                if let Some(window) = window {
                     window.close();
                 }
                 return;
@@ -1303,7 +1324,12 @@ fn run(host: &WindowHost, state: &Shared, action: Action) {
             tab.close();
         }
         Action::Tab(TabAction::NewTab) => {
-            let Some(window) = host.main() else {
+            let window = state
+                .borrow()
+                .window
+                .as_ref()
+                .and_then(objc2::rc::Weak::load);
+            let Some(window) = window else {
                 return;
             };
             let Some(profile) = window.active_profile() else {

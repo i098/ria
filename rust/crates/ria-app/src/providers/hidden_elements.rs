@@ -7,7 +7,7 @@
 //! Changes from Ardia:
 //! - The provider keeps the last read of `getHiddenElements` and reads again on each blocker change, because the
 //!   panel draws without waiting; Ardia awaits the read when the panel opens.
-//! - The panel shows the rules of the window that opened last; a private window keys its own (`incognito1@`).
+//! - The normal window registers this shared provider. Private windows do not replace it.
 
 use std::cell::RefCell;
 use std::rc::Rc;

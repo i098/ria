@@ -7,6 +7,7 @@ use std::io;
 use std::rc::{Rc, Weak};
 
 use objc2::MainThreadMarker;
+use objc2::Message;
 use objc2::rc::Retained;
 use objc2_app_kit::{
     NSAppearance, NSAppearanceCustomization, NSAppearanceNameDarkAqua, NSApplication, NSEvent,
@@ -189,10 +190,12 @@ struct Runtime {
     reopening: Cell<bool>,
     failed: Cell<bool>,
     /// The private windows with their Rune strips. Drop them before the engine shuts down.
-    private: RefCell<Vec<(BrowserWindow, StripLayer)>>,
+    private: RefCell<Vec<PrivateWindow>>,
     /// The number of private windows opened, for their session ids (`incognito<n>@<profile>`).
     private_count: Cell<u32>,
 }
+
+type PrivateWindow = (BrowserWindow, StripLayer, Retained<Profile>);
 
 impl Runtime {
     fn open_initial_window(&self) {
@@ -293,6 +296,7 @@ impl Runtime {
                 let host = self.host.clone();
                 Rc::new(move |tab: &Tab| host.tab_loaded(tab))
             },
+            || {},
         );
         self.host.set_main(Some(window.core().clone()));
         self.restore_strip(&window, profile, &tabs, active);
@@ -395,6 +399,7 @@ impl Runtime {
 
     /// `WindowManager.open` with `incognito`: a dark window whose tabs keep nothing (no session save).
     fn private_ready(&self, profile: &Profile, name: &str) {
+        let weak = self.this.clone();
         let window = BrowserWindow::open(
             profile,
             BLANK_URL,
@@ -406,17 +411,19 @@ impl Runtime {
                 let host = self.host.clone();
                 Rc::new(move |tab: &Tab| host.tab_loaded(tab))
             },
+            move || {
+                let weak = weak.clone();
+                later(move || {
+                    if let Some(runtime) = weak.upgrade() {
+                        runtime.release_closed_private_windows();
+                    }
+                });
+            },
         );
         // SAFETY: an AppKit constant string.
         let dark = NSAppearance::appearanceNamed(unsafe { NSAppearanceNameDarkAqua });
         window.core().window().setAppearance(dark.as_deref());
         self.host.add_private(window.core());
-        let data = system_signals::current()
-            .map(|signals| AppData::new(signals.engine().clone(), name, profile));
-        let mut providers = Providers::default();
-        if let Some(data) = &data {
-            (self.register)(data, &mut providers);
-        }
         let keep_nothing = Rc::new(|_: &[Row]| {});
         match StripLayer::install(
             &self.host,
@@ -425,20 +432,50 @@ impl Runtime {
             &format!("{LAUNCH_KEY}-{name}"),
             keep_nothing.clone(),
             keep_nothing,
-            providers,
+            Providers::default(),
             None,
             self.config.background,
         ) {
             Ok(strip) => {
-                if let Some(data) = &data {
-                    data.on_redraw(strip.redraw());
+                if std::env::var_os("RIA_SCRIPT").is_some() {
+                    strip.set_script_target(window.core().window());
                 }
                 eprintln!("[ria] private window {name} opened");
-                let mut private = self.private.borrow_mut();
-                private.retain(|(window, _)| !window.closed());
-                private.push((window, strip));
+                self.private
+                    .borrow_mut()
+                    .push((window, strip, profile.retain()));
             }
-            Err(error) => eprintln!("[ria] private window strip layer: {error}"),
+            Err(error) => {
+                window.core().close();
+                eprintln!("[ria] private window strip layer: {error}");
+            }
+        }
+    }
+
+    fn release_closed_private_windows(&self) {
+        let mut private = self.private.borrow_mut();
+        while let Some(index) = private.iter().position(|(window, _, _)| window.closed()) {
+            let (window, strip, profile) = private.swap_remove(index);
+            if strip.clear_script_target()
+                && let Some((window, strip)) = self
+                    .window
+                    .borrow()
+                    .as_ref()
+                    .zip(self.strip.borrow().as_ref())
+                && !window.closed()
+            {
+                strip.set_script_target(window.core().window());
+            }
+            self.host.prune_closed_pages();
+            drop((window, strip));
+            if !private
+                .iter()
+                .any(|(_, _, other)| std::ptr::eq(&**other, &*profile))
+                && let Some(engine) = Engine::shared()
+            {
+                engine.release_profile(&profile);
+            }
+            eprintln!("[ria] released closed private window");
         }
     }
 
