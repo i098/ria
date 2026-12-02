@@ -18,11 +18,13 @@ use std::cell::RefCell;
 use std::rc::Rc;
 
 use objc2::rc::Retained;
-use objc2_foundation::NSString;
 use ria_engine::call::{ActionQueue, Engine as CallEngine, main_queue};
+use ria_engine::domains::data::host::{EventSink, ProfileLoadHooks};
+use ria_engine::domains::data::profiles::{ProfileRegistry, original_profile_name};
 use serde_json::Value;
 
-use crate::core::bindings::{Engine, Profile};
+use crate::core::bindings::Profile;
+use crate::core::profiles::{MacEngine, engine_profile};
 use crate::core::services::{Reply, ServiceHost, Services};
 use crate::tabs::ardia_page_hooks::set_field_timing;
 
@@ -37,32 +39,42 @@ pub fn current() -> Option<Rc<SystemSignals>> {
 
 type Emit = Rc<dyn Fn(&str, Value)>;
 
-/// What `ArdiaServices` reads from the rest of the host, for the app: one profile per directory name, no private
-/// profiles and no app tabs yet.
+/// `ArdiaEvents emit:data:` for the registry.
+struct Events(Emit);
+
+impl EventSink for Events {
+    fn emit(&self, name: &str, data: Value) {
+        (self.0)(name, data);
+    }
+}
+
+/// `WithProfile`'s load step (`ArdiaProfiles.mm`): a loaded data profile starts its download feed.
+struct LoadHooks;
+
+impl ProfileLoadHooks for LoadHooks {
+    fn profile_loaded(&self, name: &str) {
+        if let Some(signals) = current() {
+            signals.watch_downloads(name);
+        }
+    }
+}
+
+/// What `ArdiaServices` reads from the rest of the host, for the app: the profile registry; no app tabs yet.
 struct ProductHost {
     emit: Emit,
+    profiles: ProfileRegistry,
 }
 
 impl ServiceHost for ProductHost {
-    fn is_private(&self, _profile: &str) -> bool {
-        false
+    fn is_private(&self, profile: &str) -> bool {
+        self.profiles.is_private_profile(profile)
     }
     fn original_name(&self, profile: &str) -> String {
-        profile.to_owned()
+        original_profile_name(profile)
     }
     fn with_profile(&self, name: &str, done: Box<dyn FnOnce(Option<Retained<Profile>>)>) {
-        let Some(engine) = Engine::shared() else {
-            return done(None);
-        };
-        if name.is_empty() {
-            return done(Some(engine.default_profile()));
-        }
-        // The engine's completion is a `Fn`; `done` runs once.
-        let done = RefCell::new(Some(done));
-        engine.load_profile(&NSString::from_str(name), move |profile| {
-            if let Some(done) = done.take() {
-                done(profile);
-            }
+        self.profiles.with_profile(name, move |profile| {
+            done(profile.as_ref().and_then(engine_profile))
         });
     }
     fn emit(&self, topic: &str, data: Value) {
@@ -90,7 +102,9 @@ impl SystemSignals {
         });
         let engine = CallEngine::new(queue);
         engine.did_start();
-        let services = Services::new(engine, Rc::new(ProductHost { emit }));
+        let profiles = ProfileRegistry::new(Rc::new(MacEngine), Rc::new(Events(emit.clone())));
+        profiles.set_load_hooks(Rc::new(LoadHooks));
+        let services = Services::new(engine, Rc::new(ProductHost { emit, profiles }));
         services.watch_download_events();
         CURRENT.set(Some(Rc::new(Self { services })));
     }
