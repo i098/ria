@@ -303,13 +303,8 @@ impl Runtime {
                 eprintln!("[ria] could not save tabs: {error}");
             }
         });
-        let data = system_signals::current().map(|signals| {
-            AppData::new(
-                signals.engine().clone(),
-                directory_name,
-                profile.path().to_string(),
-            )
-        });
+        let data = system_signals::current()
+            .map(|signals| AppData::new(signals.engine().clone(), directory_name, profile));
         let mut providers = Providers::default();
         if let Some(data) = &data {
             (self.register)(data, &mut providers);

@@ -8,6 +8,7 @@
 //! [`site_page_overlays_fixture`] when their stores land. State changes and action results stay in this struct.
 
 use std::cell::RefCell;
+use std::rc::Rc;
 
 /// One hidden element rule (`HiddenElement`, `hiddenElements.ts`).
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -36,14 +37,87 @@ pub struct PageSelection {
 }
 pub use crate::ui::controls::ClickModifiers;
 
+/// The content blocker's hiding rules (`platform/contentBlocker`): `ria-app` sets it, tests keep the fixture.
+pub trait HiddenStore {
+    /// The kept `host##selector` filters of the profile, as last read.
+    fn filters(&self) -> Vec<String>;
+    /// `restoreElements`.
+    fn restore(&self, filters: &[String]);
+}
+
 thread_local! {
     /// The placeholder provider: the one fixture page, changed in place by the overlay actions.
     static OVERLAYS: RefCell<PageOverlays> = RefCell::new(site_page_overlays_fixture());
+    static STORE: RefCell<Option<Rc<dyn HiddenStore>>> = const { RefCell::new(None) };
+}
+
+/// Put the content blocker in place of the fixture rules.
+pub fn set_store(store: Rc<dyn HiddenStore>) {
+    STORE.set(Some(store));
 }
 
 /// Read or change the placeholder provider.
 pub fn with<R>(f: impl FnOnce(&mut PageOverlays) -> R) -> R {
     OVERLAYS.with(|o| f(&mut o.borrow_mut()))
+}
+
+/// `hiddenElementsOn`: with a store, the page is the open tab `url` and its rules are the store's rules that cover
+/// its host. A URL that cannot hide elements leaves the fixture.
+pub fn load_open_page(url: &str) {
+    let Some(store) = STORE.with_borrow(Clone::clone) else {
+        return;
+    };
+    let Some(host) = hiding_host(url) else {
+        return;
+    };
+    let elements = store
+        .filters()
+        .iter()
+        .filter_map(|f| parse_hiding_filter(f))
+        .filter(|(rule_host, _)| covers_host(rule_host, &host))
+        .map(|(_, e)| e)
+        .collect();
+    with(|o| {
+        o.url = url.to_owned();
+        o.host = host;
+        o.elements = elements;
+    });
+}
+
+/// `hidingHost`: the lower-case http(s) host without `www.`.
+fn hiding_host(url: &str) -> Option<String> {
+    let rest = url
+        .strip_prefix("https://")
+        .or_else(|| url.strip_prefix("http://"))?;
+    let authority = rest.split(['/', '?', '#']).next()?;
+    let host = authority
+        .rsplit('@')
+        .next()?
+        .split(':')
+        .next()?
+        .to_lowercase();
+    let host = host.strip_prefix("www.").unwrap_or(&host).to_owned();
+    let valid = !host.is_empty()
+        && host
+            .chars()
+            .all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || c == '.' || c == '-');
+    valid.then_some(host)
+}
+
+/// `parseHidingFilter`, without the full `HIDING_RULE` check: the store only keeps rules that passed it.
+fn parse_hiding_filter(filter: &str) -> Option<(String, HiddenElement)> {
+    let (host, selector) = filter.split_once("##")?;
+    let element = HiddenElement {
+        filter: filter.to_owned(),
+        selector: selector.to_owned(),
+        session: false,
+    };
+    Some((host.to_owned(), element))
+}
+
+/// `coversHost`.
+fn covers_host(rule_host: &str, host: &str) -> bool {
+    host == rule_host || host.ends_with(&format!(".{rule_host}"))
 }
 
 /// The data of the page overlays and the results of their actions.
@@ -76,6 +150,9 @@ impl PageOverlays {
     pub fn restore(&mut self, filters: &[String]) {
         self.elements.retain(|e| !filters.contains(&e.filter));
         self.changes += 1;
+        if let Some(store) = STORE.with_borrow(Clone::clone) {
+            store.restore(filters);
+        }
     }
 
     /// `startHidingElement`.
@@ -143,5 +220,51 @@ pub fn site_page_overlays_fixture() -> PageOverlays {
         hiding: false,
         panel_open: true,
         bar_width: 0.0,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct Rules(RefCell<Vec<String>>);
+
+    impl HiddenStore for Rules {
+        fn filters(&self) -> Vec<String> {
+            self.0.borrow().clone()
+        }
+        fn restore(&self, filters: &[String]) {
+            self.0.borrow_mut().retain(|f| !filters.contains(f));
+        }
+    }
+
+    #[test]
+    fn the_open_page_lists_the_store_rules_of_its_host_and_restores_through_the_store() {
+        let rules = [
+            "rust-lang.org##div.ad",
+            "blog.rust-lang.org##aside",
+            "other.org##p",
+        ];
+        let store = Rc::new(Rules(RefCell::new(rules.map(String::from).to_vec())));
+        set_store(store.clone());
+        load_open_page("https://WWW.Blog.Rust-lang.org:443/x?y");
+        let filters = with(|o| {
+            assert_eq!(o.host, "blog.rust-lang.org");
+            o.elements
+                .iter()
+                .map(|e| e.filter.clone())
+                .collect::<Vec<_>>()
+        });
+        assert_eq!(
+            filters,
+            ["rust-lang.org##div.ad", "blog.rust-lang.org##aside"]
+        );
+        with(|o| o.restore(&filters[..1]));
+        assert_eq!(
+            store.filters(),
+            ["blog.rust-lang.org##aside", "other.org##p"]
+        );
+        load_open_page("about:blank");
+        assert_eq!(with(|o| o.host.clone()), "blog.rust-lang.org");
     }
 }

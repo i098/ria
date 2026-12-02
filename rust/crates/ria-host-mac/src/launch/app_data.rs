@@ -9,10 +9,14 @@
 //! the app through the launch `Observer` (`LaunchEvent::WindowOpened`, `StripRows`, `TabTitle`, `Emit`).
 
 use std::cell::RefCell;
+use std::path::Path;
 use std::rc::Rc;
 
 use ria_engine::call::Engine;
 use ria_ui::provider::Providers;
+
+use crate::core::bindings::Profile;
+use crate::core::content_blocker;
 
 /// The registration of the app: it puts its store providers in place of the seed providers of a browser window. The
 /// launch calls it once for each browser window that it opens, after the profile loads and before the window draws.
@@ -30,7 +34,15 @@ pub struct AppData {
 }
 
 impl AppData {
-    pub(super) fn new(engine: Engine, profile: &str, profile_dir: String) -> Self {
+    /// The data of the window over `loaded`, whose directory name is `profile`. It also loads the content blocker into
+    /// the profile (`ardia_host::LoadContentBlocker`), so that its providers can read it.
+    pub(super) fn new(engine: Engine, profile: &str, loaded: &Profile) -> Self {
+        let profile_dir = loaded.path().to_string();
+        // The profile folder is `<data>/Chromium/<profile>`.
+        if let Some(data_dir) = Path::new(&profile_dir).ancestors().nth(2) {
+            let id = profile.strip_prefix("Profile ").unwrap_or_default();
+            content_blocker::profile_loaded(id, loaded, data_dir.to_owned());
+        }
         Self {
             engine,
             profile: profile.to_owned(),
