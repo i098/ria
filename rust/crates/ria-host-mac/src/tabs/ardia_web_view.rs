@@ -1024,6 +1024,12 @@ impl ArdiaWebView {
     }
 }
 
+impl ArdiaWebView {
+    pub(super) fn peek_frames(&self) -> impl std::ops::DerefMut<Target = ScriptFrames> + '_ {
+        std::cell::RefMut::map(self.state(), |state| &mut state.script_frames)
+    }
+}
+
 /// The weak set from `ArdiaWebView.mm:33–36`.
 #[derive(Default)]
 pub struct LiveViews(RefCell<Vec<Weak<ArdiaWebView>>>);

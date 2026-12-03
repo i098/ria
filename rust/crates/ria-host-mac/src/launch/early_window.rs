@@ -23,6 +23,18 @@ use objc2_foundation::{
 };
 
 use crate::core::bindings::{Profile, Tab, Window};
+use crate::tabs::ardia_web_view::ArdiaWebView;
+
+impl BrowserWindow {
+    pub(super) fn bundled_page_script() -> Option<String> {
+        objc2_foundation::NSBundle::mainBundle()
+            .pathForResource_ofType(
+                Some(&NSString::from_str("page_script")),
+                Some(&NSString::from_str("js")),
+            )
+            .and_then(|path| std::fs::read_to_string(path.to_string()).ok())
+    }
+}
 
 use super::early_window_layouts::{Layout, page_rect};
 use super::host_launch::{LaunchEvent, Observer};
@@ -78,6 +90,9 @@ impl BrowserWindow {
         }
         let tab = core.open_tab(&NSString::from_str(url), profile, true);
         let delegate = TabDelegate::new(window.clone(), observer.clone(), loaded);
+        crate::tabs::ardia_web_view_peek::set_open_window(Some(Rc::new(
+            super::script_input::open_window,
+        )));
         // SAFETY: the delegate implements the optional callbacks we use and stays owned by this window.
         unsafe { tab.set_delegate(Some(&delegate)) };
         core.activate_tab(&tab);
@@ -277,6 +292,30 @@ define_class!(
         #[unsafe(method(tabWillClose:))]
         fn tab_will_close(&self, _tab: &Tab) {
             self.drop_picture();
+        }
+
+        /// Ardia's page view is the delegate of its tab; here the launch tab's delegate hands the message to it.
+        #[unsafe(method(tab:didReceivePageMessage:json:frame:main:origin:))]
+        fn page_message(
+            &self,
+            tab: &Tab,
+            kind: &NSString,
+            json: &NSString,
+            frame: Option<&NSString>,
+            main: bool,
+            origin: Option<&NSString>,
+        ) {
+            if let Some(page) = ArdiaWebView::for_tab(tab) {
+                let text = |s: Option<&NSString>| s.map(NSString::to_string).unwrap_or_default();
+                page.page_message(
+                    tab,
+                    &kind.to_string(),
+                    &json.to_string(),
+                    &text(frame),
+                    main,
+                    &text(origin),
+                );
+            }
         }
     }
 );

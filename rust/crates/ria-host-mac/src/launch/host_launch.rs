@@ -159,7 +159,8 @@ fn run_in_pool(mtm: MainThreadMarker, observer: Observer, register: Register) ->
             }
         }));
     });
-    let delegate = EngineDelegate::new(runtime.clone(), state, None);
+    let page_script = BrowserWindow::bundled_page_script();
+    let delegate = EngineDelegate::new(runtime.clone(), state, page_script);
     runtime.config.check_profile_directory()?;
     // SAFETY: the engine is loaded, mtm proves the thread, and the delegate and argv live until return.
     let code = unsafe { delegate.run(&argv) };

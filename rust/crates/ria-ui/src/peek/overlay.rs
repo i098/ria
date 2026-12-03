@@ -323,6 +323,8 @@ pub struct Fixture {
     known: Vec<PeekModel>,
     cards: HashMap<String, Card>,
     generations: u64,
+    /// The peeks that links opened, for their tab ids.
+    opened: u64,
 }
 
 thread_local! {
@@ -332,6 +334,24 @@ thread_local! {
 /// Run `f` on the placeholder state.
 pub fn with<R>(f: impl FnOnce(&mut Fixture) -> R) -> R {
     PEEK.with(|x| f(&mut x.borrow_mut()))
+}
+
+/// `openPeek` of `state/peek/actions.ts` for a link: a peek of `url` over the tab `source_id`, entering from `from`
+/// (stage points). It takes the place of the peek that the tab had.
+pub fn open_link(source_id: &str, url: &str, from: Option<[f64; 2]>) {
+    with(|f| {
+        f.opened += 1;
+        let list = f.list.get_or_insert_with(DemoPeeks::default);
+        list.peeks.retain(|p| p.source_id != source_id);
+        list.peeks.push(PeekModel {
+            tab_id: format!("link-peek-{}", f.opened),
+            source_id: source_id.into(),
+            url: url.into(),
+            title: url.into(),
+            from,
+            fullscreen: false,
+        });
+    });
 }
 
 /// The listed peeks and a donor that left the list while its motion runs (`PeekOverlay.tsx:61-68`):
