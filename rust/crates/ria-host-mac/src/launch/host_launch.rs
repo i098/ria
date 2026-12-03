@@ -35,7 +35,7 @@ use super::open_urls::{self, Entry, Inbox};
 use super::platform;
 use super::saved_session::{self, BLANK_URL, SavedSession, StripTab};
 use super::startup;
-use super::strip_layer::{LAUNCH_KEY, Row, StripLayer};
+use super::strip_layer::{LAUNCH_KEY, Row, SCRIPTED, StripLayer};
 use super::system_signals::{self, SystemSignals};
 use super::window_host::WindowHost;
 
@@ -342,10 +342,7 @@ impl Runtime {
                 if let Some(data) = &data {
                     data.on_redraw(strip.redraw());
                 }
-                *self.menu.borrow_mut() = Some(menu::install(
-                    self.mtm,
-                    self.menu_runner(strip.menu_command()),
-                ));
+                *self.menu.borrow_mut() = Some(menu::install(self.mtm, self.menu_runner()));
                 *self.strip.borrow_mut() = Some(strip);
             }
             Err(error) => eprintln!("[ria] tab strip layer: {error}"),
@@ -356,18 +353,42 @@ impl Runtime {
     }
 
     /// What the main menu runs: Quit and New Incognito Window here, since the strip layer does not reach back into the
-    /// launch module; every other row in the strip layer.
-    fn menu_runner(&self, run: Box<dyn Fn(&str)>) -> Box<dyn Fn(&str)> {
+    /// launch module; every other row in the strip layer of the key window (`MainMenu` sends to `NSApp.keyWindow`).
+    fn menu_runner(&self) -> Box<dyn Fn(&str)> {
         let this = self.this.clone();
-        Box::new(move |id: &str| match id {
-            "std:quit:" => quit(),
-            "newIncognitoWindow" => {
-                if let Some(runtime) = this.upgrade() {
-                    runtime.open_private_window();
-                }
+        Box::new(move |id: &str| {
+            let Some(runtime) = this.upgrade() else {
+                return;
+            };
+            match id {
+                "std:quit:" => quit(),
+                "newIncognitoWindow" => runtime.open_private_window(),
+                _ => runtime.run_in_key_window(id),
             }
-            _ => run(id),
         })
+    }
+
+    /// Run `id` in the strip of the key window. A background run has no key window, so the window that `RIA_SCRIPT`
+    /// acts on stands in for it; with neither, the browser window's.
+    fn run_in_key_window(&self, id: &str) {
+        let key = NSApplication::sharedApplication(self.mtm)
+            .keyWindow()
+            .or_else(|| SCRIPTED.with(|s| s.borrow().1.clone()));
+        let is_key = |window: &BrowserWindow| {
+            key.as_ref()
+                .is_some_and(|key| std::ptr::eq(&**key, &*window.core().window()))
+        };
+        // Take the command before running it: a row can open or close a window, which borrows these lists.
+        let private = self.private.borrow();
+        let run = match private.iter().find(|(window, _, _)| is_key(window)) {
+            Some((_, strip, _)) => strip.menu_command(),
+            None => match self.strip.borrow().as_ref() {
+                Some(strip) => strip.menu_command(),
+                None => return,
+            },
+        };
+        drop(private);
+        run(id);
     }
 
     /// `commands.ts` `newIncognitoWindow`: `openWindow({ kind: "private" })` over the profile of the browser window.
