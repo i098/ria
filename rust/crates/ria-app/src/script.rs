@@ -13,6 +13,8 @@
 //!   shows (`RIA_OPEN=search-tabs`), else the command bar, which opens first. The bar lists its suggestions.
 //! - `newtab`: open a new tab, as the New Tab button does.
 //! - `close`: close the first tab, as its close button does; Search Tabs lists it as recently closed.
+//! - `menu=<id>`: run the main menu row of command `<id>` (`newIncognitoWindow`), as a click on it does. The later
+//!   steps act on the window that the row opened.
 //! - `shot=<name>`: write `<name>.png` of the browser window to the `RIA_LIVE_SHOT` folder, offscreen.
 //! - `wait=<ms>`: wait longer before the next step.
 //! - `profile=<name>`: load the engine profile `name`, as `ArdiaHost.WithProfile` does; the engine makes its
@@ -42,7 +44,9 @@ use ria_host_mac::core::content_blocker;
 use ria_host_mac::diagnostics::ardia_hover_probe::{hover_probe_dev, hover_probe_line};
 use ria_host_mac::launch::host_launch::{after, quit};
 use ria_host_mac::launch::profile_swipe::pager_key;
-use ria_host_mac::launch::script_input::{close_first_tab, new_tab, shot, swipe, type_text};
+use ria_host_mac::launch::script_input::{
+    close_first_tab, menu_command, new_tab, shot, swipe, type_text,
+};
 use ria_host_mac::launch::system_signals;
 use ria_host_mac::launch::window_host::WindowHost;
 use ria_host_mac::swipe::pager::Pager;
@@ -69,6 +73,7 @@ enum Step {
     /// Whether the swipe goes back, and whether it runs over the sidebar (the profile pager) or the page.
     Swipe(bool, bool),
     Probe(Probe),
+    Menu(String),
     Quit,
 }
 
@@ -88,6 +93,7 @@ fn parse(text: &str) -> Vec<Step> {
                 Some(("type", text)) => Some(Step::Type(text.to_owned())),
                 Some(("shot", name)) => Some(Step::Shot(name.to_owned())),
                 Some(("wait", ms)) => ms.parse().ok().map(Duration::from_millis).map(Step::Wait),
+                Some(("menu", id)) => Some(Step::Menu(id.to_owned())),
                 Some(("swipe", way)) => swipe_step(way),
                 Some(("stall", ms)) => ms
                     .parse()
@@ -97,15 +103,7 @@ fn parse(text: &str) -> Vec<Step> {
                     .iter()
                     .find(|(known, _)| *known == key)
                     .map(|&(_, kind)| Step::Profile(kind, name.to_owned())),
-                None => [
-                    ("newtab", Step::NewTab),
-                    ("close", Step::Close),
-                    ("probes", Step::Probe(Probe::Lines)),
-                    ("quit", Step::Quit),
-                ]
-                .into_iter()
-                .find(|(known, _)| *known == step)
-                .map(|(_, bare)| bare),
+                None => bare_step(step),
             };
             if parsed.is_none() {
                 eprintln!("[ria] script: unknown step {step:?}");
@@ -113,6 +111,16 @@ fn parse(text: &str) -> Vec<Step> {
             parsed
         })
         .collect()
+}
+
+fn bare_step(step: &str) -> Option<Step> {
+    Some(match step {
+        "newtab" => Step::NewTab,
+        "close" => Step::Close,
+        "probes" => Step::Probe(Probe::Lines),
+        "quit" => Step::Quit,
+        _ => return None,
+    })
 }
 
 /// Run the steps of `RIA_SCRIPT`, when it is set, on the first tab of the first browser window.
@@ -155,17 +163,7 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, host: Weak<WindowHost>, delay:
                 tab.load_url(&NSString::from_str(&url), true);
                 GAP
             }
-            Step::Setting(key, value) => {
-                update_placeholder_settings(|settings| {
-                    let mut fields = serde_json::to_value(&*settings).unwrap_or_default();
-                    fields[&key] = value;
-                    match serde_json::from_value(fields) {
-                        Ok(changed) => *settings = changed,
-                        Err(error) => eprintln!("[ria] script setting {key}: {error}"),
-                    }
-                });
-                GAP
-            }
+            Step::Setting(key, value) => update_setting(&key, value),
             Step::Type(text) => done(type_text(&text)),
             Step::NewTab => done(new_tab()),
             Step::Close => done(close_first_tab()),
@@ -174,10 +172,23 @@ fn next(mut steps: Vec<Step>, tab: Retained<Tab>, host: Weak<WindowHost>, delay:
             Step::Profile(kind, name) => done(profile_step(name, kind)),
             Step::Swipe(back, sidebar) => done(swipe(back, sidebar)),
             Step::Probe(probe) => done(host.upgrade().is_some_and(|host| probe.run(&host))),
+            Step::Menu(id) => done(menu_command(&id)),
             Step::Quit => return quit(),
         };
         next(steps, tab, host, delay);
     });
+}
+
+fn update_setting(key: &str, value: Value) -> Duration {
+    update_placeholder_settings(|settings| {
+        let mut fields = serde_json::to_value(&*settings).unwrap_or_default();
+        fields[key] = value;
+        match serde_json::from_value(fields) {
+            Ok(changed) => *settings = changed,
+            Err(error) => eprintln!("[ria] script setting {key}: {error}"),
+        }
+    });
+    GAP
 }
 
 /// The gap after a step; a step that found no window, field or tab is logged.
@@ -342,7 +353,8 @@ mod tests {
             "bookmark=https://a.test/x?q=1; open=https://b.test ;setting=searchEngine=\"bing\";\
              setting=restoreSession=false;setting=searchEngine=duckduckgo;type=rust book;newtab;close;\
              shot=typed;wait=500;nope=1;profile=Work;deleteprofile=Work;releaseprofile=Home;swipe=back;\
-             swipe=forward;swipe=up;swipe=sidebar-forward;stall=600;probes;hide=:127.0.0.1##h1;restore=incognito1@:127.0.0.1##[id=a];quit;",
+             swipe=forward;swipe=up;swipe=sidebar-forward;stall=600;probes;hide=:127.0.0.1##h1;restore=incognito1@:127.0.0.1##[id=a];\
+             menu=newIncognitoWindow;quit;",
         );
         assert_eq!(
             steps,
@@ -367,6 +379,7 @@ mod tests {
                 Step::Probe(Probe::Lines),
                 Step::Profile(ProfileStep::Hide, ":127.0.0.1##h1".into()),
                 Step::Profile(ProfileStep::Restore, "incognito1@:127.0.0.1##[id=a]".into()),
+                Step::Menu("newIncognitoWindow".into()),
                 Step::Quit,
             ]
         );

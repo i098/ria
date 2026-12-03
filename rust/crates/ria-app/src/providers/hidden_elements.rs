@@ -7,7 +7,7 @@
 //! Changes from Ardia:
 //! - The provider keeps the last read of `getHiddenElements` and reads again on each blocker change, because the
 //!   panel draws without waiting; Ardia awaits the read when the panel opens.
-//! - Rules of a private window's session are not kept: Ria has no private window yet.
+//! - The normal window registers this shared provider. Private windows do not replace it.
 
 use std::cell::RefCell;
 use std::rc::Rc;
@@ -35,13 +35,13 @@ struct BlockerRules {
 }
 
 impl BlockerRules {
-    /// The profile name the blocker keys: `<id>` for `Profile <id>`, `""` for `Default`.
+    /// The profile name the blocker keys: `<id>` for `Profile <id>`, `""` for `Default`, the session id of a private
+    /// window (`incognito1@`).
     fn profile(&self) -> String {
-        self.data
-            .profile()
-            .strip_prefix("Profile ")
-            .unwrap_or_default()
-            .to_owned()
+        match self.data.profile() {
+            "Default" => String::new(),
+            name => name.strip_prefix("Profile ").unwrap_or(name).to_owned(),
+        }
     }
 
     fn read(&self) {

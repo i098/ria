@@ -39,6 +39,7 @@ pub(super) struct BrowserWindow {
 }
 
 impl BrowserWindow {
+    #[allow(clippy::too_many_arguments)]
     pub fn open(
         profile: &Profile,
         url: &str,
@@ -47,6 +48,7 @@ impl BrowserWindow {
         inactive: bool,
         observer: &Observer,
         loaded: Rc<dyn Fn(&Tab)>,
+        did_close: impl Fn() + 'static,
     ) -> Self {
         let mtm = MainThreadMarker::new().expect("open launch window on the main thread");
         let rect = layout.as_ref().map_or_else(
@@ -171,8 +173,11 @@ impl BrowserWindow {
         }
         let closed = Rc::new(Cell::new(false));
         let flag = closed.clone();
-        let on_close = RcBlock::new(move |_: NonNull<NSNotification>| flag.set(true));
-        // SAFETY: the block captures only a flag and runs on the main thread.
+        let on_close = RcBlock::new(move |_: NonNull<NSNotification>| {
+            flag.set(true);
+            did_close();
+        });
+        // SAFETY: AppKit posts this notification on the main thread.
         let close_observer = unsafe {
             NSNotificationCenter::defaultCenter().addObserverForName_object_queue_usingBlock(
                 Some(NSWindowWillCloseNotification),

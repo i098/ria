@@ -3,6 +3,10 @@
 //! The input of `RIA_SCRIPT` that runs in the Rune layers of the first browser window: typing into the field that
 //! shows, a new tab, a tab close, and a picture of the window (issue #549).
 
+use objc2::rc::Retained;
+use objc2::{MainThreadMarker, Message};
+use objc2_app_kit::{NSApplication, NSMenu, NSMenuItem, NSUserInterfaceItemIdentification};
+use objc2_foundation::NSString;
 use ria_ui::host::{Host, StripAction, TabAction};
 use ria_ui::omnibox::bar::dev_driver::type_shown;
 
@@ -49,6 +53,33 @@ pub fn close_first_tab() -> bool {
     })
     .flatten()
     .is_some()
+}
+
+/// Runs the main menu row of command `id`, as a click on it does (`NSMenu performActionForItemAtIndex:`). Returns
+/// false when the menu has no such row.
+pub fn menu_command(id: &str) -> bool {
+    fn find(menu: &NSMenu, identifier: &NSString) -> Option<(Retained<NSMenu>, isize)> {
+        let items = menu.itemArray();
+        let own = |item: &NSMenuItem| {
+            item.identifier()
+                .is_some_and(|id| id.isEqualToString(identifier))
+        };
+        if let Some(index) = items.iter().position(|item| own(&item)) {
+            return Some((menu.retain(), index as isize));
+        }
+        items
+            .iter()
+            .find_map(|item| item.submenu().and_then(|sub| find(&sub, identifier)))
+    }
+    let identifier = NSString::from_str(&format!("ardia.command.{id}"));
+    let found = MainThreadMarker::new()
+        .and_then(|mtm| NSApplication::sharedApplication(mtm).mainMenu())
+        .and_then(|main| find(&main, &identifier));
+    let Some((menu, index)) = found else {
+        return false;
+    };
+    menu.performActionForItemAtIndex(index);
+    true
 }
 
 /// Swipes `back` or forward over the middle of the first browser window, or over its sidebar when `sidebar`, with
