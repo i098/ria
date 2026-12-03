@@ -81,7 +81,7 @@ Set `RIA_SCRIPT` to steps separated by `;` to add data the way a user does, 3 se
 `profile=<name>` loads the engine profile `name` (the engine makes its `Profile <name>` folder when it is new), `deleteprofile=<name>` deletes the data of that profile, and `releaseprofile=<name>` releases it from the engine; the log shows each result.
 `swipe=back|forward` swipes over the page, and `swipe=sidebar-back|sidebar-forward` swipes over the sidebar, where the profile pager pages to the previous or next loaded profile.
 `stall=<ms>` blocks the main thread so that the freeze watch logs an `ardiaFreeze` record (set `RIA_TEST=freezeWatchActive` when the window is in the background), and `probes` runs one hover check and logs the hover probe, the paint probe and the profile pager of the window.
-`menu=<id>` runs the main menu row of command `<id>` as a click does; for example, `menu=newIncognitoWindow` opens a private window, and the later steps act on that window.
+`menu=<id>` runs the main menu row of command `<id>` as a click does; for example, `menu=newIncognitoWindow` opens a private window, and the later steps act on that window. A menu row acts on the key window, and in a background run on the window that the steps act on.
 For example, `RIA_OPEN=search-tabs RIA_LIVE_SHOT=/tmp/shots RIA_SCRIPT='open=https://www.rust-lang.org/;newtab;close;type=rust;shot=typed'` pictures typed Search Tabs results with the closed tab.
 Relaunch with the same `RIA_DATA_DIR`, `RIA_OPEN` and `RIA_LIVE_SHOT` to take a picture of the kept data.
 
