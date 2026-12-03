@@ -8,18 +8,24 @@ use std::ptr;
 use std::rc::Rc;
 use std::time::{Duration, Instant};
 
-use objc2::MainThreadMarker;
 use objc2::rc::{Retained, Weak};
+use objc2::runtime::AnyObject;
+use objc2::{MainThreadMarker, Message};
 use objc2_app_kit::{
     NSEvent, NSEventMask, NSEventModifierFlags as Modifiers, NSEventType, NSView, NSWindow,
 };
 use objc2_foundation::{NSPoint, NSRect, NSString, NSURL};
+use ria_engine::call::main_queue;
 use serde_json::{Value, json};
 
 use crate::core::bindings::Tab;
+use crate::windows::ardia_interface_scale::root_point_from_window;
 
+use super::ardia_web_view::ArdiaWebView;
 use super::ardia_web_view_input_monitors::EventMonitor;
-use super::ardia_web_view_page_messages::call_frame;
+use super::ardia_web_view_page_messages::{
+    MessageFrame, PageMessage, call_frame, route_message, same_site_frame, verified_origin,
+};
 use super::ardia_web_view_painting::render_widget_in;
 use super::superview;
 
@@ -27,6 +33,129 @@ const GESTURE_LIFETIME: Duration = Duration::from_secs(10);
 const FALLBACK_LIFETIME: Duration = Duration::from_secs(60);
 const SHIFT_LIFETIME: Duration = Duration::from_secs(3);
 const ACTIVATION_LIFETIME: Duration = Duration::from_secs(5);
+
+impl ArdiaWebView {
+    /// The page view that shows `tab`, for the tab delegate that forwards the page messages of the tab.
+    pub fn for_tab(tab: &Tab) -> Option<Retained<Self>> {
+        let view = tab.view()?;
+        let host = superview(&view)?;
+        let any: &AnyObject = &host;
+        any.downcast_ref::<Self>().map(Message::retain)
+    }
+
+    /// `-[ArdiaWebView tab:didReceivePageMessage:json:frame:main:origin:]` (`ArdiaWebView+PageMessages.mm:117`), for
+    /// the link peeks: `hello` and `peekHello` get the peek config, `peekGone` forgets the frame, and `peek` runs
+    /// `peekLink:`. The other messages wait for their modules (#110).
+    pub fn page_message(
+        &self,
+        tab: &Tab,
+        kind: &str,
+        json: &str,
+        frame: &str,
+        main: bool,
+        origin: &str,
+    ) {
+        let Some(mtm) = MainThreadMarker::new() else {
+            return;
+        };
+        let value: Value = serde_json::from_str(json).unwrap_or_default();
+        let tab_url = tab.url().to_string();
+        let top = Tab::origin_for_url(&tab.url()).map(|origin| origin.to_string());
+        let sender = verified_origin(origin).or(main.then_some(top.as_deref()).flatten());
+        let same_site = same_site_frame(main, sender, top.as_deref());
+        let frame_facts = MessageFrame {
+            main,
+            same_site,
+            engine_origin: origin,
+            tab_url: &tab_url,
+            root_points_per_local_point: 1.0,
+        };
+        let peek = shared(mtm);
+        let key = self.transfer_key().unwrap_or_default();
+        match route_message(kind, &value, frame_facts) {
+            Some(PageMessage::Hello { .. } | PageMessage::PeekHello) => {
+                self.peek_frames().note(frame, same_site);
+                let config = peek.borrow().config(&key, false).to_string();
+                call_frame(tab, frame, "peekConfig", &config);
+            }
+            Some(PageMessage::PeekGone) => self.peek_frames().forget(frame),
+            Some(PageMessage::Peek(message)) => {
+                let link = Link {
+                    host: self,
+                    tab: Some(tab),
+                    transfer_key: &key,
+                    visible: self.visible(),
+                    main,
+                    test: false,
+                };
+                let reply =
+                    peek.borrow_mut()
+                        .link(link, message, Instant::now(), |window, point| {
+                            root_point_from_window(point, window)
+                        });
+                send_link_reply(tab, frame, reply);
+            }
+            _ => {}
+        }
+    }
+}
+
+fn send_link_reply(tab: &Tab, frame: &str, reply: PeekReply) {
+    match reply {
+        PeekReply::Open(payload) => open_window(payload),
+        PeekReply::Refuse(refusal) => call_frame(tab, frame, "peekRefused", &refusal.to_string()),
+        PeekReply::Ignore => {}
+    }
+}
+
+type SharedPeek = (Rc<RefCell<Peek>>, Option<EventMonitor>);
+type OpenWindow = Rc<dyn Fn(Value)>;
+
+thread_local! {
+    /// `gPeek*` of `ArdiaWebView+Peek.mm`: one state and one monitor for every page of the app.
+    static SHARED: RefCell<Option<SharedPeek>> = const { RefCell::new(None) };
+    /// Where `emit:@"openWindow"` goes: the browser window's layers set it.
+    static OPEN_WINDOW: RefCell<Option<OpenWindow>> = const { RefCell::new(None) };
+}
+
+/// The shared peek state; the first call installs the mouse monitor (`InstallPeekMonitor`).
+pub fn shared(mtm: MainThreadMarker) -> Rc<RefCell<Peek>> {
+    SHARED.with_borrow_mut(|shared| {
+        shared
+            .get_or_insert_with(|| {
+                let state = Rc::new(RefCell::new(Peek::default()));
+                let monitor = Peek::install(mtm, state.clone(), web_view_containing);
+                (state, monitor)
+            })
+            .0
+            .clone()
+    })
+}
+
+/// Set where the `openWindow` payloads of a link go.
+pub fn set_open_window(open: Option<OpenWindow>) {
+    OPEN_WINDOW.set(open);
+}
+
+/// `emit:@"openWindow"`: hand the payload to the browser window after the page message returns.
+pub fn open_window(payload: Value) {
+    if let Some(open) = OPEN_WINDOW.with_borrow(Clone::clone) {
+        main_queue::post(Box::new(move || open(payload)));
+    }
+}
+
+/// The page view above `view`: the `ArdiaWebView` that the mouse-up was over.
+fn web_view_containing(view: &NSView) -> Option<Retained<NSView>> {
+    let mut walk = Some(view.retain());
+    while let Some(current) = walk {
+        let any: &AnyObject = &current;
+        if any.downcast_ref::<ArdiaWebView>().is_some() {
+            return Some(current);
+        }
+        walk = superview(&current);
+    }
+    None
+}
 
 #[derive(Clone, Copy, Default, PartialEq, Eq)]
 enum PeekModifier {

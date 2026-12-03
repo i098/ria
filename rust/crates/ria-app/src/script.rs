@@ -28,6 +28,7 @@
 //! - `hide=<profile>:<filter>` / `restore=<profile>:<filter>`: hide an element by its cosmetic filter, or show it
 //!   again, in the content blocker of `<profile>` (`""` is `Default`, `incognito1@` a private window), as the context
 //!   menu and the hidden-elements panel do; the log tells the result.
+//! - `peek`: shift-click the middle of the page, as a user peeks a link there; the log tells whether the card opened.
 //! - `stall=<ms>`: block the main thread for `ms` milliseconds; the freeze watch logs an `ardiaFreeze` record.
 //! - `probes`: run one hover check and log the hover probe line, the paint probe line and the profile pager of the browser window.
 //! - `quit`: quit as the Quit menu item does, so the engine saves its stores.
@@ -45,7 +46,7 @@ use ria_host_mac::diagnostics::ardia_hover_probe::{hover_probe_dev, hover_probe_
 use ria_host_mac::launch::host_launch::{after, quit};
 use ria_host_mac::launch::profile_swipe::pager_key;
 use ria_host_mac::launch::script_input::{
-    close_first_tab, menu_command, new_tab, shot, swipe, type_text,
+    close_first_tab, menu_command, new_tab, shift_click, shot, swipe, type_text,
 };
 use ria_host_mac::launch::system_signals;
 use ria_host_mac::launch::window_host::WindowHost;
@@ -117,6 +118,7 @@ fn bare_step(step: &str) -> Option<Step> {
     Some(match step {
         "newtab" => Step::NewTab,
         "close" => Step::Close,
+        "peek" => Step::Probe(Probe::Peek),
         "probes" => Step::Probe(Probe::Lines),
         "quit" => Step::Quit,
         _ => return None,
@@ -210,6 +212,7 @@ fn swipe_step(way: &str) -> Option<Step> {
 /// A step that drives the freeze watch or reads the probes of the browser window.
 #[derive(Debug, PartialEq)]
 enum Probe {
+    Peek,
     /// Block the main thread for this long, a freeze the freeze watch records.
     Stall(Duration),
     /// Run one hover check over the browser window, as the `hoverProbe` dev action does, and log the hover and
@@ -226,6 +229,7 @@ impl Probe {
                 true
             }
             Probe::Lines => probe_lines(host),
+            Probe::Peek => shift_click(),
         }
     }
 }
@@ -354,7 +358,7 @@ mod tests {
              setting=restoreSession=false;setting=searchEngine=duckduckgo;type=rust book;newtab;close;\
              shot=typed;wait=500;nope=1;profile=Work;deleteprofile=Work;releaseprofile=Home;swipe=back;\
              swipe=forward;swipe=up;swipe=sidebar-forward;stall=600;probes;hide=:127.0.0.1##h1;restore=incognito1@:127.0.0.1##[id=a];\
-             menu=newIncognitoWindow;quit;",
+             menu=newIncognitoWindow;peek;quit;",
         );
         assert_eq!(
             steps,
@@ -380,6 +384,7 @@ mod tests {
                 Step::Profile(ProfileStep::Hide, ":127.0.0.1##h1".into()),
                 Step::Profile(ProfileStep::Restore, "incognito1@:127.0.0.1##[id=a]".into()),
                 Step::Menu("newIncognitoWindow".into()),
+                Step::Probe(Probe::Peek),
                 Step::Quit,
             ]
         );

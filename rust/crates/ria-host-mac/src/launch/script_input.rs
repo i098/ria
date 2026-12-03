@@ -10,19 +10,13 @@ use objc2_foundation::NSString;
 use ria_ui::host::{Host, StripAction, TabAction};
 use ria_ui::omnibox::bar::dev_driver::type_shown;
 
+use ria_ui::host::STRIP_HEIGHT;
+use ria_ui::route::Route;
+
 use super::strip_layer::{ChromeState, SCRIPTED};
-
-/// Writes a picture of the first browser window to `path`, rendered offscreen so nothing comes to the front.
-pub fn shot(path: &std::path::Path) -> Result<(), String> {
-    let window = SCRIPTED
-        .with(|s| s.borrow().1.clone())
-        .ok_or("no browser window")?;
-    ria_surface::shot(&window, path)
-}
-
 /// Runs `edit` on the layer state that holds the `ui`: the overlay layer's while a floating overlay shows
 /// (`strip_layer::move_ui`), else the chrome layer's. Returns `None` when the window or its layers are not ready.
-fn edit<R>(edit: impl FnOnce(&mut ChromeState) -> R) -> Option<R> {
+pub(super) fn edit<R>(edit: impl FnOnce(&mut ChromeState) -> R) -> Option<R> {
     let surface = SCRIPTED.with(|s| s.borrow().0.upgrade())?;
     let mut edit = Some(edit);
     let done = surface
@@ -32,6 +26,71 @@ fn edit<R>(edit: impl FnOnce(&mut ChromeState) -> R) -> Option<R> {
         .or_else(|| surface.edit_chrome(|chrome| edit.take().map(|f| f(chrome)))?);
     surface.mark_dirty(true, true);
     done
+}
+
+/// `openWindow` of a link (`ArdiaWebView+Peek.mm` `emit:`): a peek opens its card over the active tab of the
+/// browser window. The other dispositions (a new window, a split, a background tab) are not ported yet.
+pub(super) fn open_window(payload: serde_json::Value) {
+    let Some(url) = payload["url"].as_str() else {
+        return;
+    };
+    if payload["disposition"] != "peek" {
+        return eprintln!("[ria] openWindow {payload}: not ported yet");
+    }
+    let point = &payload["point"];
+    let from = point["x"]
+        .as_f64()
+        .zip(point["y"].as_f64())
+        .map(|(x, y)| [x, y - f64::from(STRIP_HEIGHT)]);
+    let opened = edit(|state| {
+        let source = state.tabs().into_iter().find(|t| t.active).map(|t| t.key);
+        ria_ui::peek::overlay::open_link(&source.unwrap_or_default(), url, from);
+        state.ui_mut().open(Route::Peek);
+    });
+    eprintln!("[ria] peek {url}: opened={}", opened.is_some());
+}
+
+/// Writes a picture of the first browser window to `path`, rendered offscreen so nothing comes to the front.
+pub fn shot(path: &std::path::Path) -> Result<(), String> {
+    let window = SCRIPTED
+        .with(|s| s.borrow().1.clone())
+        .ok_or("no browser window")?;
+    ria_surface::shot(&window, path)
+}
+
+/// Shift-clicks the middle of the first browser window's page, so a link there opens a peek. The page view gets the
+/// click straight, as `ArdiaChromeWindowHost+Dev.mm` clicks a page: a window in the background drops a first click.
+/// The mouse-up also goes through `NSApp`, where the peek monitor checks it (`ArdiaWebView+Peek.mm`
+/// `devPostPeekMouseUp:`). Returns false when the window or its page is not ready.
+pub fn shift_click() -> bool {
+    use objc2_app_kit::{NSApplication, NSEvent, NSEventModifierFlags, NSEventType};
+    let (Some(window), Some(mtm)) = (
+        SCRIPTED.with(|s| s.borrow().1.clone()),
+        objc2::MainThreadMarker::new(),
+    ) else {
+        return false;
+    };
+    let size = window.contentLayoutRect().size;
+    let point = objc2_foundation::NSPoint::new(size.width / 2.0, size.height / 2.0);
+    let Some(page) = window.contentView().and_then(|view| view.hitTest(point)) else {
+        return false;
+    };
+    let time = objc2_foundation::NSProcessInfo::processInfo().systemUptime();
+    let event = |kind| {
+        NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+        kind, point, NSEventModifierFlags::Shift, time, window.windowNumber(), None, 0, 1, 1.0,
+    )
+    };
+    let (Some(down), Some(up)) = (
+        event(NSEventType::LeftMouseDown),
+        event(NSEventType::LeftMouseUp),
+    ) else {
+        return false;
+    };
+    page.mouseDown(&down);
+    page.mouseUp(&up);
+    NSApplication::sharedApplication(mtm).sendEvent(&up);
+    true
 }
 
 /// Types `text` into the field that shows, as a user does: the Search Tabs field when that panel shows, else the

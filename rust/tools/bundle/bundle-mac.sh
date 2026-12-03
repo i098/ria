@@ -41,6 +41,8 @@ cp -cR "$framework" "$app/Contents/Frameworks/"
 "${fetch%/*}/ubo.sh"
 mkdir -p "$app/Contents/Resources/Extensions"
 cp -cR "${fetch%/*}/../vendor/ubo/ext" "$app/Contents/Resources/Extensions/ublock"
+# The engine runs the page script in each page (`launch/host_launch.rs`).
+cp "${fetch%/*}/../ios/page_script.js" "$app/Contents/Resources/"
 codesign --force --sign "$RIA_SIGN_IDENTITY" "$app" ||
   die "codesign failed with \"$RIA_SIGN_IDENTITY\". Unlock the login keychain, or set RIA_SIGN_IDENTITY=- to sign ad hoc."
 codesign --verify --strict "$app"
