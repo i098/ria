@@ -54,7 +54,7 @@ pub struct Controller {
     show_inactive: Cell<bool>,
 }
 
-type TabRemoved = Box<dyn Fn(&Window, &Tab)>;
+type TabHook = Box<dyn Fn(&Window, &Tab)>;
 
 pub struct Controllers {
     mtm: MainThreadMarker,
@@ -65,7 +65,9 @@ pub struct Controllers {
     should_close: Box<dyn Fn(&NSWindow) -> bool>,
     /// `ArdiaTabStrip removed:fromWindow:` and `[[self viewFor:tab] tabRemovedFromWindow:]`: the page host that holds
     /// the strips and the tab registry answers them.
-    tab_removed: RefCell<Option<TabRemoved>>,
+    tab_removed: RefCell<Option<TabHook>>,
+    /// `ArdiaTabStrip activated:inWindow:`: the page host that holds the strips answers it.
+    tab_activated: RefCell<Option<TabHook>>,
 }
 
 impl Controllers {
@@ -83,12 +85,18 @@ impl Controllers {
             keys: ReservedKeys::default(),
             should_close: Box::new(should_close),
             tab_removed: RefCell::default(),
+            tab_activated: RefCell::default(),
         })
     }
 
     /// Install what runs when a tab leaves a controlled window.
     pub fn on_tab_removed(&self, removed: impl Fn(&Window, &Tab) + 'static) {
         *self.tab_removed.borrow_mut() = Some(Box::new(removed));
+    }
+
+    /// Install what runs when Chrome activates a tab in a controlled window.
+    pub fn on_tab_activated(&self, activated: impl Fn(&Window, &Tab) + 'static) {
+        *self.tab_activated.borrow_mut() = Some(Box::new(activated));
     }
 
     pub fn for_window(&self, window: &NSWindow) -> Option<Rc<Controller>> {
@@ -411,6 +419,15 @@ define_class!(
                     removed(window, tab);
                 }
                 controller.tab_removed(tab);
+            }
+        }
+
+        #[unsafe(method(window:didActivateTab:))]
+        fn activated_tab(&self, window: &Window, tab: &Tab) {
+            if let Some(owner) = self.ivars().0.upgrade().and_then(|controller| controller.owner.upgrade())
+                && let Some(activated) = owner.tab_activated.borrow().as_ref()
+            {
+                activated(window, tab);
             }
         }
 

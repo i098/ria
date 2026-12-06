@@ -91,6 +91,15 @@ impl WindowHost {
                     host.tab_removed(window, tab);
                 }
             });
+            let activated = this.clone();
+            controllers.on_tab_activated(move |window, tab| {
+                if let Some(host) = activated.upgrade() {
+                    let strip = tab
+                        .profile()
+                        .map_or(-1, |profile| window.chrome_window_id_for_profile(&profile));
+                    host.strips().borrow_mut().activated(strip, tab);
+                }
+            });
             let weak = this.clone();
             let hooks = PageHooks::new(
                 Rc::new(LiveViews::default()),
