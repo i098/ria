@@ -1217,6 +1217,13 @@ mod mac {
             .open_tab(ns_string!("about:blank"), profile, false);
         page.attach_tab(attached.clone(), "detach".into(), &registry, false);
         assert!(registry.borrow().view_for_tab(&attached).is_some());
+        let activated = Rc::new(Cell::new(std::ptr::null::<Tab>()));
+        let seen = activated.clone();
+        controllers.on_tab_activated(move |_, tab| seen.set(std::ptr::from_ref(tab)));
+        normal.core.activate_tab(&attached);
+        wait_for("Chrome activated a tab without the activation hook", || {
+            activated.get() == std::ptr::from_ref(&*attached)
+        });
         let (view, held) = (page.clone(), registry.clone());
         controllers.on_tab_removed(move |_, tab| {
             if view.shows_tab(tab) {
