@@ -56,3 +56,8 @@ harness = false
 name = "live_web_view"
 path = "tests/live_web_view.rs"
 harness = false
+
+[[test]]
+name = "live_find"
+path = "tests/live_find.rs"
+harness = false

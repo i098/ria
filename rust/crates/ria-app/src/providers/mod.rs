@@ -10,6 +10,7 @@
 mod bookmarks;
 mod downloads;
 mod extensions;
+mod find;
 mod hidden_elements;
 mod history;
 mod live;
@@ -35,6 +36,7 @@ const FAMILIES: &[fn(&AppData, &mut Providers)] = &[
     onboarding::register,      // issue #470
     plugins::register,         // issue #470
     hidden_elements::register, // issue #558
+    find::register,            // issue #597
     site_controls::register,   // issue #578
     extensions::register,      // issue #470
 ];

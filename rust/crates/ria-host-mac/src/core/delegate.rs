@@ -14,10 +14,11 @@
 //! watch, activation guards, drag fix, content blocker, launch sequence, React Native observer, app delegate) go
 //! through [`Hooks::engine_started`]; the popup-window and held-event logic goes through the other hooks.
 
+use std::cell::RefCell;
 use std::rc::Rc;
 
-use objc2::rc::Retained;
-use objc2::runtime::{AnyObject, NSObject};
+use objc2::rc::{Retained, Weak};
+use objc2::runtime::{AnyObject, Bool, NSObject, Sel};
 use objc2::{AllocAnyThread, DefinedClass, define_class, msg_send};
 use objc2_app_kit::NSEvent;
 use objc2_foundation::{NSArray, NSNotificationCenter, NSString};
@@ -275,6 +276,87 @@ impl EngineDelegate {
         let mut pointers: Vec<*const std::ffi::c_char> = argv.iter().map(|a| a.as_ptr()).collect();
         pointers.push(std::ptr::null());
         unsafe { Engine::run(argv.len() as i32, pointers.as_ptr(), self.as_object()) }
+    }
+}
+
+/// Where a find delegate sends a result: the tab, the number of matches, the active match from 1, and whether the
+/// result is final.
+pub type FoundMatches = Rc<dyn Fn(&Tab, i32, i32, bool)>;
+
+/// What the find delegate of a tab keeps.
+pub struct FindIvars {
+    found: RefCell<FoundMatches>,
+    /// The delegate that the tab had before; it keeps every other callback.
+    previous: Option<Weak<AnyObject>>,
+}
+
+define_class!(
+    /// The delegate of a tab that the find bar searches. Ardia's page view is the delegate of its tab and answers
+    /// `tab:didFindMatches:active:final:` (`ArdiaWebView+PageCommands.mm:40`); a Ria tab has the delegate of its
+    /// window or none, so this one answers the find result and hands each other callback to that delegate.
+    #[unsafe(super(NSObject))]
+    #[name = "RiaFindTabDelegate"]
+    #[ivars = FindIvars]
+    pub struct FindDelegate;
+
+    impl FindDelegate {
+        #[unsafe(method(tab:didFindMatches:active:final:))]
+        fn did_find_matches(&self, tab: &Tab, count: i32, active: i32, final_result: Bool) {
+            let found = self.ivars().found.borrow().clone();
+            found(tab, count, active, final_result.as_bool());
+        }
+
+        #[unsafe(method(respondsToSelector:))]
+        fn responds_to(&self, selector: Sel) -> bool {
+            // SAFETY: `NSObject` answers `respondsToSelector:` for the methods of this class.
+            let own: bool = unsafe { msg_send![super(self), respondsToSelector: selector] };
+            own || self.previous().is_some_and(|previous| {
+                // SAFETY: every object answers `respondsToSelector:`.
+                unsafe { msg_send![&*previous, respondsToSelector: selector] }
+            })
+        }
+
+        #[unsafe(method_id(forwardingTargetForSelector:))]
+        fn forwarding_target(&self, _selector: Sel) -> Option<Retained<AnyObject>> {
+            self.previous()
+        }
+    }
+);
+
+/// The key of the find delegate that a tab keeps as an associated object.
+static FIND_DELEGATE: u8 = 0;
+
+impl FindDelegate {
+    /// Make `tab` send its find results to `found`. A tab that has a find delegate keeps it with the new `found`; else
+    /// the delegate that the tab had keeps every other callback.
+    pub fn install(tab: &Tab, found: FoundMatches) {
+        // SAFETY: `delegate` is the weak `ArdiaCoreTabDelegate` property of the tab.
+        let current: Option<Retained<AnyObject>> = unsafe { msg_send![tab, delegate] };
+        if let Some(own) = current.as_deref().and_then(AnyObject::downcast_ref::<Self>) {
+            *own.ivars().found.borrow_mut() = found;
+            return;
+        }
+        let this = Self::alloc().set_ivars(FindIvars {
+            found: RefCell::new(found),
+            previous: current.as_deref().map(Weak::new),
+        });
+        // SAFETY: `NSObject`'s initializer takes no arguments.
+        let this: Retained<Self> = unsafe { msg_send![super(this), init] };
+        // SAFETY: the tab retains the delegate as an associated object, so its weak `delegate` stays set while the tab
+        // lives; the delegate implements the optional callback it answers.
+        unsafe {
+            objc2::ffi::objc_setAssociatedObject(
+                std::ptr::from_ref::<AnyObject>(tab).cast_mut(),
+                std::ptr::from_ref(&FIND_DELEGATE).cast(),
+                Retained::as_ptr(&this).cast::<AnyObject>().cast_mut(),
+                objc2::ffi::OBJC_ASSOCIATION_RETAIN_NONATOMIC,
+            );
+            tab.set_delegate(Some(&this));
+        }
+    }
+
+    fn previous(&self) -> Option<Retained<AnyObject>> {
+        self.ivars().previous.as_ref()?.load()
     }
 }
 

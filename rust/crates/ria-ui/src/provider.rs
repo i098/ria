@@ -10,7 +10,10 @@
 //! A screen issue may add fields to the rows of its own family. It does not change a trait's method list without
 //! every screen that reads it.
 
+use std::cell::RefCell;
 use std::rc::Rc;
+
+use crate::find::find_bar::{FindHost, RecordingHost};
 
 /// A row of a list: the one shape every family's rows share, so a screen lists rows before its own fields exist.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -260,6 +263,8 @@ pub struct Providers {
     live: Rc<dyn Live>,
     media: Rc<dyn Media>,
     sites: Rc<dyn Sites>,
+    /// The page search of the find bar; it keeps the page's later answer for `FindHost::result`.
+    find: Rc<RefCell<dyn FindHost>>,
     suggestions: Rc<dyn OmniboxSuggest>,
 }
 
@@ -278,6 +283,7 @@ impl Default for Providers {
             live: Rc::new(Seed),
             media: Rc::new(Seed),
             sites: Rc::new(Seed),
+            find: Rc::new(RefCell::new(RecordingHost::default())),
             suggestions: Rc::new(Seed),
         }
     }
@@ -476,6 +482,16 @@ impl Providers {
     /// Put a store implementation in place of the seed of one family. No screen changes.
     pub fn set_sites(&mut self, provider: Rc<dyn Sites>) {
         self.sites = provider;
+    }
+
+    /// The page search of the find bar.
+    pub fn find(&self) -> &RefCell<dyn FindHost> {
+        &self.find
+    }
+
+    /// Put the page search of the engine in place of the recording placeholder.
+    pub fn set_find(&mut self, host: Rc<RefCell<dyn FindHost>>) {
+        self.find = host;
     }
 
     /// The provider of the family. A screen reads through this, never through `Seed`.
