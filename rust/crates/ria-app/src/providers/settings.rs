@@ -12,16 +12,21 @@ use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::time::{SystemTime, UNIX_EPOCH};
 
+use ria_host_mac::core::bindings::Engine;
 use ria_host_mac::launch::app_data::AppData;
 use ria_host_mac::launch::saved_session::VERSION;
 use ria_ui::provider::{self, Providers, Row};
 use ria_ui::settings::form::placeholder as settings_source;
+use ria_ui::settings::general::placeholder::set_engine_version;
 use ria_ui::settings::profiles::placeholder::{self as profiles_source, Profile, ProfilesSource};
 use ria_ui::ui::theme::tokens::{PROFILE_COLORS, ProfileColor, profile_color_spec};
 use serde_json::{Map, Value, json};
 
 /// Load the settings and profiles of the window's data folder into the screens, and save each change there.
 pub fn register(data: &AppData, providers: &mut Providers) {
+    if let Some(engine) = Engine::shared() {
+        set_engine_version(engine.chromium_version().to_string());
+    }
     // The engine profile folder is `<data folder>/Chromium/<profile>` (startup.rs `--user-data-dir`).
     let Some(root) = Path::new(data.profile_dir())
         .parent()

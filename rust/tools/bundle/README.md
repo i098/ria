@@ -12,6 +12,15 @@ It puts `Ria.app` and the disk image `Ria.dmg` in a new directory under `${TMPDI
 It does not install or replace an application.
 It replaces the build paths in the `ria-app` binary with underscores of the same length, so the bundle names no local folder or user.
 
+To use an engine that you built, set `ENGINE_DIR` to the folder that holds its `.framework` folder:
+
+```sh
+ENGINE_DIR=/path/to/engine rust/tools/bundle/bundle-mac.sh
+```
+
+The bundle keeps the identity `com.i098.ria` and the normal Ria data folder.
+Run a bundle made with `ENGINE_DIR` only with a `RIA_DATA_DIR` of its own, so its engine never opens the profile of another engine.
+
 To install, open `Ria.dmg` and drag Ria to Applications, or copy `Ria.app` anywhere.
 Ria then starts by a double click, with no environment variables, and uses the normal Ria profile.
 
