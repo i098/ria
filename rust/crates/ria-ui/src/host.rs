@@ -262,6 +262,13 @@ impl Ui {
                 // A screen that shows already comes to the top; Ardia mounts one instance of each overlay.
                 self.overlays.retain(|shown| *shown != route);
                 self.overlays.push(route.clone());
+                // `openFind`: the bar of the page's tab takes the focus and searches its query again.
+                if route == Route::Find
+                    && let Some(tab) = crate::find::find_bar::page_tab(self)
+                {
+                    self.find
+                        .open(&mut *self.providers.find().borrow_mut(), &tab, false);
+                }
             }
             Target::Window => {}
         }

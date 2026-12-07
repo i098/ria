@@ -1,3 +1,9 @@
 {
-  "waivers": []
+  "waivers": [
+    {
+      "rule": "RAW_BOOL_PARAM",
+      "file": "crates/ria-app/src/providers/find.rs",
+      "reason": "`forward` and `again` are the bool parameters of the ria-ui `FindHost::find` trait that this provider implements (issue #597)."
+    }
+  ]
 }

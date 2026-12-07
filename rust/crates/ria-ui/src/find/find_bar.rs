@@ -6,29 +6,31 @@
 //!
 //! Changes from Ardia:
 //! - The find state of a tab is [`FindModel`], a placeholder for `ria_state::browser::types::FindState`. The page
-//!   search goes through [`FindHost`], a placeholder for `ria_engine` find in page and `ria_state::find::actions`.
-//!   [`FindBar`] holds both, and the replace field and note that are component state in Ardia, in `Ui::find`.
+//!   search goes through the [`FindHost`] of the window's providers (`Providers::find`). It answers later, as the
+//!   `find` event does in Ardia: the host keeps the count and the active match ([`FindHost::result`]) and the bar
+//!   reads them when it draws, so the answer reaches the `Ui` in whichever layer holds it.
+//!   [`FindBar`] holds the find state, and the replace field and note that are component state in Ardia, in `Ui::find`.
 //! - The overlay route `Route::Find` is the open flag that the scaffold sets for ⌘F. [`FindBar::open`] is
-//!   `openFind`: the entry dispatch of #249 calls it to request focus and to open the replace row.
+//!   `openFind`: `Ui::open` calls it when the route opens, to request focus and to search the query again.
 //! - A focus request focuses the field through its model (`TextEdit::focused`) and selects the whole query, so no
 //!   focus tag is claimed: Rune moves the focus to a field whose model asks for it.
 //! - Rune gives the field the Enter key before the editor ([`El::on_input_key`]) and the key does not submit after
 //!   that, so the repeat guard of a submit ([`submit_repeats`]) only matters for a submit that no key started.
 //! - `replaceInField` returns `{ field, count }`; here it returns a [`ReplaceOutcome`].
 //! - The tab is the active tab of the tab provider, and it has a page when its URL is set.
+//! - The replace row shows only when the find host can replace ([`FindHost::replaces`]): the engine has no replace
+//!   call yet.
 //! - The `Panel` of `FindBar.tsx:84` (radius `panel`, shadow `card`) is the floating kit of issue #226, not on main
 //!   yet: the rows show without their panel until it lands.
 
-use std::cell::RefCell;
 use std::collections::HashMap;
-use std::rc::Rc;
 use std::time::{Duration, Instant};
 
 use rune::{Cx, El, Key, KeyEvent, Tx, col, edit_access, el, row, text, text_input};
 
 use super::tokens::{FIND_WIDTH, find_appear};
 use crate::entry::{Chord, table};
-use crate::host::Host;
+use crate::host::{Host, Ui};
 use crate::route::Route;
 use crate::ui::controls::button::IconButton;
 use crate::ui::controls::{IconSize, Lit, TextButton, TextLook};
@@ -50,11 +52,11 @@ const REPLACE_ROW: f32 = 38.0;
 const ICON_BOX: f32 = 16.0;
 
 /// The find state of one tab (`FindState` of `state/browser/types.ts`).
-#[derive(Clone, Debug)]
+#[derive(Clone, Debug, Default)]
 pub struct FindModel {
     pub open: bool,
     pub query: rune::TextEdit,
-    /// The number of matches; `None` until the page answers.
+    /// The number of matches; `None` until the page answers. [`FindBar::model`] fills it from the host.
     pub count: Option<usize>,
     /// The match that shows, from 1.
     pub active: usize,
@@ -63,21 +65,6 @@ pub struct FindModel {
 }
 
 impl FindModel {
-    /// The placeholder state of a tab that has no find state yet: query "page", 7 matches, the third active, the
-    /// replace row on, and the focus in the field with the query selected.
-    pub fn demo() -> FindModel {
-        let mut query = rune::TextEdit::new("page");
-        query.set_selection(0, query.text.len());
-        query.focused = true;
-        FindModel {
-            open: true,
-            query,
-            count: Some(7),
-            active: 3,
-            replace: true,
-        }
-    }
-
     /// `FindBar.tsx:72`: the query is set and the page has no match.
     pub fn none(&self) -> bool {
         self.count == Some(0) && !self.query.text.is_empty()
@@ -98,30 +85,45 @@ pub enum ReplaceOutcome {
     Replaced(usize),
 }
 
-/// The page search of a tab: `webviews.get(tabId).find`, `findStep`, `replaceInField` and `closeFind`.
+/// The page search of a tab: `webviews.get(tabId).find`, `replaceInField` and `stopFinding`. The page answers a
+/// search later; the host keeps the answer for [`FindHost::result`] and draws the window again.
 pub trait FindHost {
-    /// Search `query`; `again` steps to the next match. Returns the number of matches.
-    fn find(&mut self, tab: &str, query: &str, forward: bool, again: bool) -> usize;
-    fn step(&mut self, tab: &str, backward: bool);
+    /// Search `query`; `again` steps to the next match, or to the one before it when `forward` is false. An empty
+    /// query stops the search and forgets its result.
+    fn find(&mut self, tab: &str, query: &str, forward: bool, again: bool);
     fn replace(&mut self, tab: &str, query: &str, replacement: &str, all: bool) -> ReplaceOutcome;
+    /// Stop the search of `tab` and forget its result.
     fn close(&mut self, tab: &str);
+    /// Whether [`FindHost::replace`] reaches the page; the bar shows the replace row only then.
+    fn replaces(&self) -> bool;
+    /// The last answer of the page to a search of `tab` (`tab:didFindMatches:active:final:`): the number of matches
+    /// and the match that shows, from 1.
+    fn result(&self, tab: &str) -> Option<(usize, usize)>;
 }
 
-/// The placeholder page search: 3 matches, 2 replaced for one replace and 5 for all. It records each call.
+/// The placeholder page search: it records each call, gives the result that [`RecordingHost::set_result`] sets, and
+/// replaces 2 matches for one replace and 5 for all.
 #[derive(Clone, Debug, Default)]
 pub struct RecordingHost {
     pub calls: Vec<String>,
+    results: HashMap<String, (usize, usize)>,
+}
+
+impl RecordingHost {
+    /// The page answers a search of `tab`: `count` matches, `active` shows.
+    pub fn set_result(&mut self, tab: &str, count: usize, active: usize) {
+        self.results.insert(tab.to_owned(), (count, active));
+    }
 }
 
 impl FindHost for RecordingHost {
-    fn find(&mut self, tab: &str, query: &str, forward: bool, again: bool) -> usize {
+    fn find(&mut self, tab: &str, query: &str, forward: bool, again: bool) {
         self.calls.push(format!(
             "find {tab} {query:?} forward={forward} again={again}"
         ));
-        3
-    }
-    fn step(&mut self, tab: &str, backward: bool) {
-        self.calls.push(format!("step {tab} backward={backward}"));
+        if query.is_empty() {
+            self.results.remove(tab);
+        }
     }
     fn replace(&mut self, tab: &str, query: &str, replacement: &str, all: bool) -> ReplaceOutcome {
         self.calls
@@ -130,15 +132,21 @@ impl FindHost for RecordingHost {
     }
     fn close(&mut self, tab: &str) {
         self.calls.push(format!("close {tab}"));
+        self.results.remove(tab);
+    }
+    fn replaces(&self) -> bool {
+        true
+    }
+    fn result(&self, tab: &str) -> Option<(usize, usize)> {
+        self.results.get(tab).copied()
     }
 }
 
-/// The find bar of a window: the find state of each tab, the page search, and the replace field, the note and the
-/// time of the last Enter key of the panel that shows.
-#[derive(Clone)]
+/// The find bar of a window: the find state of each tab, and the replace field, the note and the time of the last
+/// Enter key of the panel that shows.
+#[derive(Clone, Default)]
 pub struct FindBar {
     tabs: HashMap<String, FindModel>,
-    host: Rc<RefCell<dyn FindHost>>,
     pub replacement: rune::TextEdit,
     note: Option<(String, bool, Instant)>,
     enter_ms: u64,
@@ -146,95 +154,59 @@ pub struct FindBar {
     lit: [Lit; 5],
 }
 
-impl Default for FindBar {
-    fn default() -> Self {
-        FindBar::with_host(Rc::new(RefCell::new(RecordingHost::default())))
-    }
-}
-
 impl FindBar {
-    pub fn with_host(host: Rc<RefCell<dyn FindHost>>) -> FindBar {
-        FindBar {
-            tabs: HashMap::new(),
-            host,
-            replacement: rune::TextEdit::default(),
-            note: None,
-            enter_ms: 0,
-            lit: Default::default(),
-        }
-    }
-
-    /// The find state of `tab`.
-    pub fn model(&self, tab: &str) -> FindModel {
-        self.tabs.get(tab).cloned().unwrap_or_else(FindModel::demo)
+    /// The find state of `tab`, with the last answer of `host` to its search.
+    pub fn model(&self, host: &dyn FindHost, tab: &str) -> FindModel {
+        let mut model = self.tabs.get(tab).cloned().unwrap_or_default();
+        (model.count, model.active) = host
+            .result(tab)
+            .map_or((None, 0), |(count, active)| (Some(count), active));
+        model
     }
 
     pub fn model_mut(&mut self, tab: &str) -> &mut FindModel {
-        self.tabs
-            .entry(tab.to_owned())
-            .or_insert_with(FindModel::demo)
+        self.tabs.entry(tab.to_owned()).or_default()
     }
 
     /// `openFind` (`actions.ts:14-17`) and the focus request it makes (`FindBar.tsx:40-48`): focus the field,
     /// select the whole query, and search again when a query is set.
-    pub fn open(&mut self, tab: &str, replace: bool) {
+    pub fn open(&mut self, host: &mut dyn FindHost, tab: &str, replace: bool) {
         let model = self.model_mut(tab);
         model.open = true;
         model.replace |= replace;
         model.query.focused = true;
         model.query.set_selection(0, model.query.text.len());
         if !model.query.text.is_empty() {
-            self.run(tab, false, false);
+            self.run(host, tab, false, false);
         }
     }
 
-    /// `run` (`FindBar.tsx:52-56`): search the query; `again` steps to the next match. An empty query clears the
-    /// count and the active match.
-    pub fn run(&mut self, tab: &str, backward: bool, again: bool) {
-        let query = self.model(tab).query.text.clone();
-        let count = self.host.borrow_mut().find(tab, &query, !backward, again);
-        let model = self.model_mut(tab);
-        if query.is_empty() {
-            model.count = None;
-            model.active = 0;
-        } else if again {
-            model.count = Some(count);
-            model.active = stepped(model.active, count, backward);
-        } else {
-            model.count = Some(count);
-            model.active = usize::from(count > 0);
-        }
-    }
-
-    /// `findStep` (`actions.ts`): the step buttons.
-    pub fn step(&mut self, tab: &str, backward: bool) {
-        self.host.borrow_mut().step(tab, backward);
-        let model = self.model_mut(tab);
-        model.active = stepped(model.active, model.count.unwrap_or(0), backward);
+    /// `run` (`FindBar.tsx:52-56`): search the query; `again` steps to the next match, or to the one before it when
+    /// `backward`. An empty query clears the count and the active match.
+    pub fn run(&mut self, host: &mut dyn FindHost, tab: &str, backward: bool, again: bool) {
+        let query = self.model_mut(tab).query.text.clone();
+        host.find(tab, &query, !backward, again);
     }
 
     /// `replace` (`FindBar.tsx:65-71`): replace one or all matches, show the note, and search again without a
     /// step.
-    pub fn replace(&mut self, tab: &str, all: bool) {
-        let query = self.model(tab).query.text.clone();
+    pub fn replace(&mut self, host: &mut dyn FindHost, tab: &str, all: bool) {
+        let query = self.model_mut(tab).query.text.clone();
         if query.is_empty() {
             return;
         }
-        let outcome = self
-            .host
-            .borrow_mut()
-            .replace(tab, &query, &self.replacement.text, all);
+        let outcome = host.replace(tab, &query, &self.replacement.text, all);
         if let Some((text, error)) = replace_outcome_note(outcome, all) {
             self.note = Some((text, error, Instant::now() + NOTE));
         }
         if outcome != ReplaceOutcome::NotInField {
-            self.run(tab, false, false);
+            self.run(host, tab, false, false);
         }
     }
 
-    /// `closeFind` (`actions.ts`): the panel goes, with its replace field and note.
-    pub fn close(&mut self, tab: &str) {
-        self.host.borrow_mut().close(tab);
+    /// `closeFind` (`actions.ts`): the panel goes, with its count, replace field and note.
+    pub fn close(&mut self, host: &mut dyn FindHost, tab: &str) {
+        host.close(tab);
         self.model_mut(tab).open = false;
         self.replacement = rune::TextEdit::default();
         self.note = None;
@@ -246,15 +218,6 @@ impl FindBar {
             .as_ref()
             .filter(|(_, _, until)| Instant::now() < *until)
             .map(|(text, error, _)| (text.as_str(), *error))
-    }
-}
-
-/// The match after `active` of `count`, or before it when `backward`, round the ends. 0 without a match.
-fn stepped(active: usize, count: usize, backward: bool) -> usize {
-    match count {
-        0 => 0,
-        _ if backward => (active + count - 2) % count + 1,
-        _ => active % count + 1,
     }
 }
 
@@ -305,10 +268,8 @@ fn chord_glyphs(chord: Chord) -> String {
 }
 
 /// The tab that the bar searches: the active tab of the tab provider, when it shows a page (`FindBar.tsx:17`).
-fn page_tab<S: Host>(state: &S) -> Option<String> {
-    state
-        .ui()
-        .providers
+pub fn page_tab(ui: &Ui) -> Option<String> {
+    ui.providers
         .tabs()
         .tabs()
         .into_iter()
@@ -316,11 +277,19 @@ fn page_tab<S: Host>(state: &S) -> Option<String> {
         .map(|tab| tab.row.id)
 }
 
+/// Run `act` on the find bar of the window, with the window's page search.
+fn with_bar<S: Host>(state: &mut S, act: impl FnOnce(&mut FindBar, &mut dyn FindHost)) {
+    let ui = state.ui_mut();
+    act(&mut ui.find, &mut *ui.providers.find().borrow_mut());
+}
+
 /// Close the bar of `tab` and take its route off the overlay layer.
 fn close<S: Host>(state: &mut S, tab: &str) {
-    let ui = state.ui_mut();
-    ui.find.close(tab);
-    ui.overlays.retain(|route| *route != Route::Find);
+    with_bar(state, |bar, host| bar.close(host, tab));
+    state
+        .ui_mut()
+        .overlays
+        .retain(|route| *route != Route::Find);
 }
 
 /// The window clock in milliseconds, for the repeat guard of a submit.
@@ -330,11 +299,11 @@ fn clock_ms(tx: &Tx) -> u64 {
 
 /// `FindBar` (`FindBar.tsx:16-21`): the panel of the active tab, keyed by the tab, so a tab switch starts it again.
 pub fn view<S: Host>(state: &S, _cx: &mut Cx<S>) -> El {
-    let Some(tab) = page_tab(state) else {
+    let Some(tab) = page_tab(state.ui()) else {
         return el();
     };
     let bar = &state.ui().find;
-    let model = bar.model(&tab);
+    let model = bar.model(&*state.ui().providers.find().borrow(), &tab);
     if !model.open {
         return el();
     }
@@ -342,7 +311,7 @@ pub fn view<S: Host>(state: &S, _cx: &mut Cx<S>) -> El {
         .key(format!("find-{tab}"))
         .w(FIND_WIDTH)
         .child(query_row::<S>(&tab, bar, &model));
-    if model.replace {
+    if model.replace && state.ui().providers.find().borrow().replaces() {
         panel = panel
             .child(Divider::new().thick().build())
             .child(replace_row::<S>(&tab, bar, &model));
@@ -405,16 +374,20 @@ fn query_row<S: Host>(tab: &str, bar: &FindBar, model: &FindModel) -> El {
         .on_edit(edit_access(move |state: &mut S| {
             &mut state.ui_mut().find.model_mut(&edit_tab).query
         }))
-        .on_input_change(move |state: &mut S, _| state.ui_mut().find.run(&on_change, false, false))
+        .on_input_change(move |state: &mut S, _| {
+            with_bar(state, |bar, host| bar.run(host, &on_change, false, false));
+        })
         .on_input_key(move |state: &mut S, key: &KeyEvent, tx| match key.key {
             Key::Escape => {
                 close(state, &on_key);
                 true
             }
             Key::Enter if !key.mods.ctrl && !key.mods.cmd => {
-                let bar = &mut state.ui_mut().find;
-                bar.enter_ms = clock_ms(tx);
-                bar.run(&on_key, key.mods.shift, true);
+                let now = clock_ms(tx);
+                with_bar(state, |bar, host| {
+                    bar.enter_ms = now;
+                    bar.run(host, &on_key, key.mods.shift, true);
+                });
                 true
             }
             // `FindBar.tsx:106`: Ctrl+Enter and ⌘Enter do nothing.
@@ -422,10 +395,12 @@ fn query_row<S: Host>(tab: &str, bar: &FindBar, model: &FindModel) -> El {
             _ => false,
         })
         .on_submit(move |state: &mut S, tx| {
-            let bar = &mut state.ui_mut().find;
-            if !submit_repeats(bar.enter_ms, clock_ms(tx)) {
-                bar.run(&on_submit, false, true);
-            }
+            let now = clock_ms(tx);
+            with_bar(state, |bar, host| {
+                if !submit_repeats(bar.enter_ms, now) {
+                    bar.run(host, &on_submit, false, true);
+                }
+            });
         });
     let mut line = row()
         .h(QUERY_ROW)
@@ -461,7 +436,9 @@ fn query_row<S: Host>(tab: &str, bar: &FindBar, model: &FindModel) -> El {
             .build(
                 &theme,
                 lit,
-                move |state: &mut S, _| state.ui_mut().find.step(&tab, backward),
+                move |state: &mut S, _| {
+                    with_bar(state, |bar, host| bar.run(host, &tab, backward, true))
+                },
                 None,
             )
     };
@@ -522,7 +499,7 @@ fn replace_row<S: Host>(tab: &str, bar: &FindBar, model: &FindModel) -> El {
             escape
         })
         .on_submit(move |state: &mut S, tx| {
-            state.ui_mut().find.replace(&on_submit, false);
+            with_bar(state, |bar, host| bar.replace(host, &on_submit, false));
             tx.wake_after(NOTE);
         });
     let mut line = row()
@@ -552,7 +529,7 @@ fn replace_row<S: Host>(tab: &str, bar: &FindBar, model: &FindModel) -> El {
             .look(TextLook::Toolbar)
             .disabled(empty)
             .build(&theme, lit, move |state: &mut S| {
-                state.ui_mut().find.replace(&tab, all)
+                with_bar(state, |bar, host| bar.replace(host, &tab, all));
             })
     };
     line.child(button("Replace", &bar.lit[3], tab.to_owned(), false))
@@ -604,35 +581,37 @@ mod tests {
         assert_eq!(with_shortcut("Done", "No such entry"), "Done");
     }
 
-    #[test]
-    fn steps_wrap_round_the_ends() {
-        assert_eq!(stepped(3, 7, false), 4);
-        assert_eq!(stepped(7, 7, false), 1);
-        assert_eq!(stepped(1, 7, true), 7);
-        assert_eq!(stepped(0, 3, false), 1);
-        assert_eq!(stepped(5, 0, true), 0);
-    }
-
-    /// Typing, Enter, a replace and a close drive the page search in Ardia's order and keep the count.
+    /// Typing, Enter, a replace and a close drive the page search in Ardia's order; the count is the page's answer.
     #[test]
     fn find_flow() {
-        let host = Rc::new(RefCell::new(RecordingHost::default()));
-        let mut bar = FindBar::with_host(host.clone());
+        let mut host = RecordingHost::default();
+        let mut bar = FindBar::default();
+        bar.open(&mut host, "t", false);
+        assert!(bar.model(&host, "t").open && bar.model(&host, "t").query.focused);
         bar.model_mut("t").query = rune::TextEdit::new("cat");
-        bar.run("t", false, false);
-        assert_eq!((bar.model("t").count, bar.model("t").active), (Some(3), 1));
-        bar.run("t", true, true);
-        assert_eq!(bar.model("t").active, 3);
+        bar.run(&mut host, "t", false, false);
+        assert_eq!(
+            bar.model(&host, "t").count,
+            None,
+            "no count until the page answers"
+        );
+        host.set_result("t", 3, 1);
+        let found = bar.model(&host, "t");
+        assert_eq!((found.count, found.active), (Some(3), 1));
+        bar.run(&mut host, "t", true, true);
         bar.replacement = rune::TextEdit::new("dog");
-        bar.replace("t", true);
+        bar.replace(&mut host, "t", true);
         assert_eq!(bar.note(), Some(("5 replaced", false)));
         bar.model_mut("t").query = rune::TextEdit::default();
-        bar.run("t", false, false);
-        assert_eq!((bar.model("t").count, bar.model("t").active), (None, 0));
-        bar.close("t");
-        assert!(!bar.model("t").open && bar.note().is_none());
+        bar.run(&mut host, "t", false, false);
+        let cleared = bar.model(&host, "t");
+        assert_eq!((cleared.count, cleared.active), (None, 0));
+        host.set_result("t", 2, 2);
+        bar.close(&mut host, "t");
+        let closed = bar.model(&host, "t");
+        assert!(!closed.open && closed.count.is_none() && bar.note().is_none());
         assert_eq!(
-            host.borrow().calls,
+            host.calls,
             [
                 "find t \"cat\" forward=true again=false",
                 "find t \"cat\" forward=false again=true",

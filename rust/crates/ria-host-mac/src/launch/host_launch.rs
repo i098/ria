@@ -117,6 +117,7 @@ fn run_in_pool(mtm: MainThreadMarker, observer: Observer, register: Register) ->
             data,
         });
     });
+    HOST.set(Rc::downgrade(&host));
     let runtime = Rc::new_cyclic(|this| Runtime {
         this: this.clone(),
         sequence: sequence.clone(),
@@ -657,4 +658,21 @@ pub fn later(action: impl FnOnce() + 'static) {
 /// Schedule a deadline on the main thread.
 pub fn after(delay: std::time::Duration, action: impl FnOnce() + 'static) {
     main_queue::after(delay, Box::new(action));
+}
+
+thread_local! {
+    /// The window host of the running launch, for [`tab_with_app_id`].
+    static HOST: RefCell<Weak<WindowHost>> = const { RefCell::new(Weak::new()) };
+}
+
+/// The live engine tab whose app tab id (the key of its strip row) is `id`, for a store provider that acts on a page,
+/// such as the page search of the find bar. `None` before the launch or after the tab closed.
+pub fn tab_with_app_id(id: &str) -> Option<Retained<Tab>> {
+    HOST.with_borrow(|host| {
+        host.upgrade()?
+            .chrome()
+            .tab_registry()
+            .borrow()
+            .tab_with_app_id(id)
+    })
 }
