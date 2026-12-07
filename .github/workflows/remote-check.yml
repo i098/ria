@@ -94,3 +94,25 @@ jobs:
           echo "$HOME/.local/bin" >> "$GITHUB_PATH"
       # Compares with .sentrux/baseline.json; a DEGRADED verdict exits nonzero.
       - run: sentrux gate .
+
+  audit:
+    name: audit
+    runs-on: [self-hosted, linux, cf-ria]
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 22
+      - name: Clone ohmyrust at a pinned commit
+        run: |
+          git clone https://github.com/agnogad/ohmyrust "$RUNNER_TEMP/ohmyrust"
+          git -C "$RUNNER_TEMP/ohmyrust" checkout cef2cfad6eb46ae067082b5cf0d89f9810903cf9
+      # Fails when a (file, rule) finding count goes up against the merge base, or a new file has a finding.
+      - name: Audit ratchet
+        env:
+          OHMYRUST_DIR: ${{ runner.temp }}/ohmyrust
+        run: |
+          base=$(git merge-base origin/main HEAD)
+          rust/tools/audit-ratchet.sh "$base"
