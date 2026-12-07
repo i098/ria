@@ -365,10 +365,7 @@ mod mac {
 
     /// The pass condition of each flow that launch 4 runs, from what its child printed and the fixture server saw.
     fn check_flows(flows: &mut Flows, out: &str) {
-        let hit = |path: &str| {
-            out.lines()
-                .any(|line| line.starts_with(&format!("fixtureHit {path} ")))
-        };
+        let hit = |path: &str| fixture_hit(out, path);
         for step in ["split", "resize", "sidebar"] {
             flows.check(
                 "F7",
@@ -416,6 +413,17 @@ mod mac {
                 .then_some(())
                 .ok_or("Cmd+L did not move the focus from the page to the command bar"),
         );
+        check_data_flows(flows, out);
+    }
+
+    fn fixture_hit(out: &str, path: &str) -> bool {
+        out.lines()
+            .any(|line| line.starts_with(&format!("fixtureHit {path} ")))
+    }
+
+    /// The pass conditions of F6, F10 and F11, which the fixture server and the extension see.
+    fn check_data_flows(flows: &mut Flows, out: &str) {
+        let hit = |path: &str| fixture_hit(out, path);
         // The fixture server sees the cookie that each profile sends.
         flows.check(
             "F6",
@@ -622,8 +630,18 @@ mod mac {
         let count = hits.entry(key).or_default();
         *count += 1;
         let port = listener.local_addr().unwrap().port();
+        let (header, page) = fixture_page(&path, *count, port);
+        let _ = write!(
+            stream,
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n{header}Content-Length: {}\r\nConnection: close\r\n\r\n{page}",
+            page.len()
+        );
+    }
+
+    /// The extra header and the body that the fixture server answers for `path`, its `count`th request.
+    fn fixture_page(path: &str, count: u32, port: u16) -> (&'static str, String) {
         let mut header = "";
-        let page = match path.as_str() {
+        let page = match path {
             "/nav-a" | "/nav-b" => {
                 format!("<!doctype html><title>{path} hit {count}</title><p>navigation fixture</p>")
             }
@@ -643,11 +661,7 @@ mod mac {
             }
             _ => PAGE.to_owned(),
         };
-        let _ = write!(
-            stream,
-            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n{header}Content-Length: {}\r\nConnection: close\r\n\r\n{page}",
-            page.len()
-        );
+        (header, page)
     }
 
     fn run(command: &mut Command) {
