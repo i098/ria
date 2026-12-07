@@ -33,6 +33,8 @@ clone_at() { # url commit dir
 pin() { awk -v s="[$1]" -v k="$2" '$0 == s { on = 1; next } /^\[/ { on = 0 } on && $1 == k { print $3 }' "$steps/helium-pins.ini"; }
 
 clone_at https://chromium.googlesource.com/chromium/tools/depot_tools.git origin/main "$cb/depot_tools"
+# gn needs depot_tools' own Python; its luci-auth warning is harmless.
+[[ -f "$cb/depot_tools/python3_bin_reldir.txt" ]] || "$cb/depot_tools/ensure_bootstrap" >/dev/null 2>&1 || true
 for r in helium-chromium:helium helium-macos:helium-macos; do
   clone_at "$(pin "${r%%:*}" url)" "$(pin "${r%%:*}" commit)" "$cb/${r##*:}"
 done
