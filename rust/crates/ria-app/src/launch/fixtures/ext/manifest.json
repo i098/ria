@@ -1,0 +1,22 @@
+{
+  "manifest_version": 3,
+  "name": "Ria live check",
+  "version": "1.0",
+  "description": "The test extension of check L flow F10: a content script that marks the page and a toolbar popup.",
+  "content_scripts": [
+    {
+      "matches": [
+        "http://127.0.0.1/*"
+      ],
+      "js": [
+        "content.js"
+      ],
+      "run_at": "document_end"
+    }
+  ],
+  "action": {
+    "default_title": "Ria live check",
+    "default_popup": "popup.html"
+  },
+  "key": "MIIBIjANBgkqhkiG9w0BAQEFAAOCAQ8AMIIBCgKCAQEAzfB+z1a16UWiIEl2XqKGWi+U4oUYZPVDeuKvZSQXTVGxmmD/OApQidh3GajBHeIb8ZvIJxzIqn2cCdngX1vsLAxHZoq3UhyVZEacwOz/SxUS7FTBlvTAQKutHe7u4uHkj6uuxjeBmyP+uVjyNae3qpbEmUp9BiW1nl5NRzvqOVQlPUeR636fxUE+V17TpP2RU1ij/Uzye0SUYWlb777FXMGpBZSuEz/cQYPbbeCZRP9cSTw7J6CaEA+0uV3HykJmJez1AJE4DHag31b2jCU9lv4NX1wjt/Axc/Rk2IbA1j8b8QLVbfqsdV68t2caiV916scsB4PIy88pahBKWY1w3wIDAQAB"
+}
