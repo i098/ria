@@ -120,6 +120,7 @@ thread_local! {
     static DOWNLOADS: RefCell<HashMap<String, DownloadSettings>> = RefCell::new(HashMap::new());
     static SYNC: RefCell<PlaceholderSync> = RefCell::new(PlaceholderSync::default());
     static UPDATER: RefCell<PlaceholderUpdater> = RefCell::new(PlaceholderUpdater::default());
+    static ENGINE_VERSION: RefCell<Option<String>> = const { RefCell::new(None) };
 }
 
 /// Apply `RIA_GENERAL_STATE` once.
@@ -896,9 +897,14 @@ pub fn with_updater<R>(f: impl FnOnce(&mut dyn UpdaterSource) -> R) -> R {
     UPDATER.with(|u| f(&mut *u.borrow_mut()))
 }
 
-/// `engineVersion().chromiumVersion`.
-pub fn placeholder_engine_version() -> Option<String> {
-    Some("143.0.7499.40".to_owned())
+/// Set `engineVersion().chromiumVersion`, read from the loaded engine.
+pub fn set_engine_version(version: String) {
+    ENGINE_VERSION.with(|v| *v.borrow_mut() = Some(version));
+}
+
+/// `engineVersion().chromiumVersion`; `None` until the app sets it.
+pub fn engine_version() -> Option<String> {
+    ENGINE_VERSION.with(|v| v.borrow().clone())
 }
 
 /// `CheckNowControl` (updateStatus.ts:42).

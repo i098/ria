@@ -13,7 +13,7 @@
 use rune::{El, col, el, row};
 
 use super::placeholder::{
-    UpdateChannel, UpdaterState, check_now_control, placeholder_engine_version, switch_check_line,
+    UpdateChannel, UpdaterState, check_now_control, engine_version, switch_check_line,
     with_updater,
 };
 use super::{APP, knob, lit};
@@ -102,7 +102,7 @@ fn version_details<S: Host>(status: Option<String>, app_version: &str) -> El {
     }
     let engines = format!(
         "Chromium {}",
-        placeholder_engine_version().unwrap_or("…".to_owned())
+        engine_version().unwrap_or("…".to_owned())
     );
     let source = format!("{REPOSITORY}/tree/v{app_version}");
     let links = row()

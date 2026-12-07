@@ -10,7 +10,14 @@ ulimit -Sn 10240
 rust=$(CDPATH='' cd "$(dirname "$0")/../.." && pwd)
 fetch="$rust/../ardia/packages/ardiacore/scripts/fetch-engine.sh"
 [[ -x "$fetch" ]] || die 'Run git submodule update --init --recursive from the repository root.'
-framework=$("$fetch")
+# ENGINE_DIR picks a folder that holds one engine framework; without it, the script fetches the test engine.
+if [[ -n ${ENGINE_DIR:-} ]]; then
+  frameworks=("$ENGINE_DIR"/*.framework)
+  [[ ${#frameworks[@]} == 1 && -d ${frameworks[0]} ]] || die "ENGINE_DIR must hold exactly one .framework folder: $ENGINE_DIR"
+  framework=${frameworks[0]}
+else
+  framework=$("$fetch")
+fi
 (cd "$rust" && CARGO_TARGET_DIR="$rust/target" blaze build -p ria-app)
 
 # RIA_SIGN_IDENTITY picks the signing identity; `-` signs ad hoc. Default: the first Developer ID, else Apple Development identity.
