@@ -13,8 +13,7 @@
 use rune::{El, col, el, row};
 
 use super::placeholder::{
-    UpdateChannel, UpdaterState, check_now_control, engine_version, switch_check_line,
-    with_updater,
+    UpdateChannel, UpdaterState, check_now_control, engine_version, switch_check_line, with_updater,
 };
 use super::{APP, knob, lit};
 use crate::host::{Host, TabAction};
@@ -100,10 +99,7 @@ fn version_details<S: Host>(status: Option<String>, app_version: &str) -> El {
     if let Some(status) = status {
         details = details.child(el().mt(space::XXS).child(detail(status)));
     }
-    let engines = format!(
-        "Chromium {}",
-        engine_version().unwrap_or("…".to_owned())
-    );
+    let engines = format!("Chromium {}", engine_version().unwrap_or("…".to_owned()));
     let source = format!("{REPOSITORY}/tree/v{app_version}");
     let links = row()
         .gap(space::ML)
