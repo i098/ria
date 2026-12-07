@@ -28,7 +28,7 @@ fn main() -> std::process::ExitCode {
 #[cfg(target_os = "macos")]
 mod mac {
     use std::cell::{Cell, RefCell};
-    use std::collections::HashMap;
+    use std::collections::{BTreeMap, HashMap};
     use std::fs;
     use std::io::{BufRead, BufReader, ErrorKind, Read, Write};
     use std::net::TcpListener;
@@ -88,6 +88,16 @@ mod mac {
             .arg("-cR")
             .arg(Path::new(&engine).join("Chromium Framework.framework"))
             .arg(&frameworks));
+        // The content blocker of flow F11 loads uBlock Origin from Resources/Extensions/ublock, as in the release
+        // bundle (`bundle-mac.sh`); `check-engine.sh` sets RIA_UBLOCK_DIR to the copy that `ubo.sh` prepares.
+        if let Some(ublock) = std::env::var_os("RIA_UBLOCK_DIR") {
+            let extensions = contents.join("Resources/Extensions");
+            fs::create_dir_all(&extensions).unwrap();
+            run(Command::new("cp")
+                .arg("-cR")
+                .arg(ublock)
+                .arg(extensions.join("ublock")));
+        }
         run(Command::new("codesign")
             .args(["--force", "--sign", "-"])
             .arg(&bin));
@@ -112,113 +122,154 @@ mod mac {
             ),
         )
         .unwrap();
+        let mut flows = Flows::default();
         let out = launch(root, &listener, 1, "", Duration::from_millis(300));
-        assert!(out.contains("engineDidStart"));
-        assert!(
-            out.lines()
+        flows.check(
+            "F1",
+            (has(&out, "engineDidStart"))
+                .then_some(())
+                .ok_or("the engine did not start"),
+        );
+        flows.check(
+            "F1",
+            (out.lines()
                 .filter(|line| line.starts_with("windowOpened "))
-                .eq(["windowOpened windows=1 tabs=1"])
+                .eq(["windowOpened windows=1 tabs=1"]))
+            .then_some(())
+            .ok_or("the first launch did not open one window with one tab"),
         );
-        assert!(out.contains("tabTitle Ria proof page"));
-        assert!(out.contains("engineWillShutDown"));
-        assert!(
-            ["stripTabs 3", "stripSelected", "stripPinned", "stripClosed"]
-                .iter()
-                .all(|line| out.lines().any(|out| out == *line)),
-            "the Rune strip did not show, select, pin and close tabs"
+        flows.check(
+            "F1",
+            (has(&out, "engineWillShutDown") && has(&out, "exitStatus ok"))
+                .then_some(())
+                .ok_or("the engine did not shut down with exit 0 within 60 s"),
         );
-        assert!(
-            out.lines().any(|line| line == "revealCounts 1 1"),
-            "selecting a tab did not begin and end one reveal"
+        flows.check(
+            "F2",
+            (out.contains("tabTitle Ria proof page"))
+                .then_some(())
+                .ok_or("the fixture page title did not show"),
         );
-        assert!(
-            out.lines().any(|line| line == "mountedPages 3"),
-            "the strip did not keep every tab's page mounted"
-        );
-        for line in [
-            "navNewTab",
-            "navLoaded",
-            "navEdited",
-            "navReload",
-            "navBack",
-            "navForward",
+        for (flow, line) in [
+            ("F3", "stripTabs 3"),
+            ("F3", "stripSelected"),
+            ("F3", "stripPinned"),
+            ("F3", "stripClosed"),
+            ("F3", "navNewTab"),
+            ("F2", "navLoaded"),
+            ("F2", "navEdited"),
+            ("F4", "navReload"),
+            ("F4", "navBack"),
+            ("F4", "navForward"),
         ] {
-            assert!(
-                out.lines().any(|out| out == line),
-                "the toolbar did not reach {line}"
+            flows.check(
+                flow,
+                (has(&out, line))
+                    .then_some(())
+                    .ok_or(&format!("the strip or toolbar did not reach {line}")),
             );
         }
-        assert!(
-            out.lines()
+        flows.check(
+            "F4",
+            (out.lines()
                 .filter_map(|line| line.strip_prefix("fixtureHit /nav-b "))
-                .any(|count| count.parse::<u32>().is_ok_and(|count| count >= 2)),
-            "the reload did not request the page again"
+                .any(|count| count.parse::<u32>().is_ok_and(|count| count >= 2)))
+            .then_some(())
+            .ok_or("the reload did not request the page again"),
         );
-        assert!(
-            out.lines().any(|line| line == "focusAfterSwitch true"),
-            "a press that selected a tab did not move focus to its page"
+        flows.check(
+            "F9",
+            (out.contains("downloadMoved ok"))
+                .then_some(())
+                .ok_or("the app's system-signals host did not move the download"),
         );
-        assert!(
-            out.lines().any(|line| line == "pageFocused true"),
-            "the launch page did not take focus after its load"
-        );
-        assert!(
-            out.lines()
-                .any(|line| line == "liveViews 1 paintViews 1 detached false"),
-            "the app did not build a live page view for the launch tab"
-        );
-        assert!(
-            out.lines().any(|line| line == "attachLoading slow true"),
-            "the slow-load launch tab was not loading at attach"
-        );
-        assert!(
-            out.lines().any(|line| line == "firstPaintHeld true"),
-            "the launch page was not held for first paint at attach"
-        );
-        let reveal_ms = revealed_after_ms(&out, "slow");
-        assert!(
-            reveal_ms < 1500,
-            "the slow-load launch page waited {reveal_ms} ms: the load-finished reveal did not run before the 4 s timeout"
-        );
-        assert!(
-            out.lines().any(|line| line == "firstPaintOpacity 1"),
-            "the launch page is not opaque after the reveal"
-        );
-        assert!(
-            out.lines().any(|line| line == "fieldTiming on")
-                && out.lines().any(|line| line == "fieldTiming off"),
-            "the app's field-timing switch did not reach set_enabled"
-        );
-        assert!(
-            out.contains("downloadMoved ok"),
-            "the app's system-signals host did not move the download"
-        );
+        for (line, what) in [
+            (
+                "revealCounts 1 1",
+                "selecting a tab did not begin and end one reveal",
+            ),
+            (
+                "mountedPages 3",
+                "the strip did not keep every tab's page mounted",
+            ),
+            (
+                "focusAfterSwitch true",
+                "a press that selected a tab did not move focus to its page",
+            ),
+            (
+                "pageFocused true",
+                "the launch page did not take focus after its load",
+            ),
+            (
+                "liveViews 1 paintViews 1 detached false",
+                "the app did not build a live page view for the launch tab",
+            ),
+            (
+                "attachLoading slow true",
+                "the slow-load launch tab was not loading at attach",
+            ),
+            (
+                "firstPaintHeld true",
+                "the launch page was not held for first paint at attach",
+            ),
+            (
+                "firstPaintOpacity 1",
+                "the launch page is not opaque after the reveal",
+            ),
+            (
+                "fieldTiming on",
+                "the app's field-timing switch did not reach set_enabled",
+            ),
+            (
+                "fieldTiming off",
+                "the app's field-timing switch did not reach set_enabled",
+            ),
+        ] {
+            flows.check("", (has(&out, line)).then_some(()).ok_or(what));
+        }
+        flows.check("", (revealed_after_ms(&out, "slow") < 1500).then_some(()).ok_or("the slow-load launch page waited 1.5 s or more: the load-finished reveal did not run before the 4 s timeout"));
         let before = format!(
             r#"sessionStrip [("file:///etc/hosts", true, false), ("{url}", false, false), ("{url}nav-b", false, true)]"#
         );
-        assert!(
-            out.lines().any(|line| line == before),
-            "native tabs did not reach the expected state"
+        flows.check(
+            "F12",
+            (has(&out, &before))
+                .then_some(())
+                .ok_or("native tabs did not reach the expected state"),
         );
-        assert!(
-            out.lines()
-                .any(|line| line.starts_with("commandBarKey mainMenu")),
-            "Cmd+L did not reach the main menu"
+        flows.check(
+            "",
+            (out.lines()
+                .any(|line| line.starts_with("commandBarKey mainMenu")))
+            .then_some(())
+            .ok_or("Cmd+L did not reach the main menu"),
         );
         // The child quits through `Engine::quit`, as `quit_when_done` does.
         let restarted = launch(root, &listener, 2, "", Duration::ZERO);
-        assert!(restarted.contains("windowOpened windows=1 tabs=3"));
-        assert!(
-            restarted.lines().any(|line| line == before),
-            "restart changed the native strip"
+        flows.check(
+            "F12",
+            (restarted.contains("windowOpened windows=1 tabs=3"))
+                .then_some(())
+                .ok_or("restart did not open the three tabs"),
         );
-        assert!(
-            restarted
-                .lines()
-                .any(|line| line == "restoredPage /nav-b hit 1")
+        flows.check(
+            "F12",
+            (has(&restarted, &before))
+                .then_some(())
+                .ok_or("restart changed the native strip"),
         );
-        assert!(restarted.contains("engineWillShutDown"));
-        println!("session restart: exact native tab URLs, order, pins and selection restored");
+        flows.check(
+            "F12",
+            (has(&restarted, "restoredPage /nav-b hit 1"))
+                .then_some(())
+                .ok_or("restart did not load the selected page again"),
+        );
+        flows.check(
+            "F12",
+            (has(&restarted, "engineWillShutDown") && has(&restarted, "exitStatus ok"))
+                .then_some(())
+                .ok_or("restart did not shut down with exit 0"),
+        );
 
         // The saved layout only restores under the appearance it was saved in.
         let dark = Command::new("defaults")
@@ -232,45 +283,221 @@ mod mac {
                 r#"{{"version":11,"focusedWindowId":"w","windows":[{{"id":"w","profile":"","tabIds":["fixture"],"frame":[100,100,1000,700]}}],"launchTab":{{"id":"fixture","profile":"","url":"{url}"}},"launchBackdrop":{{"dark":{dark}}}}}"#
             ),
         )
-        .unwrap();
-        fs::write(
+        .and_then(|()| {
+            fs::write(
             data.join("launch-layout.json"),
-            r#"{"version":5,"windows":{"w":{"state":"{}","page":[8,44,8,8],"card":[8,44,8,8],"radius":10}}}"#,
-        )
+                r#"{"version":5,"windows":{"w":{"state":"{}","page":[8,44,8,8],"card":[8,44,8,8],"radius":10}}}"#,
+            )
+        })
         .unwrap();
         let again = launch(root, &listener, 3, "launchTab=on", Duration::ZERO);
-        assert!(
-            again.lines().any(|line| line == "attachLoading fast false"),
-            "the fast-case tab was still loading when it was attached"
+        for (line, what) in [
+            (
+                "attachLoading fast false",
+                "the fast-case tab was still loading when it was attached",
+            ),
+            (
+                "firstPaintHeldFast false",
+                "a tab that finished loading was held for first paint",
+            ),
+            (
+                "firstPaintOpacityAtAttachFast 1",
+                "the page was not opaque at attach",
+            ),
+            (
+                "stripClosed",
+                "the strip layer is missing on a restored layout",
+            ),
+            (
+                "engineWillShutDown",
+                "the restored-layout launch did not shut down",
+            ),
+            ("exitStatus ok", "the restored-layout launch did not exit 0"),
+        ] {
+            flows.check("", (has(&again, line)).then_some(()).ok_or(what));
+        }
+        flows.check(
+            "",
+            (revealed_after_ms(&again, "fast") < 1500)
+                .then_some(())
+                .ok_or("the fast-load launch page waited 1.5 s or more for its reveal"),
         );
-        assert!(
-            again.lines().any(|line| line == "firstPaintHeldFast false"),
-            "a tab that finished loading was held for first paint"
+        flows.check(
+            "F12",
+            (again.contains("windowFrame 1000x700"))
+                .then_some(())
+                .ok_or("the saved layout was not restored"),
         );
-        assert!(
-            again
-                .lines()
-                .any(|line| line == "firstPaintOpacityAtAttachFast 1"),
-            "the page was not opaque at attach"
+
+        // Launch 4 runs the flows of plan v5 section 8 that launches 1 to 3 do not reach, on a new launch tab.
+        fs::write(
+            data.join("session.json"),
+            format!(
+                r#"{{"version":11,"launchTab":{{"id":"fixture","profile":"","url":"{url}"}}}}"#
+            ),
+        )
+        .and_then(|()| fs::remove_file(data.join("launch-layout.json")))
+        .unwrap();
+        let flow = launch(root, &listener, FLOWS, "", Duration::ZERO);
+        flows.check(
+            "",
+            (has(&flow, "exitStatus ok"))
+                .then_some(())
+                .ok_or("the flow launch did not exit 0"),
         );
-        let reveal_ms = revealed_after_ms(&again, "fast");
-        assert!(
-            reveal_ms < 1500,
-            "the fast-load launch page waited {reveal_ms} ms for its reveal"
+        check_flows(&mut flows, &flow);
+        flows.check(
+            "F14",
+            (!has_crash_report(root))
+                .then_some(())
+                .ok_or("a crash report exists"),
         );
-        assert!(
-            again.contains("windowFrame 1000x700"),
-            "the saved layout was not restored"
-        );
-        assert!(
-            again.lines().any(|line| line == "stripClosed"),
-            "the strip layer is missing on a restored layout"
-        );
-        assert!(again.contains("engineWillShutDown"));
-        assert!(!has_crash_report(root), "a crash report exists");
+        flows.finish();
         println!(
-            "launch live: engine exit 0; one window; one tab; fixture title; Rune strip shows 3 tabs and real clicks select, pin and close them; real clicks and keys in the toolbar open a tab, load a typed address, reload, go back and forward; restored-layout relaunch on the same profile keeps the strip; download moved by the app's system-signals host; shutdown; no crash report"
+            "launch live: engine exit 0; one window; one tab; fixture title; Rune strip shows 3 tabs and real clicks select, pin and close them; real clicks and keys in the toolbar open a tab, load a typed address, reload, go back and forward; restored-layout relaunch on the same profile keeps the strip; download moved by the app's system-signals host; page frame, input, profiles, extension and blocking flows; shutdown; no crash report"
         );
+    }
+
+    /// The launch that runs flows F6, F7, F8, F10 and F11.
+    const FLOWS: u32 = 4;
+    /// Maps every `.test` host to the fixture server, so that a page can request a blocked and an allowed host.
+    const RESOLVER: &str = "chromiumSwitches=--host-resolver-rules=MAP *.test 127.0.0.1";
+
+    /// The pass condition of each flow that launch 4 runs, from what its child printed and the fixture server saw.
+    fn check_flows(flows: &mut Flows, out: &str) {
+        let hit = |path: &str| {
+            out.lines()
+                .any(|line| line.starts_with(&format!("fixtureHit {path} ")))
+        };
+        for step in ["split", "resize", "sidebar"] {
+            flows.check(
+                "F7",
+                (has(out, &format!("pageFrame {step} true")))
+                    .then_some(())
+                    .ok_or(&format!(
+                        "the page view frame is not the page slot frame after the {step}"
+                    )),
+            );
+        }
+        flows.check(
+            "F7",
+            (has(out, "splitPicked true"))
+                .then_some(())
+                .ok_or("the tab menu did not pick Open as Split"),
+        );
+        flows.check(
+            "F7",
+            (has(out, "pageFrameMoved resize true"))
+                .then_some(())
+                .ok_or("the page slot did not follow the resize"),
+        );
+        flows.check(
+            "F7",
+            (has(out, "pageFrameMoved sidebar true"))
+                .then_some(())
+                .ok_or("the page slot did not grow when the sidebar hid"),
+        );
+        flows.check(
+            "F8",
+            (has(out, "pageFocusAfterClick true") && hit("/form?f=ria8"))
+                .then_some(())
+                .ok_or("a click and typed text did not reach the page field"),
+        );
+        flows.check(
+            "F8",
+            (out.lines()
+                .any(|line| line.starts_with("commandBarKey mainMenu")))
+            .then_some(())
+            .ok_or("Cmd+L did not reach the main menu"),
+        );
+        flows.check(
+            "F8",
+            (has(out, "pageFocusAfterCommandBar false"))
+                .then_some(())
+                .ok_or("Cmd+L did not move the focus from the page to the command bar"),
+        );
+        // The fixture server sees the cookie that each profile sends.
+        flows.check(
+            "F6",
+            (hit("/cookie-read?p=1 cookie"))
+                .then_some(())
+                .ok_or("the first profile did not keep its cookie"),
+        );
+        flows.check(
+            "F6",
+            (hit("/cookie-read?p=2") && !hit("/cookie-read?p=2 cookie"))
+                .then_some(())
+                .ok_or("the second profile saw the cookie of the first"),
+        );
+        flows.check(
+            "F10",
+            (hit("/ext-ran"))
+                .then_some(())
+                .ok_or("the extension's content script did not run on the page"),
+        );
+        flows.check(
+            "F10",
+            (has(out, "extensionAction popup"))
+                .then_some(())
+                .ok_or("the extension's action did not ask for its popup"),
+        );
+        flows.check(
+            "F10",
+            (has(out, "extensionPopup Ria live popup"))
+                .then_some(())
+                .ok_or("the extension's popup view did not open"),
+        );
+        flows.check(
+            "F11",
+            (has(out, "blockListAdded ok"))
+                .then_some(())
+                .ok_or("the block list was not added"),
+        );
+        flows.check(
+            "F11",
+            (hit("/beacon-ok"))
+                .then_some(())
+                .ok_or("the request to the allowed host did not reach the fixture server"),
+        );
+        flows.check(
+            "F11",
+            (!hit("/beacon-blocked"))
+                .then_some(())
+                .ok_or("the request to the blocked host reached the fixture server"),
+        );
+    }
+
+    /// The checks of each flow of plan v5 section 8. A flow prints `flow=F<n> pass` only when all its checks held;
+    /// a check with no flow fails the run but prints no flow line.
+    #[derive(Default)]
+    struct Flows {
+        passed: BTreeMap<&'static str, bool>,
+        failed: Vec<String>,
+    }
+
+    impl Flows {
+        /// Records `outcome` for `flow`; `Err` holds what failed.
+        fn check(&mut self, flow: &'static str, outcome: Result<(), &str>) {
+            *self.passed.entry(flow).or_insert(true) &= outcome.is_ok();
+            if let Err(what) = outcome {
+                self.failed.push(format!("{flow}: {what}"));
+            }
+        }
+
+        fn finish(self) {
+            for (flow, ok) in self.passed.iter().filter(|(flow, _)| !flow.is_empty()) {
+                println!("flow={flow} {}", if *ok { "pass" } else { "fail" });
+            }
+            assert!(
+                self.failed.is_empty(),
+                "check L failed:\n{}",
+                self.failed.join("\n")
+            );
+        }
+    }
+
+    fn has(out: &str, line: &str) -> bool {
+        out.lines().any(|out| out == line)
     }
 
     fn revealed_after_ms(out: &str, case: &str) -> u64 {
@@ -278,7 +505,7 @@ mod mac {
         out.lines()
             .find_map(|line| line.strip_prefix(prefix.as_str()))
             .and_then(|ms| ms.parse().ok())
-            .expect("the launch page was never revealed")
+            .unwrap_or(u64::MAX)
     }
 
     /// Run the app once on `data` and return what it printed.
@@ -301,11 +528,16 @@ mod mac {
             .env("RIA_BACKGROUND", "1")
             .envs(delay.is_zero().then_some(("RIA_LIVE_FAST", "1")))
             .env("RIA_LIVE_RESTART", launch.to_string())
+            // An address error leaves the base empty, so the flows that load fixture pages fail.
             .env(
                 "RIA_LIVE_BASE",
-                format!("http://{}", listener.local_addr().unwrap()),
+                listener
+                    .local_addr()
+                    .map(|addr| format!("http://{addr}"))
+                    .unwrap_or_default(),
             )
-            .env_remove("RIA_INSTANCE")
+            // An empty value is no instance entry, as when the variable is unset.
+            .env("RIA_INSTANCE", if launch == FLOWS { RESOLVER } else { "" })
             .env("RIA_SWITCHES", switches)
             .env_remove("RIA_TEST")
             .env_remove("RIA_TRACE")
@@ -315,7 +547,9 @@ mod mac {
             .spawn()
             .expect("run Ria in a new profile");
         let mut hits = HashMap::new();
-        let deadline = Instant::now() + Duration::from_secs(60);
+        // Launch 4 runs five flows, one after the other.
+        let limit = if launch == FLOWS { 150 } else { 60 };
+        let deadline = Instant::now() + Duration::from_secs(limit);
         let status = loop {
             if let Some(status) = child.try_wait().expect("wait for Ria") {
                 break Some(status);
@@ -333,28 +567,35 @@ mod mac {
         for (path, count) in &hits {
             out.push_str(&format!("fixtureHit {path} {count}\n"));
         }
+        out.push_str(&match status {
+            Some(status) if status.success() => "exitStatus ok\n".to_owned(),
+            Some(status) => format!("exitStatus {status}\n"),
+            None => format!("exitStatus timeout after {limit} s\n"),
+        });
         eprint!("{}", String::from_utf8_lossy(&fs::read(&stderr).unwrap()));
         print!("{out}");
-        let status = status.expect("Ria did not exit within 60 seconds");
-        assert!(status.success(), "engine exit: {status}");
         out
     }
 
-    /// Answer one request. The navigation pages show their path and request count in the title.
+    /// Answer one request and count it by path, with ` cookie` after the path when it carries the cookie of flow F6.
+    /// The navigation pages show their path and request count in the title.
     fn serve_fixture(listener: &TcpListener, delay: Duration, hits: &mut HashMap<String, u32>) {
         let mut stream = match listener.accept() {
             Ok((stream, _)) => stream,
             Err(error) if error.kind() == ErrorKind::WouldBlock => return,
             Err(error) => panic!("accept fixture connection: {error}"),
         };
-        stream.set_nonblocking(false).unwrap();
         std::thread::sleep(delay);
         let timeout = Some(Duration::from_millis(100));
-        stream.set_read_timeout(timeout).unwrap();
-        stream.set_write_timeout(timeout).unwrap();
+        stream
+            .set_nonblocking(false)
+            .and_then(|()| stream.set_read_timeout(timeout))
+            .and_then(|()| stream.set_write_timeout(timeout))
+            .unwrap();
         let mut request = BufReader::new((&mut stream).take(4096));
         let mut line = Vec::new();
         let mut path = None;
+        let mut cookie = false;
         loop {
             line.clear();
             if !request.read_until(b'\n', &mut line).is_ok_and(|n| n > 0) {
@@ -366,21 +607,45 @@ mod mac {
                     .nth(1)
                     .map(str::to_owned);
             }
+            cookie |=
+                line.starts_with(b"Cookie:") && String::from_utf8_lossy(&line).contains("ria596=1");
             if line == b"\r\n" {
                 break;
             }
         }
-        let page = match path.as_deref() {
-            Some(path @ ("/nav-a" | "/nav-b")) => {
-                let count = hits.entry(path.to_owned()).or_default();
-                *count += 1;
+        let path = path.unwrap_or_default();
+        let key = if cookie {
+            format!("{path} cookie")
+        } else {
+            path.clone()
+        };
+        let count = hits.entry(key).or_default();
+        *count += 1;
+        let port = listener.local_addr().unwrap().port();
+        let mut header = "";
+        let page = match path.as_str() {
+            "/nav-a" | "/nav-b" => {
                 format!("<!doctype html><title>{path} hit {count}</title><p>navigation fixture</p>")
+            }
+            // The field fills the page, so a click anywhere on the page lands in it.
+            _ if path == "/form" || path.starts_with("/form?") => r#"<!doctype html><title>form</title><form><input id="f" name="f" style="position:fixed;left:0;top:0;width:100%;height:100%"></form>"#.to_owned(),
+            "/cookie-set" => {
+                header = "Set-Cookie: ria596=1; Path=/\r\n";
+                "<!doctype html><title>cookie set</title>".to_owned()
+            }
+            // uBlock Origin adds a cache-busting query (`?_=0`).
+            _ if path.starts_with("/blocklist.txt") => "! Title: Ria live block list\n||blocked.test^\n".to_owned(),
+            "/block" => format!(
+                r#"<!doctype html><title>block</title><img src="http://allowed.test:{port}/beacon-ok"><img src="http://blocked.test:{port}/beacon-blocked">"#
+            ),
+            _ if path.starts_with("/cookie-read") || path.starts_with("/beacon") || path == "/ext" => {
+                format!("<!doctype html><title>{path}</title>")
             }
             _ => PAGE.to_owned(),
         };
         let _ = write!(
             stream,
-            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{page}",
+            "HTTP/1.1 200 OK\r\nContent-Type: text/html\r\n{header}Content-Length: {}\r\nConnection: close\r\n\r\n{page}",
             page.len()
         );
     }
@@ -449,17 +714,8 @@ mod mac {
 
         /// After the first window: download the file in a hidden window.
         fn download(&self) {
-            let engine = Engine::shared().expect("engine");
-            let profile = engine.default_profile();
-            let rect = NSRect::new(NSPoint::new(-3000.0, -3000.0), NSSize::new(400.0, 300.0));
-            let window: Retained<Window> = unsafe {
-                Window::init_with_content_rect(msg_send![class!(ArdiaCoreWindow), alloc], rect)
-            };
-            window.set_internal(true);
-            window.prepare_profile(&profile);
             let url = format!("file://{}", self.source.display());
-            let tab = window.open_tab(&NSString::from_str(&url), &profile, false);
-            *self.window.borrow_mut() = Some((window, tab));
+            *self.window.borrow_mut() = Some(hidden_tab(&engine().default_profile(), &url));
         }
 
         /// On each event: when the download has finished, move it through the app's host.
@@ -1055,9 +1311,491 @@ mod mac {
         )
     }
 
+    /// The unpacked extension of flow F10.
+    const EXTENSION: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/src/launch/fixtures/ext");
+
+    type Next = Box<dyn FnOnce()>;
+
+    /// Run `then(true)` once `ready` holds, polled every 100 ms, or print `waitTimeout` and run `then(false)` after 15 s.
+    fn wait_for(
+        what: &'static str,
+        ready: impl Fn() -> bool + 'static,
+        then: impl FnOnce(bool) + 'static,
+    ) {
+        poll(what, Instant::now(), Box::new(ready), Box::new(then));
+    }
+
+    fn poll(
+        what: &'static str,
+        since: Instant,
+        ready: Box<dyn Fn() -> bool>,
+        then: Box<dyn FnOnce(bool)>,
+    ) {
+        if ready() {
+            return then(true);
+        }
+        if since.elapsed() > Duration::from_secs(15) {
+            println!("waitTimeout {what}");
+            return then(false);
+        }
+        host_launch::after(Duration::from_millis(100), move || {
+            poll(what, since, ready, then)
+        });
+    }
+
+    fn loaded(tab: &Tab, url: &str) -> bool {
+        !tab.loading() && tab.url().to_string() == url
+    }
+
+    /// A tab of `profile` in a hidden window, as `Move::download` opens one.
+    fn hidden_tab(
+        profile: &ria_host_mac::core::bindings::Profile,
+        url: &str,
+    ) -> (Retained<Window>, Retained<Tab>) {
+        let rect = NSRect::new(NSPoint::new(-3000.0, -3000.0), NSSize::new(400.0, 300.0));
+        // SAFETY: `alloc` gives a fresh `ArdiaCoreWindow` that `init_with_content_rect` initializes once.
+        let window: Retained<Window> = unsafe {
+            Window::init_with_content_rect(msg_send![class!(ArdiaCoreWindow), alloc], rect)
+        };
+        window.set_internal(true);
+        window.prepare_profile(profile);
+        let tab = window.open_tab(&NSString::from_str(url), profile, false);
+        (window, tab)
+    }
+
+    /// The window's profile, or the engine's default profile when the window reports none.
+    fn active_profile(window: &Window) -> Retained<ria_host_mac::core::bindings::Profile> {
+        window
+            .active_profile()
+            .unwrap_or_else(|| engine().default_profile())
+    }
+
+    fn engine() -> Retained<Engine> {
+        Engine::shared().expect("engine")
+    }
+
+    /// The running app of launch 4 and the strip rows it last showed.
+    struct Shell {
+        host: Rc<WindowHost>,
+        rows: Rc<RefCell<Vec<Row>>>,
+        base: String,
+        hidden: RefCell<Vec<(Retained<Window>, Retained<Tab>)>>,
+    }
+
+    impl Shell {
+        fn main(&self) -> Retained<Window> {
+            self.host.main().expect("browser window")
+        }
+
+        fn dev(&self, action: &str) -> String {
+            let window = self.main().window();
+            self.host
+                .chrome()
+                .dev_action(&window, action, true)
+                .unwrap_or_default()
+        }
+
+        fn click(&self, at: (f64, f64)) {
+            self.dev(&format!("click:{},{}", at.0, at.1));
+        }
+
+        /// Load `path` of the fixture server in the tab that the shell shows, as typing it in the command bar does.
+        fn open(&self, path: &str) -> (Retained<Tab>, String) {
+            let (_, tab) = self.shown().expect("a shown page");
+            let url = format!("{}{path}", self.base);
+            tab.load_url(&NSString::from_str(&url), true);
+            (tab, url)
+        }
+
+        /// The visible page view and the tab it shows.
+        fn shown(&self) -> Option<(Retained<ArdiaWebView>, Retained<Tab>)> {
+            let window = self.host.main()?;
+            let profile = window.active_profile()?;
+            let tabs = window.tabs_for_profile(&profile);
+            self.host
+                .hooks()
+                .live()
+                .all()
+                .into_iter()
+                .filter(|view| view.visible())
+                .find_map(|view| {
+                    tabs.iter()
+                        .find(|tab| view.shows_tab(tab))
+                        .map(|tab| (view, tab))
+                })
+        }
+
+        /// The page slot frame (the frame of the mounted page view, which `place_page` sets from the slot) and the
+        /// frame of the engine's page view inside it, both in root view coordinates.
+        fn frames(&self) -> Option<(NSRect, NSRect)> {
+            let root = self.host.main()?.window().contentView()?;
+            let (slot, tab) = self.shown()?;
+            let page = tab.view()?;
+            Some((
+                slot.convertRect_toView(slot.bounds(), Some(&root)),
+                page.convertRect_toView(page.bounds(), Some(&root)),
+            ))
+        }
+
+        /// Print whether the page view frame equals the page slot frame after `step`, and return the slot frame.
+        fn check_frames(&self, step: &str) -> Option<NSRect> {
+            let (slot, page) = self.frames()?;
+            let near = |a: f64, b: f64| (a - b).abs() < 0.5;
+            let equal = near(slot.origin.x, page.origin.x)
+                && near(slot.origin.y, page.origin.y)
+                && near(slot.size.width, page.size.width)
+                && near(slot.size.height, page.size.height)
+                && slot.size.width > 0.0
+                && slot.size.height > 0.0;
+            println!("pageFrame {step} {equal}");
+            println!("pageFrameRects {step} slot={slot:?} page={page:?}");
+            Some(slot)
+        }
+
+        /// The click point, from the top left of the root view, of `[x, y]` CSS pixels inside the shown page.
+        fn page_point(&self, at: [f64; 2]) -> Option<(f64, f64)> {
+            let root = self.host.main()?.window().contentView()?;
+            let (_, page) = self.frames()?;
+            let top = if root.isFlipped() {
+                page.origin.y
+            } else {
+                root.bounds().size.height - page.origin.y - page.size.height
+            };
+            Some((page.origin.x + at[0], top + at[1]))
+        }
+
+        /// The point of the active tab's row in the sidebar, or of its chip in the top strip.
+        fn active_tab_point(&self) -> Option<(f64, f64)> {
+            let rows = self.rows.borrow();
+            let index = rows.iter().position(|row| row.active)?;
+            if !in_sidebar() {
+                return Some(button_center(index, Button::Select));
+            }
+            let pinned = rows.iter().filter(|row| row.pinned).count();
+            Some((
+                SIDEBAR_WIDTH / 2.0,
+                sidebar_row_y(pinned, index.checked_sub(pinned)?),
+            ))
+        }
+    }
+
+    /// F8: a click and typed text reach a page field; Cmd+L then takes the focus from the page to the command bar.
+    fn input_flow(shell: Rc<Shell>, next: Next) {
+        let (tab, url) = shell.open("/form");
+        let (s, t) = (shell.clone(), tab.clone());
+        // Compare by URL: the engine can hand out a new wrapper object for the same tab.
+        let shown = move || {
+            loaded(&t, &url)
+                && s.shown()
+                    .is_some_and(|(_, shown)| shown.url().to_string() == url)
+        };
+        wait_for("form", shown, move |ok| {
+            if !ok {
+                let shown = shell.shown().map(|(_, tab)| tab.url().to_string());
+                println!(
+                    "formState url={} loading={} shown={shown:?}",
+                    tab.url(),
+                    tab.loading()
+                );
+                return next();
+            }
+            // Let the reveal of the new page finish before the click.
+            host_launch::after(Duration::from_millis(800), move || {
+                // A point inside the fixture's field, in CSS pixels (`/form` in `serve_fixture`).
+                let Some(at) = shell.page_point([100.0, 100.0]) else {
+                    println!("fieldPoint none");
+                    return next();
+                };
+                println!(
+                    "fieldClick {:?} {}",
+                    at,
+                    shell.dev(&format!("click:{},{}", at.0, at.1))
+                );
+                host_launch::after(Duration::from_millis(300), move || {
+                    let focused = shell.shown().is_some_and(|(view, _)| view.has_page_focus());
+                    println!("pageFocusAfterClick {focused}");
+                    println!("fieldType {}", shell.dev("type:ria8"));
+                    let sent = format!("{}/form?f=ria8", shell.base);
+                    let s = shell.clone();
+                    // Return submits the form, so the fixture server sees what the field holds.
+                    let submit = Cell::new(false);
+                    wait_for(
+                        "form sent",
+                        move || {
+                            // Press Return on the second poll, once the typed text is in the field.
+                            if !submit.replace(true) {
+                                return false;
+                            }
+                            if !tab.loading() && tab.url().to_string() != sent {
+                                s.dev("keys:0:\r:36");
+                            }
+                            loaded(&tab, &sent)
+                        },
+                        move |_| {
+                            let s = shell;
+                            host_launch::after(Duration::from_millis(500), move || {
+                                s.click(at);
+                                host_launch::after(Duration::from_millis(300), move || {
+                                    println!("commandBarKey {}", s.dev("keys:1048576:l:37"));
+                                    host_launch::after(Duration::from_millis(800), move || {
+                                        let focused = s
+                                            .shown()
+                                            .is_some_and(|(view, _)| view.has_page_focus());
+                                        println!("pageFocusAfterCommandBar {focused}");
+                                        s.dev("keys:0:\u{1b}:53");
+                                        host_launch::after(Duration::from_millis(500), next);
+                                    });
+                                });
+                            });
+                        },
+                    );
+                });
+            });
+        });
+    }
+
+    /// F7: the page view frame equals the page slot frame after a split, a window resize and a sidebar hide.
+    fn frame_flow(shell: Rc<Shell>, next: Next) {
+        // Open as Split from the tab menu, as a user does (`tabMenu.ts:244`).
+        let Some(at) = shell.active_tab_point() else {
+            println!("splitPicked false");
+            return next();
+        };
+        shell.dev(&format!("click:{},{},right", at.0, at.1));
+        host_launch::after(Duration::from_millis(800), move || {
+            use ria_ui::menus::geometry::{ROW, menu_size, place_root, row_tops};
+            let size = shell.main().window().frame().size;
+            let room = [size.width as f32, size.height as f32 - TITLE_BAR as f32];
+            let row = ria_ui::menus::source::read(|m| {
+                let open = m.open.as_ref()?;
+                let top = place_root(open.at, menu_size(&open.items, open.alt), room)[1];
+                let split = open.items.iter().position(|item| item.id == "split")?;
+                let (_, y) = row_tops(&open.items, open.alt)
+                    .into_iter()
+                    .find(|(i, _)| *i == split)?;
+                Some(top + y + ROW / 2.0)
+            });
+            if let Some(y) = row {
+                shell.click((at.0 + 40.0, TITLE_BAR + f64::from(y)));
+            }
+            host_launch::after(Duration::from_millis(1000), move || {
+                let closed = ria_ui::menus::source::read(|m| m.open.is_none());
+                println!("splitPicked {}", row.is_some() && closed);
+                let before = shell.check_frames("split");
+                let window = shell.main().window();
+                let mut frame = window.frame();
+                frame.size.width -= 160.0;
+                frame.size.height -= 80.0;
+                window.setFrame_display(frame, true);
+                host_launch::after(Duration::from_millis(1000), move || {
+                    let resized = shell.check_frames("resize");
+                    let moved = before
+                        .zip(resized)
+                        .is_some_and(|(a, b)| a.size.width - b.size.width > 100.0);
+                    println!("pageFrameMoved resize {moved}");
+                    // The sidebar menu's "tabLayout" row (`sidebarMenu.ts:47-65`) hides the sidebar: the shell lays
+                    // out its width only when `tabs_in_sidebar` holds. A 1 px resize makes the shell lay out again.
+                    ria_ui::menus::source::write(|s| ria_ui::menus::sidebar::run(s, "tabLayout"));
+                    let window = shell.main().window();
+                    let mut frame = window.frame();
+                    frame.size.width += 1.0;
+                    window.setFrame_display(frame, true);
+                    host_launch::after(Duration::from_millis(1500), move || {
+                        let hidden = shell.check_frames("sidebar");
+                        let moved = resized
+                            .zip(hidden)
+                            .is_some_and(|(a, b)| b.size.width - a.size.width > 50.0);
+                        println!("pageFrameMoved sidebar {moved}");
+                        next();
+                    });
+                });
+            });
+        });
+    }
+
+    /// F6: a cookie that the default profile gets is not sent or shown in a second profile.
+    fn profile_flow(shell: Rc<Shell>, next: Next) {
+        let engine = engine();
+        let first = engine.default_profile();
+        let set = format!("{}/cookie-set", shell.base);
+        let (window, tab) = hidden_tab(&first, &set);
+        shell.hidden.borrow_mut().push((window, tab.clone()));
+        wait_for(
+            "cookie set",
+            move || loaded(&tab, &set),
+            move |_| {
+                let read = format!("{}/cookie-read?p=1", shell.base);
+                let (window, tab) = hidden_tab(&first, &read);
+                shell.hidden.borrow_mut().push((window, tab.clone()));
+                let t = tab.clone();
+                wait_for(
+                    "cookie read 1",
+                    move || loaded(&t, &read),
+                    move |_| {
+                        let once = RefCell::new(Some((shell, next)));
+                        engine.load_profile(&NSString::from_str("Profile ria596"), move |second| {
+                            let Some((shell, next)) = once.borrow_mut().take() else {
+                                return;
+                            };
+                            let Some(second) = second else {
+                                println!("secondProfile none");
+                                return next();
+                            };
+                            let read = format!("{}/cookie-read?p=2", shell.base);
+                            let (window, tab) = hidden_tab(&second, &read);
+                            shell.hidden.borrow_mut().push((window, tab.clone()));
+                            wait_for(
+                                "cookie read 2",
+                                move || loaded(&tab, &read),
+                                move |_| {
+                                    for (window, tab) in shell.hidden.take() {
+                                        tab.close();
+                                        window.close();
+                                    }
+                                    println!("profileFlowDone");
+                                    next();
+                                },
+                            );
+                        });
+                    },
+                );
+            },
+        );
+    }
+
+    /// F10: the unpacked test extension's content script marks a page, and its action opens its popup view.
+    fn extension_flow(shell: Rc<Shell>, next: Next) {
+        let window = shell.main();
+        let profile = active_profile(&window);
+        let Some(id) = profile.load_component_extension(&NSString::from_str(EXTENSION)) else {
+            println!("extensionLoaded false");
+            return next();
+        };
+        println!("extensionLoaded {id}");
+        let (tab, url) = shell.open("/ext");
+        let t = tab.clone();
+        wait_for(
+            "extension page",
+            move || loaded(&t, &url),
+            move |_| {
+                // The content script runs at document end and requests `/ext-ran` from the fixture server.
+                host_launch::after(Duration::from_millis(1000), move || {
+                    // What the extension's toolbar button runs (`actions.ts:190`).
+                    println!("extensionAction {}", tab.execute_extension_action(&id));
+                    let popup = NSString::from_str(&format!("chrome-extension://{id}/popup.html"));
+                    let Some(view) =
+                        window.open_extension_view(&popup, &profile, &NSString::from_str("popup"))
+                    else {
+                        println!("extensionPopup none");
+                        return next();
+                    };
+                    let v = view.clone();
+                    wait_for(
+                        "extension popup",
+                        move || v.title().to_string() == "Ria live popup",
+                        move |_| {
+                            println!("extensionPopup {}", view.title());
+                            view.close();
+                            next();
+                        },
+                    );
+                });
+            },
+        );
+    }
+
+    /// F11: with a block list that names `blocked.test`, a page's request to that host does not reach the server.
+    fn block_flow(shell: Rc<Shell>, next: Next) {
+        println!("blockFlow");
+        let Some(blocker) = ria_host_mac::core::content_blocker::blocker() else {
+            println!("blockListAdded noBlocker");
+            return next();
+        };
+        let list = format!("{}/blocklist.txt", shell.base);
+        blocker.add_list(
+            &list,
+            Box::new(move |added| {
+                println!(
+                    "blockListAdded {}",
+                    if added.is_ok() {
+                        "ok".to_owned()
+                    } else {
+                        format!("{added:?}")
+                    }
+                );
+                println!("blockListReply {added:?}");
+                // uBlock Origin compiles the new list after it answers; give it time before the page loads.
+                host_launch::after(Duration::from_secs(5), move || {
+                    let (tab, url) = shell.open("/block");
+                    wait_for(
+                        "block page",
+                        move || loaded(&tab, &url),
+                        move |_| {
+                            // Let both image requests reach the server or the blocker.
+                            host_launch::after(Duration::from_secs(2), next);
+                        },
+                    );
+                });
+            }),
+        );
+    }
+
+    /// Launch 4: runs F8, F7, F6, F10 and F11 one after the other on the launch tab's window, then quits.
+    fn flows_child() -> ExitCode {
+        let rows: Rc<RefCell<Vec<Row>>> = Rc::default();
+        let shell: Rc<RefCell<Option<Rc<Shell>>>> = Rc::default();
+        let started = Rc::new(Cell::new(false));
+        let base = std::env::var("RIA_LIVE_BASE").expect("the parent sets the fixture address");
+        super::app_launch::start(
+            Rc::new(move |event| match event {
+                LaunchEvent::EngineStarted => {
+                    host_launch::after(Duration::from_secs(130), host_launch::quit);
+                }
+                LaunchEvent::WindowHostReady(host) => {
+                    *shell.borrow_mut() = Some(Rc::new(Shell {
+                        host,
+                        rows: rows.clone(),
+                        base: base.clone(),
+                        hidden: RefCell::default(),
+                    }));
+                }
+                LaunchEvent::StripRows(strip) => {
+                    let any = !strip.is_empty();
+                    *rows.borrow_mut() = strip;
+                    let ready = shell.borrow().clone();
+                    if let Some(shell) = ready.filter(|_| any && !started.replace(true)) {
+                        host_launch::after(Duration::from_millis(1500), move || run_flows(shell));
+                    }
+                }
+                LaunchEvent::EngineWillShutDown => println!("engineWillShutDown"),
+                LaunchEvent::Error(error) => eprintln!("{error}"),
+                _ => {}
+            }),
+            Rc::new(super::providers::register),
+        )
+    }
+
+    fn run_flows(shell: Rc<Shell>) {
+        let steps: [fn(Rc<Shell>, Next); 5] = [
+            input_flow,
+            frame_flow,
+            profile_flow,
+            extension_flow,
+            block_flow,
+        ];
+        let quit: Next = Box::new(|| host_launch::later(host_launch::quit));
+        let chain = steps.into_iter().rev().fold(quit, |next, step| {
+            let shell = shell.clone();
+            Box::new(move || step(shell, next))
+        });
+        chain();
+    }
+
     pub fn child() -> ExitCode {
-        if std::env::var("RIA_LIVE_RESTART").as_deref() == Ok("2") {
-            return restored_child();
+        match std::env::var("RIA_LIVE_RESTART").as_deref() {
+            Ok("2") => return restored_child(),
+            Ok("4") => return flows_child(),
+            _ => {}
         }
         let matched = Rc::new(Cell::new(false));
         let shutdown = Rc::new(Cell::new(false));
