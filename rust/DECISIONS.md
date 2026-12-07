@@ -28,14 +28,20 @@ Ardia means the original at `ardia/`, frozen at commit `551d3c13c`.
 - Decision: the Rust binary is the app's main executable. It runs the engine, as `main.swift` does today. Rune draws into a `CAMetalLayer` on an `NSView`. Pages are sibling engine views.
 - Consequences: no new focus, input or latency problem from a process boundary. The host layer owns all unsafe code. Engine callbacks must never unwind into C++.
 
-## ADR-C5: Rust calls the existing C and Objective-C engine interfaces with `objc2`
+## ADR-E1: Ria is a Dia-style shell, drawn with Rune, on one engine
+
+- Context: the captain changed the goal (2026-12-06): "scrap the ardia engine - its just going to be a dia shell over helium in rune ui kit".
+- Decision: Ria is a Dia-style browser shell drawn with Rune. It has one engine: Ria's build of Helium's tree with the Ardia recipe and its embed layer. Ria ships no Ardia engine archive.
+- Consequences: ADR-C5 is replaced by this decision. The `ardia/` submodule stays as the source of the embed layer, the patches and the build scripts (ADR-C7). The plan is the Ria shell plan v5 (Helium only); its end-to-end flows F1 to F17 replace gates G2 to G6.
+
+## ADR-C5: Rust calls the existing C and Objective-C engine interfaces with `objc2` (replaced by ADR-E1: the engine is Ria's Helium build; the `objc2` calls stay)
 
 - Context: a new C interface to ArdiaCore needs an engine patch and a full Chromium build.
-- Decision: on the Mac, each engine service is its own exported C symbol (`_ac_*`); `ac_engine_call` is built only on Linux. Find each symbol with `dlsym(RTLD_DEFAULT, name)`, as `packages/ardiacore/ios/ArdiaEngineBridge.mm:49-51` does. Call the `ArdiaCore.h` classes (Objective-C) with `objc2`. Use the prebuilt engine that `prebuilt-engines.tsv` pins.
+- Decision: on the Mac, each engine service is its own exported C symbol (`_ac_*`); `ac_engine_call` is built only on Linux. Find each symbol with `dlsym(RTLD_DEFAULT, name)`, as `packages/ardiacore/ios/ArdiaEngineBridge.mm:49-51` does. Call the `ArdiaCore.h` classes (Objective-C) with `objc2`. Use the prebuilt engine that `prebuilt-engines.tsv` pins (replaced by ADR-E1).
 - Consequences (added): `ria-engine` ports the name and argument mapping that the Swift and Objective-C++ host code does today (184 `api.ts` calls onto the 79 symbols that the Mac host uses, of 106 defined). The C event sink sends 13 topics; the other events come from `ArdiaCore.h` delegate callbacks.
-- Consequences: no engine fork and no Chromium build. The engine stays non-Rust and unchanged.
+- Consequences: no engine fork and no Chromium build (replaced by ADR-E1). The engine stays non-Rust.
 
-## ADR-C6: Logic first with recorded proof, then UI
+## ADR-C6: Logic first with recorded proof, then UI (replaced: the captain ordered the UI first, 2026-11-28; see `rust/UI-STATUS.md`)
 
 - Context: the other option is a new Rune app from zero with a parity check at the end. That gives no proof until the end.
 - Decision: follow the rust-anything method. Record the original, port one unit at a time, and call a unit done only when `gate` passes. Port the UI after the logic.
@@ -44,8 +50,8 @@ Ardia means the original at `ardia/`, frozen at commit `551d3c13c`.
 ## ADR-C7: The original is frozen at `551d3c13c`
 
 - Context: the Mac scope grew by about 170,000 lines in 7 days. Recordings go stale at each change.
-- Decision: hold Ardia at `551d3c13c` until gate G6. Each gate writes a drift report (changed units and lines) in `rust/GATES.md`. A sync with a newer commit is a new plan after G6.
-- Consequences: the submodule pin does not move before G6, so there is one parity target. If more than 407 of the 814 Mac units changed (50 %), the gate goes to the owner: continue to G6 on `551d3c13c`, or stop and plan again on a new commit.
+- Decision: hold Ardia at `551d3c13c`. The `ardia/` submodule stays at that commit as the source of the embed layer, the patches and the build scripts. A sync with a newer commit is a new plan.
+- Consequences: the submodule pin does not move, so there is one source target.
 - Changed in review round 2 (before: "Sync again at the end of each phase"). Reason: a sync at each phase gave 2 parity targets and had no hours.
 
 ## ADR-C8: Our own version, named Ria
@@ -66,11 +72,11 @@ Ardia means the original at `ardia/`, frozen at commit `551d3c13c`.
 - Decision: port the Swift modules to Rust with `objc2`. Delete what Rune already gives; do not port it.
 - Consequences: `rust/MAP.md` marks each Swift and Objective-C++ unit as port or delete.
 
-## ADR-A1: Every animation matches the original
+## ADR-A1: Every animation matches the original (changed: the ported motion values stay; the numeric proof against Ardia is no gate)
 
 - Context: the captain's hard rule: "get all the animations right".
-- Decision: each animation is recorded from Ardia and from Ria. Parity is proven with numbers: duration, curve, frame times and end state. A look-alike is not proof.
-- Consequences: no UI surface is done until its animations have a recorded pair and a passing numeric comparison. The parity rig (`rust/parity/`) and the animation list (`rust/ANIMATIONS.md`) hold the method and the cases.
+- Decision: each animation is recorded from Ardia and from Ria. The captain picked option a of O3: the ported motion values stay, and the numeric proof against Ardia is no gate.
+- Consequences: a UI surface uses the ported motion values. The parity rig (`rust/parity/`) and the animation list (`rust/ANIMATIONS.md`) hold the method and the cases.
 
 ## ADR-P1: No build work before the owner approves the plan
 
@@ -82,7 +88,7 @@ Ardia means the original at `ardia/`, frozen at commit `551d3c13c`.
 
 - Context: the rust-anything whole-app tools (`app record`, `lift`) record a command-line program or an HTTP server. Ardia is a desktop app with a Unix socket.
 - Decision: use rust-anything for each TypeScript unit only (`bridge`, `record`, `diff`, `gate`, `fuzz`). The app-level checks are ours: the replay drivers (`rust/replay/`), the parity rig (`rust/parity/`), the control-socket transcript and the harness of slice 3.13. There is no mixed app and no fallback to the original.
-- Consequences: Ardia in `ardia/` is never changed. The cut-over is gate G6.
+- Consequences: Ardia in `ardia/` is never changed.
 
 ## ADR-S1: All state is one crate with no Rune type
 
@@ -130,15 +136,15 @@ Ardia means the original at `ardia/`, frozen at commit `551d3c13c`.
 
 - Context: the owner installs each build by hand, from source or from a prerelease disk image, and the update feed is empty (ADR-D2).
 - Decision: the 25 updater units (1,726 lines) have the disposition `later`.
-- Consequences: there is no crate `ria-updater`. The feature row "Auto-updates" has the status `not ported` at gate G6. A later plan can add it.
+- Consequences: there is no crate `ria-updater`. The feature row "Auto-updates" has the status `not ported` later. A later plan can add it.
 
 ## ADR-D4: Two builds from one source
 
 - Context: the test scripts need probes that read app state. The app that the owner uses must not have them.
 - Decision: slice 6.1 makes a probe build (parity runs) and a use build. The probe build has 3 general probes (`state`, `dispatch`, `engine.call`), and a named probe only where no general probe can serve. The use build refuses each probe method with `unknown_method`, and a Rust test checks this.
-- Consequences: gate G6 runs the parity checks on the probe build and the resource check on the use build.
+- Consequences: the probe build runs the parity checks and the use build runs the resource check.
 
-## ADR-W1: The WebKit page engine is in scope
+## ADR-W1: The WebKit page engine is in scope (replaced by ADR-E1: one engine, Helium)
 
 - Context: Ardia has 2 page engines (`PageEngine = "chromium" | "webkit"`). The WebKit path is 40 units and 14,172 lines in `packages/ardiacore/ios/`.
 - Decision: port it to the crate `ria-webkit` in Phase 5 (slice 5.1).

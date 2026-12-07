@@ -1,12 +1,12 @@
 # Ria
 
-A native Rust and [Rune](https://github.com/anomalyco/rune) port of the [Ardia](https://github.com/ardia-browser/ardia) browser for macOS.
+A Dia-style browser shell for macOS, drawn with [Rune](https://github.com/anomalyco/rune) in Rust. It has one engine: Ria's build of [Helium](https://github.com/imputnet/helium)'s tree with the [Ardia](https://github.com/ardia-browser/ardia) recipe and its embed layer. Ria ships no Ardia engine archive ([ADR-E1](rust/DECISIONS.md#adr-e1-ria-is-a-dia-style-shell-drawn-with-rune-on-one-engine)).
 
 **State: early alpha.** Phase 0 (proofs) and Phase 1 (core logic) passed their gates. A test build for the Mac is on the [releases page](https://github.com/i098/ria/releases); you do not need to build from source.
 
 ## What works today
 
-The macOS app starts the prebuilt Chromium engine and opens a native window with a tab strip.
+The macOS app starts the prebuilt engine (a Chromium build, until Ria's Helium engine ships) and opens a native window with a tab strip.
 It uses its own profile and restores the tabs of the last window after a restart: their URLs, order, pins and selected tab.
 Use the address field to load a page.
 Use the toolbar to go back, go forward, reload, or open a tab.

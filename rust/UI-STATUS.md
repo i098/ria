@@ -1,5 +1,7 @@
 # Ardia UI status
 
+Goal (captain, 2026-12-06): Ria is a Dia-style shell, drawn with Rune, on one Helium-based engine ([ADR-E1](DECISIONS.md#adr-e1-ria-is-a-dia-style-shell-drawn-with-rune-on-one-engine)). The screens below are the shell.
+
 Every user-facing screen of Ardia, with the Ria issue that builds it. The captain ordered the UI first (2026-11-28): each screen is built in Rune now, against a placeholder provider, before the store and engine slices.
 
 The work list is [milestone 1](https://github.com/i098/ria/milestone/1). Each issue names the Ardia source, the features, states and interactions to build, how a user opens it, the placeholder data, the Ria files its worker owns (no file in two issues), and the proof. The shared scaffold is #217.
