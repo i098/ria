@@ -1,0 +1,32 @@
+--- a/engine/patches/chromium-webstore-direct.patch
++++ b/engine/patches/chromium-webstore-direct.patch
+@@ -128,29 +128,6 @@
+    base::CommandLine* command_line =
+        base::CommandLine::ForCurrentProcess();
+    if (command_line->HasSwitch(extensions::kSwitchTestRequestParam)) {
+---- a/chrome/browser/extensions/updater/extension_updater.cc
+-+++ b/chrome/browser/extensions/updater/extension_updater.cc
+-@@ -217,6 +217,9 @@
+-   if (!downloader_.get()) {
+-     downloader_ = downloader_factory_.Run(this);
+-   }
+-+  if (!update_service_) {
+-+    update_service_ = UpdateService::Get(profile_);
+-+  }
+- }
+- 
+- void ExtensionUpdater::Start() {
+-@@ -798,8 +801,8 @@
+- bool ExtensionUpdater::CanUseUpdateService(
+-     const Extension* extension,
+-     const PendingExtensionInfo* info) const {
+--  if ((true)) {
+--    return false;
+-+  if (g_force_use_update_service_for_tests) {
+-+    return true;
+-   }
+- 
+-   // UpdateService can only update extensions that have been installed on the
+ --- a/chrome/browser/extensions/webstore_standalone_installer.cc
+ +++ b/chrome/browser/extensions/webstore_standalone_installer.cc
+ @@ -77,12 +77,9 @@

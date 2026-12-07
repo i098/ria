@@ -1,0 +1,75 @@
+--- a/engine/patches/build/03-helium.py
++++ b/engine/patches/build/03-helium.py
+@@ -53,10 +53,14 @@
+     'helium/macos/change-keychain-name.patch':
+         'renames the Safe Storage item; every user\'s passwords and cookies are encrypted with "Ardia Safe Storage"',
+     'helium/macos/change-product-dir-name.patch': 'moves the fallback product dir to net.imput.helium',
+-    'rebel/macos/sparkle-integration.patch': 'Sparkle inside the framework; the app has its own updater',
+-    'helium/macos/updater/fixup-sparkle-glue.patch': 'Sparkle inside the framework',
++    'helium/macos/updater/sparkle-glue.patch': 'Sparkle inside the framework; the app has its own updater',
+     'helium/macos/updater/sparkle2-integration.patch': 'Sparkle inside the framework',
+-    'helium/macos/updater/disable-default-updater.patch': 'Sparkle inside the framework',
++    'helium/macos/updater/sparkle-sources.patch': 'Sparkle\'s sources for the framework',
++    'helium/windows/updater/glue.patch': 'WinSparkle, Windows only; built on the skipped Sparkle patches',
++    'helium/windows/updater/build-wiring.patch': 'WinSparkle, Windows only; built on the skipped Sparkle patches',
++    'helium/windows/updater/register.patch': 'WinSparkle, Windows only',
++    'helium/windows/updater/helper.patch': 'WinSparkle, Windows only',
++    'helium/windows/updater/update-notifications.patch': 'WinSparkle, Windows only',
+     'helium/ui/crash-dialog.patch': 'a startup infobar asking to upload crashes to crash.helium.computer',
+     'helium/core/use-system-python3.patch': 'Helium\'s build setup: .gn script_executable (reruns every action)',
+     'helium/core/rbe-nativelink-config.patch': 'Helium\'s remote build setup',
+@@ -69,7 +73,6 @@
+     'helium/core/pins/hibernate-on-close.patch': 'Helium\'s shared pinned tabs: closing a pin hibernates it',
+     'helium/core/pins/pinned-url.patch': 'Helium\'s shared pinned tabs: a pin returns to the URL it was pinned at',
+     'helium/core/pins/open-links-outside.patch': 'Helium\'s shared pinned tabs: other sites open from a pin in new tabs',
+-    'helium/core/pins/migrate-legacy-pins.patch': 'Helium\'s shared pinned tabs: per-window pins merged into one set',
+     'helium/ui/pins-ui.patch': 'Helium\'s tab strip UI for its shared pins; Ardia draws its own sidebar',
+ }
+ 
+@@ -84,6 +87,13 @@
+     return SKIP if platform == 'mac' else dict(common, **LINUX_SKIP)
+ 
+ 
++def all_skips(ctx):
++    # Helium's one series now holds every platform's patches; the other desktop platform's are not built here.
++    other = '/macos/' if ctx.platform == 'linux' else '/linux/'
++    found = {name: 'another platform' for _, name, _ in helium_patches(ctx) if other in name}
++    return dict(found, **platform_skips(ctx.platform))
++
++
+ GUARD_MARKERS = [
+     ('keychain_password_mac.mm', False), ('Safe Storage', False), ('Storage Key', False),
+     ('kCredentialsEnableService', False), ('kCredentialsEnablePasskeys', False),
+@@ -218,6 +228,8 @@
+     for name in skips:
+         if name not in names:
+             problems.append(f'skipped {name} is no longer in Helium\'s series: re-check what replaced it')
++    # Helium's one series now holds every platform's patches; another platform's files are not built here.
++    skips = all_skips(ctx)
+     candidates = [(name, path) for _, name, path in helium_patches(ctx) if name not in skips]
+     candidates += [(f'extra:{p}', pathlib.Path(p)) for p in ctx.guard_extra]
+     seen = set()
+@@ -317,8 +329,22 @@
+ 
+ def stage_patches(ctx):
+     rows, applied = [], 0
+-    skips = platform_skips(ctx.platform)
++    skips = all_skips(ctx)
+     skipped = {name: path for _, name, path in helium_patches(ctx) if name in skips}
++    mounted = 0
++    for repo in (ctx.hc, ctx.hm):  # Helium's own new files are in chromium/ beside its patches, not in the series
++        sources = repo / 'chromium'
++        for f in sorted(sources.rglob('*')) if sources.is_dir() else []:
++            rel = f.relative_to(sources).as_posix()
++            if not f.is_file() or rel.startswith(OMITTED):
++                continue
++            target = ctx.tree / rel
++            if target.exists():
++                raise StageError(f'{repo.name}/chromium/{rel} is already in the tree')
++            target.parent.mkdir(parents=True, exist_ok=True)
++            shutil.copy2(f, target)
++            mounted += 1
++    print(f'copied {mounted} files of Helium\'s chromium/ folders')
+     for tag, name, path in helium_patches(ctx):
+         if name in skips:
+             rows.append((tag, name, 'skipped', skips[name]))

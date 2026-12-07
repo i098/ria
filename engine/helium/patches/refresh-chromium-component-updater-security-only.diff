@@ -1,0 +1,182 @@
+--- a/engine/patches/chromium-component-updater-security-only.patch
++++ b/engine/patches/chromium-component-updater-security-only.patch
+@@ -29,7 +29,7 @@
+  #include "base/version.h"
+  #include "build/branding_buildflags.h"
+  #include "build/build_config.h"
+-@@ -26,14 +33,11 @@
++@@ -26,8 +33,6 @@
+  #include "chrome/browser/component_updater/component_updater_utils.h"
+  #include "chrome/browser/component_updater/updater_state.h"
+  #include "chrome/browser/net/system_network_context_manager.h"
+@@ -38,13 +38,7 @@
+  #include "chrome/browser/update_client/chrome_update_query_params_delegate.h"
+  #include "chrome/common/channel_info.h"
+  #include "chrome/common/chrome_paths.h"
+- #include "components/component_updater/component_updater_command_line_config_policy.h"
+- #include "components/component_updater/configurator_impl.h"
+--#include "components/helium_services/helium_services_helpers.h"
+- #include "components/prefs/pref_service.h"
+- #include "components/services/patch/content/patch_service.h"
+- #include "components/services/unzip/content/unzip_service.h"
+-@@ -44,11 +48,15 @@
++@@ -45,11 +50,15 @@
+  #include "components/update_client/patch/patch_impl.h"
+  #include "components/update_client/persisted_data.h"
+  #include "components/update_client/protocol_handler.h"
+@@ -60,7 +54,7 @@
+  
+  #if BUILDFLAG(IS_WIN)
+  #include "base/enterprise_util.h"
+-@@ -62,26 +70,100 @@
++@@ -63,26 +72,100 @@
+  namespace component_updater {
+  namespace {
+  
+@@ -152,7 +146,7 @@
+ + private:
+ +  std::unique_ptr<update_client::ProtocolSerializer> serializer_;
+ +};
+- 
+++
+ +class ComponentProtocolHandlerFactory
+ +    : public update_client::ProtocolHandlerFactory {
+ + public:
+@@ -165,7 +159,7 @@
+ +    return std::make_unique<ComponentRequestSerializer>(
+ +        json_.CreateSerializer());
+ +  }
+-+
++ 
+ + private:
+ +  update_client::ProtocolHandlerFactoryJSON json_;
+ +};
+@@ -174,7 +168,7 @@
+  class ChromeConfigurator : public update_client::Configurator {
+   public:
+    ChromeConfigurator(const base::CommandLine* cmdline,
+-@@ -128,8 +210,6 @@
++@@ -131,8 +214,6 @@
+  
+    ~ChromeConfigurator() override = default;
+  
+@@ -183,7 +177,7 @@
+    SEQUENCE_CHECKER(sequence_checker_);
+    ConfiguratorImpl configurator_impl_;
+    raw_ptr<PrefService, LeakedDanglingUntriaged> pref_service_;
+-@@ -185,12 +265,12 @@
++@@ -188,12 +269,12 @@
+  
+  std::vector<GURL> ChromeConfigurator::UpdateUrl() const {
+    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+@@ -198,7 +192,7 @@
+  }
+  
+  std::string ChromeConfigurator::GetProdId() const {
+-@@ -252,7 +332,8 @@
++@@ -255,7 +336,8 @@
+              g_browser_process->system_network_context_manager()
+                  ->GetSharedURLLoaderFactory(),
+              // Never send cookies for component update downloads.
+@@ -208,7 +202,7 @@
+    }
+    return network_fetcher_factory_;
+  }
+-@@ -262,7 +343,7 @@
++@@ -265,7 +347,7 @@
+    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+    if (!crx_downloader_factory_) {
+      crx_downloader_factory_ = update_client::MakeCrxDownloaderFactory(
+@@ -217,7 +211,7 @@
+    }
+    return crx_downloader_factory_;
+  }
+-@@ -291,7 +372,7 @@
++@@ -294,13 +376,13 @@
+  
+  bool ChromeConfigurator::EnabledBackgroundDownloader() const {
+    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+@@ -226,7 +220,15 @@
+  }
+  
+  bool ChromeConfigurator::EnabledCupSigning() const {
+-@@ -317,7 +398,7 @@
++   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
++-  // Only Helium's component server signs, see GetCupKey().
++-  return false;
+++  // Google's component server signs with the default key; Helium's with its own, see GetCupKey().
+++  return configurator_impl_.EnabledCupSigning();
++ }
++ 
++ std::optional<update_client::CupKey> ChromeConfigurator::GetCupKey(
++@@ -331,7 +413,7 @@
+  std::unique_ptr<update_client::ProtocolHandlerFactory>
+  ChromeConfigurator::GetProtocolHandlerFactory() const {
+    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+@@ -235,7 +237,7 @@
+  }
+  
+  std::optional<bool> ChromeConfigurator::IsMachineExternallyManaged() const {
+-@@ -340,16 +421,6 @@
++@@ -354,16 +436,6 @@
+    return crx_cache_;
+  }
+  
+@@ -494,7 +496,7 @@
+  #include "base/files/file_path.h"
+  #include "base/functional/bind.h"
+  #include "base/functional/callback.h"
+-@@ -53,6 +55,13 @@
++@@ -54,6 +56,13 @@
+    UPDATE_TYPE_AUTOMATIC,
+    UPDATE_TYPE_COUNT,
+  };
+@@ -508,7 +510,7 @@
+  
+  }  // namespace
+  
+-@@ -516,8 +525,9 @@
++@@ -520,8 +529,9 @@
+    std::vector<std::optional<CrxComponent>> crxs;
+    for (std::optional<ComponentRegistration> item :
+         component_updater::GetCrxComponents(components_, ids)) {
+@@ -1219,13 +1221,13 @@
+  #include "base/files/file_enumerator.h"
+  #include "base/files/file_path.h"
+  #include "base/files/file_util.h"
+-@@ -108,22 +107,10 @@
++@@ -108,22 +107,11 @@
+    DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+    CHECK(cus);
+  
+ -  static constexpr auto kAllowedComponents =
+ -      base::MakeFixedFlatSet<std::string_view>({
+--          "hfnkpimlhhgieaddgfemjhofmfblmnib",  // CRLSet
++-          "djdljekfdkmgooegnajndfmbnjnalnlj",  // opencrlset
+ -          "efniojlnjndmcbiieegkicadnoecjjef",  // PKI Metadata
+ -          "giekcmmlnklenlaomppkphknjmnnpneh",  // SSL Error Assistant
+ -          "oimompecagnajdejgnnjijobebaeigek",  // WidevineCdm
+@@ -1234,7 +1236,7 @@
+    installer_policy_->GetHash(&registration_info->public_key_hash);
+    registration_info->crx_id = update_client::GetCrxIdFromPublicKeyHash(
+        registration_info->public_key_hash);
+--
++ 
+ -  if (!kAllowedComponents.contains(registration_info->crx_id)) {
+ -    return;
+ -  }
+@@ -1242,14 +1244,3 @@
+    RegisterWithInfo(
+        registration_info,
+        base::BindOnce(&ComponentUpdateService::RegisterComponent,
+---- a/components/component_updater/configurator_impl.cc
+-+++ b/components/component_updater/configurator_impl.cc
+-@@ -140,7 +140,7 @@
+- 
+- bool ConfiguratorImpl::EnabledCupSigning() const {
+-   DCHECK_CALLED_ON_VALID_SEQUENCE(sequence_checker_);
+--  return false;
+-+  return true;
+- }
+- 
+- // The default implementation for most embedders returns an empty string.

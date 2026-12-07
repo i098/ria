@@ -1,0 +1,19 @@
+--- a/engine/patches/chromium-extension-updates.patch
++++ b/engine/patches/chromium-extension-updates.patch
+@@ -1,10 +1,14 @@
+ --- a/chrome/browser/extensions/updater/chrome_update_client_config.cc
+ +++ b/chrome/browser/extensions/updater/chrome_update_client_config.cc
+-@@ -224,7 +224,7 @@
++@@ -266,11 +266,7 @@
+    if (url_override_.has_value()) {
+      return {*url_override_};
+    }
+--  return impl_.UpdateUrl();
++-  PrefService* prefs = GetPrefService();
++-  if (!prefs) {
++-    return {};
++-  }
++-  return {helium::GetExtensionUpdateURL(*prefs)};
+ +  return {GURL("https://clients2.google.com/service/update2/json")};
+  }
+  
