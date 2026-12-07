@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Ratchet for the ohmyrust fast audit (plan section 6.7).
 # Usage: OHMYRUST_DIR=<ohmyrust clone> audit-ratchet.sh <base ref>
-# Runs scripts/audit.mjs on rust/ at <base ref> and on the working tree, counts the findings
+# Runs skills/ohmyrust/scripts/audit.mjs on rust/ at <base ref> and on the working tree, counts the findings
 # per (file, rule), and exits 1 when a count is higher on the head or a new file has a finding.
 # The audit exit code is ignored. Waivers live in rust/.ohmyrust/project.json as
 # {rule, file, reason} with file relative to rust/; add one only for a finding with a real reason.
@@ -10,7 +10,7 @@ set -euo pipefail
 [ $# -eq 1 ] || { echo "usage: $0 <base ref>" >&2; exit 2; }
 base=$1
 : "${OHMYRUST_DIR:?set OHMYRUST_DIR to an ohmyrust checkout}"
-audit="$OHMYRUST_DIR/scripts/audit.mjs"
+audit="$OHMYRUST_DIR/skills/ohmyrust/scripts/audit.mjs"
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 
 tmp=$(mktemp -d)
