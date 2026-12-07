@@ -17,6 +17,14 @@ steps=$ardia/engine/patches/build
 mkdir -p "$cb/logs"
 export CHROMIUM_SRC=$cb/chromium_git/chromium/src
 
+# 01-sync.sh calls GNU `timeout`, which macOS lacks: add a stand-in that only kills on expiry.
+if ! command -v timeout >/dev/null; then
+  mkdir -p "$cb/shim"
+  printf '#!/bin/sh\nsecs=$1; shift\nexec perl -e '"'"'alarm shift; exec @ARGV'"'"' "$secs" "$@"\n' > "$cb/shim/timeout"
+  chmod +x "$cb/shim/timeout"
+  export PATH="$cb/shim:$PATH"
+fi
+
 clone_at() { # url commit dir
   [[ -d "$3/.git" ]] || git clone --quiet "$1" "$3"
   git -C "$3" fetch --quiet origin "$2" 2>/dev/null || true
