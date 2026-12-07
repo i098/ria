@@ -904,7 +904,7 @@ pub fn set_engine_version(version: String) {
 
 /// `engineVersion().chromiumVersion`; `None` until the app sets it.
 pub fn engine_version() -> Option<String> {
-    ENGINE_VERSION.with(|v| v.borrow().clone())
+    ENGINE_VERSION.with_borrow(|v| v.as_deref().map(str::to_owned))
 }
 
 /// `CheckNowControl` (updateStatus.ts:42).
