@@ -6,6 +6,15 @@ Ria's own source files are licensed under the Apache License, Version 2.0 (see L
 Ria is a port of Ardia (https://github.com/ardia-browser/ardia), copyright 2026 Mantra Patel, to Rust and the Rune UI
 framework. Ardia is pinned as a git submodule at ardia/. Ria is its own product: it does not use the Ardia name or icon.
 
+Ria as distributed (the app with its engine, Chromium Framework.framework) is licensed under the GNU General Public
+License, version 3, because its engine is built with Helium's patches, which are GPL-3.0. Ria comes with ABSOLUTELY NO
+WARRANTY; see sections 15 and 16 of the GPL-3.0. The engine archives are the RiaEngine-<key>.tar.xz assets of the
+releases of https://github.com/i098/ria, each listed in engine/prebuilt.tsv and published with Helium's LICENSE.
+Corresponding Source: the recipe is engine/helium/ of this repository (build.sh, pins.ini and patches/), which runs the
+Ardia recipe of the ardia/ submodule (engine/, scripts/). pins.ini names the Helium sources by commit
+(https://github.com/imputnet/helium-chromium and https://github.com/imputnet/helium-macos) and the Chromium version,
+whose source is at https://chromium.googlesource.com/chromium/src.
+
 Ria bundles the !bang data by Kagi Search and imput under the MIT License.
 See rust/crates/ria-core/src/search/bang_list.LICENSE for the full license, which also covers the sampled rows.
 
